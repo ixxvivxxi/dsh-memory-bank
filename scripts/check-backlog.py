@@ -40,8 +40,10 @@ NOT_DONE = re.compile(
     r"не\s+завершён|частично|остаётся|ещё\s+не|pending\b",
     re.I,
 )
-# A queue pointer ends by sending the reader to ## Closed; anything else is body text.
-POINTER = re.compile(r"(see|см\.?)\s*`?##\s*Closed", re.I)
+# A pointer sends the reader elsewhere instead of carrying the body: either ## Closed
+# or the task's own archive file. Both are legitimate resting places for the record.
+POINTER = re.compile(r"(see|см\.?)\s*`?(?:##\s*Closed|archive/[^`\s]+\.md)", re.I)
+ARCHIVE_PTR = re.compile(r"see\s*`(archive/[^`]+\.md)`", re.I)
 
 
 def parse(text: str) -> tuple[dict[str, list[tuple[str, int, str]]], dict[str, int]]:
@@ -143,7 +145,14 @@ def check(path: Path) -> list[str]:
             # What matters is pointer-vs-body, not the section's name: a grouped bug
             # list keeps pointers just like a phased queue does.
             if POINTER.search(rest):
-                if ident not in closed_ids:
+                arch = ARCHIVE_PTR.search(rest)
+                if arch:
+                    if not (path.parent / arch.group(1)).is_file():
+                        problems.append(
+                            f"{path}:{line}: {ident} points at {arch.group(1)}, "
+                            f"which does not exist."
+                        )
+                elif ident not in closed_ids:
                     problems.append(
                         f"{path}:{line}: {ident} points at ## Closed but has no record "
                         f"there — the pointer is broken."
