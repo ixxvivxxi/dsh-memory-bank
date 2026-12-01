@@ -25,11 +25,21 @@ from pathlib import Path
 
 # Top-level entries only: a nested "- **ID**" inside another item is a cross-reference,
 # not a second record. Queue sections legitimately reference IDs owned elsewhere.
-ENTRY = re.compile(r"^- \*\*([A-Z]{2,6}-\d+)\*\*(.*)$")
+# One record may close several items: "TD-169 + TD-171", "TD-141/TD-142", "TD-151 / TD-208".
+ENTRY = re.compile(r"^- \*\*([A-Z]{1,6}-\d+(?:\s*[+/]\s*[A-Z]{1,6}-\d+)*)\*\*(.*)$")
+ID = re.compile(r"[A-Z]{1,6}-\d+")
 SECTION = re.compile(r"^## (.+)$")
-# A completion marker, not any mention of the words: "_Closed: TD-051_" in a discovery
-# footer is provenance, and an item may discuss closing another one in its body.
+# A completion marker, not any mention of the words. Three traps found on real data:
+#   "_Closed: TD-051_" in a discovery footer is provenance, not a status;
+#   "was not done (authenticating is out of scope)" is the opposite of done;
+#   "Partially done" / "Word-часть ✅ исправлена … PDF-часть = FI-…" is still open work.
+# So: require a ✅ or an explicit Done(…) status, then reject negation and partials.
 DONE_MARK = re.compile(r"✅|resolved-as-stale|\bDone\s*\(|\*\*Done\*\*|—\s*Done\b", re.I)
+NOT_DONE = re.compile(
+    r"not\s+done|wasn't\s+done|still\s+pending|partially\s+done|partial\b|"
+    r"не\s+завершён|частично|остаётся|ещё\s+не|pending\b",
+    re.I,
+)
 # A queue pointer ends by sending the reader to ## Closed; anything else is body text.
 POINTER = re.compile(r"(see|см\.?)\s*`?##\s*Closed", re.I)
 
@@ -52,7 +62,10 @@ def parse(text: str) -> tuple[dict[str, list[tuple[str, int, str]]], dict[str, i
         nonlocal pending
         if pending is not None:
             ident, line, body = pending
-            bucket.append((ident, line, "\n".join(body)))
+            text = "\n".join(body)
+            # "TD-169 + TD-171" is one record closing both items.
+            for one in ID.findall(ident):
+                bucket.append((one, line, text))
             pending = None
 
     for n, line in enumerate(text.splitlines(), 1):
@@ -67,7 +80,7 @@ def parse(text: str) -> tuple[dict[str, list[tuple[str, int, str]]], dict[str, i
         entry = ENTRY.match(line)
         if entry:
             flush()
-            pending = (entry.group(1), n, [entry.group(2)])
+            pending = (entry.group(1), n, [entry.group(2)])  # IDs split at flush
             continue
         if pending is not None:
             pending[2].append(line)
@@ -79,45 +92,64 @@ def is_closed_section(name: str) -> bool:
     return name.strip().lower().startswith("closed")
 
 
+def is_done(block: str) -> bool:
+    """True only for a finished record, not a negated or partial mention of done."""
+    if not DONE_MARK.search(block):
+        return False
+    head = block.strip().splitlines()[0] if block.strip() else ""
+    # Judge the status line, not the whole body: an item may legitimately say
+    # "the sibling task is still pending" while itself being closed.
+    return not NOT_DONE.search(head)
+
+
 def check(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8")
-    sections, _ = parse(text)
+    sections, starts = parse(text)
 
     closed_ids: set[str] = set()
+    closed_text = ""
     for name, entries in sections.items():
         if is_closed_section(name):
             closed_ids.update(i for i, _, _ in entries)
+    # An item can be closed inside another record: "Closes FI-050 + FI-052", or named
+    # only by its task id. Treat any ID mentioned in the Closed section as recorded.
+    lines = text.splitlines()
+    for name, start_line in starts.items():
+        if not is_closed_section(name):
+            continue
+        # Slice by the parsed heading line, not text.index(): the literal "## Closed"
+        # also occurs inside queue prose, which silently widened the slice to the
+        # whole file and made every open item look recorded.
+        end = min((s for s in starts.values() if s > start_line), default=len(lines) + 1)
+        closed_text += "\n".join(lines[start_line - 1 : end - 1])
+    closed_ids.update(ID.findall(closed_text))
 
     problems: list[str] = []
 
     for name, entries in sections.items():
         if is_closed_section(name):
             continue
-        # A queue keeps a pointer line by design; Tech Debt / Feature Ideas must not
-        # retain a finished record at all (mb-archive Step 3).
-        is_queue = "queue" in name.lower()
         for ident, line, rest in entries:
-            if not DONE_MARK.search(rest):
+            if not is_done(rest):
                 continue
-            if is_queue:
-                # mb-archive keeps a one-line pointer in a queue by design, and the
-                # bracket may name a task id, a commit, or a user confirmation. Only
-                # a pointer that still carries the task body is a violation.
-                if not POINTER.search(rest):
+            # What matters is pointer-vs-body, not the section's name: a grouped bug
+            # list keeps pointers just like a phased queue does.
+            if POINTER.search(rest):
+                if ident not in closed_ids:
                     problems.append(
-                        f"{path}:{line}: {ident} done in queue '{name}' but the line still "
-                        f"carries the task body — reduce it to a pointer at ## Closed."
+                        f"{path}:{line}: {ident} points at ## Closed but has no record "
+                        f"there — the pointer is broken."
                     )
                 continue
             if ident in closed_ids:
                 problems.append(
-                    f"{path}:{line}: {ident} marked done but still listed under "
-                    f"'{name}' AND present in Closed — remove the open copy."
+                    f"{path}:{line}: {ident} is closed and recorded in ## Closed, but this "
+                    f"entry under '{name}' still carries the body — reduce it to a pointer."
                 )
             else:
                 problems.append(
-                    f"{path}:{line}: {ident} marked done under '{name}' with no record "
-                    f"in Closed — move the full record there, then delete this line."
+                    f"{path}:{line}: {ident} marked done under '{name}' with no record in "
+                    f"## Closed — move the full record there, then leave a pointer or delete it."
                 )
 
     # Duplicate top-level records inside one section: the same ID recorded twice.
