@@ -119,6 +119,17 @@ for target in "$@"; do
   if [ "$mode" = install ] && [ ! -f "$project/memory-bank/workflow.md" ]; then
     echo "   note: no memory-bank/workflow.md — copy templates/workflow.md and fill it in"
   fi
+
+  # Files created by an editor/agent often land mode 600. A container reading the repo
+  # as another user (www-data) then cannot open them, and a test that reads SKILL.md or
+  # a rule file fails with "Permission denied" rather than anything about the content.
+  for f in "$project/memory-bank/workflow.md" "$SKILLS_SRC"/mb-*/SKILL.md; do
+    [ -f "$f" ] || continue
+    if [ ! -r "$f" ] || [ "$(stat -c '%a' "$f" 2>/dev/null | cut -c3)" = "0" ]; then
+      echo "   UNREADABLE $f — mode $(stat -c '%a' "$f"); chmod 644 so other users/containers can read it"
+      exit_code=1
+    fi
+  done
 done
 
 exit "$exit_code"
