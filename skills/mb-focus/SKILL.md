@@ -68,10 +68,14 @@ Only conclude an item is genuinely open when neither signal fires.
 
 Read `## Tech Debt` / `## Feature Ideas` **regardless of whether external or module queues have open items**. Exclude `## Closed`, explicitly completed/won't-do entries and cancelled tasks. Keep any `## On Hold` section separate: never recommend paused work or silently resume cancelled research.
 
-**Scale the listing to size — unless the adapter demands the full list:**
-- **≤ ~15 open items total** — list every one, ID + one-line description, grouped by category.
-- **> ~15 open items** — show total counts, then only the **5–8 most recently added** per category (highest IDs), and point to the file for the rest.
-- If the adapter's **§ Queues** requires an untrimmed list (a project whose open work must always be shown in full), print every open item instead of scaling down. The list may be compact; it may not be absent.
+**Pick the listing mode from the adapter, then follow it:**
+
+| Adapter's § Queues says | Listing mode |
+|---|---|
+| `full list required` | Every open item, one line each, grouped by category. No count-based trimming. |
+| nothing about completeness | ≤ ~15 open items → every one. > ~15 → total counts plus the 5–8 highest IDs per category, and a pointer to the file for the rest. |
+
+The list may be compact; it may not be absent.
 
 **Print the list before the recommendation.** Include a group for each source that has open items — external client/phase queues from Step 2a, module queues from 2b, Tech Debt, Feature Ideas — plus a separate On Hold line with a link when held work exists.
 

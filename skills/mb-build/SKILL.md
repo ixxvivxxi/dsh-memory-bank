@@ -31,6 +31,30 @@ If prerequisites are missing, direct the user to `/mb-plan` (or `/mb-creative`) 
 
 Do not glob-read unrelated history.
 
+## Step 2.5: For a bug — root cause before any fix
+
+When the task fixes a defect (any Level), the fix addresses a **cause you have located**, not a symptom you
+have guessed. Produce this before editing code:
+
+```
+Симптом:      <что наблюдается, дословно из сообщения/лога>
+Воспроизведён: <команда или шаги + фактический результат; либо "не воспроизводится">
+Причина:      <файл:строка — почему код даёт этот результат>
+Проверка:     <что именно изменится в наблюдаемом поведении после правки>
+```
+
+Where the cause sits behind several layers (UI → API → БД, CI → build → deploy), instrument the boundaries
+**once** and read the output to find which layer breaks, then investigate that layer. Do not patch a layer
+you have not shown to be at fault.
+
+**Three failed attempts without a new hypothesis means stop and instrument**, not try a fourth variant.
+Raising a timeout, re-running the same command, or widening a selector is not a hypothesis.
+
+If the defect does not reproduce, say so and record what was tried. Closing it as "not reproducible" with
+that evidence is a valid outcome; inventing a cause to have something to fix is not.
+
+A feature task with no defect skips this step.
+
 ## Step 3: Implement
 
 Scale the approach to complexity.
@@ -40,10 +64,10 @@ Scale the approach to complexity.
 > **Gate:** all checks for a phase must pass before the next phase starts.
 
 ### Level 1 — Quick Fix
-1. Read the relevant code
-2. Implement the targeted fix in the layer the adapter's layout identifies
+1. Complete Step 2.5 (root cause) and read the relevant code
+2. Implement the targeted fix at the cause Step 2.5 named
 3. Run the checks covering the changed area
-4. Verify the fix resolves the issue
+4. Verify the original symptom is gone — re-run its reproduction, not just the suite
 5. → Continue to Step 4
 
 ### Level 2 — Simple Enhancement

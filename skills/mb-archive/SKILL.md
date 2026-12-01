@@ -64,6 +64,11 @@ Write the language the rest of the file uses, and keep the title out of the poin
 
 An entry that is done but has no twin under `## Closed` is **not** a duplicate — it is the queue's own history. Leave it alone. `## Closed` + pointer will always share the ID, so "appears in both sections" is normal for queues and must not be read as a defect.
 
+**Verify mechanically, not by re-reading.** Run `python3 <plugin>/scripts/check-backlog.py <project-root>`
+after editing the backlog: it reports done items left in an open section, missing `## Closed` twins, queue
+lines that still carry a body instead of a pointer, and duplicate records. Prose alone did not hold — one
+project accumulated 93 such violations while this rule was already written here.
+
 **Test a new rule against the real data before trusting it.** A pointer template written as `(task-id, date)` looks correct and still flags legitimately commit-closed entries as violations. A rule that does not cover the cases already in the file will either be ignored or, worse, get correct entries "fixed". When the rule and the data disagree, check which one is wrong before editing either.
 
 ---
