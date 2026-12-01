@@ -93,13 +93,21 @@ def is_closed_section(name: str) -> bool:
 
 
 def is_done(block: str) -> bool:
-    """True only for a finished record, not a negated or partial mention of done."""
-    if not DONE_MARK.search(block):
+    """True only for a finished record.
+
+    The marker must appear in the entry's own status clause — the text before the first
+    blank line or metadata footer — not anywhere in the body: an open item may quote
+    "TD-NNN — ✅" as an example, or say a sibling task is still pending.
+    """
+    lines = block.strip().splitlines()
+    if not lines:
         return False
-    head = block.strip().splitlines()[0] if block.strip() else ""
-    # Judge the status line, not the whole body: an item may legitimately say
-    # "the sibling task is still pending" while itself being closed.
-    return not NOT_DONE.search(head)
+    head = lines[0]
+    # A quoted example (`TD-NNN — ✅`) is not this entry's status.
+    stripped = re.sub(r"`[^`]*`", "", head)
+    if not DONE_MARK.search(stripped):
+        return False
+    return not NOT_DONE.search(stripped)
 
 
 def check(path: Path) -> list[str]:
