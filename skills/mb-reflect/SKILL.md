@@ -19,6 +19,29 @@ A new or unresolved required-gate failure blocks REFLECT completion. Record esta
 
 > If the project's adapter deliberately requires a fresh full run before reflection, that stricter rule wins — it is a project policy, not a contradiction to resolve here.
 
+## Step 1a: Verify the user-facing claim, not only the tests
+
+**A green suite is not evidence that the feature works for the user.** Before reflecting, ask one question:
+*can I show that a user reaches this and it does what the task said?*
+
+- **If the task changed anything a user can reach** (a screen, a route, a flow, a visible result), the
+  evidence is either a browser walk from Step 5 of `mb-build`, or a test that goes **through the entry
+  point** — navigates to the real URL, asserts where it landed, performs the action, asserts the visible
+  result. The adapter's **§ Checks** says which layer plays that role in this project. A component test is
+  not a substitute: it renders the component directly and cannot fail when the route is missing from the
+  build.
+- **If neither exists, name it in the reflection's first line** and hand it to Step 5 as the follow-up the
+  task needs. This is a recorded gap, not a gate: marking the reflection incomplete and stopping is not the
+  required outcome, and a task whose only evidence is unit tests plus an API call has an unverified half
+  that has to be visible rather than buried under "not verified".
+- **State the environment and the date** for whatever you did see: which URL or entry point, which build,
+  which date. "Checked the UI" is not evidence.
+- **Do not restate test counts as verification of the flow.** Passing pieces say the pieces work; nothing
+  yet says a person can use them.
+
+This is the step that would have caught a shipped reference screen whose route was absent from the bundle:
+every component test passed, the API answered, and the screen could not be opened.
+
 ## Step 2: Verify Prerequisites
 
 Read the task file. Confirm BUILD is complete. If not, direct the user to `/mb-build` first.
