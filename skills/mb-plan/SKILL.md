@@ -24,6 +24,40 @@ Read relevant source files to understand the existing structure before planning.
 
 Use the adapter's **§ Layout** to find them; do not guess directory names from another stack.
 
+**Carry VAN's `Существующее / Переиспользуем / Принятый способ` block forward.** If VAN skipped it (a Level 1
+task that then grew, or a task that came in by ID without a fresh VAN), produce it now — the plan is where a
+fork becomes concrete, because the next step writes file paths into a checklist.
+
+## Step 2.2: Every new file owes the project an answer
+
+A plan that lists a file to create must say why that file is not a modification of an existing one. This is
+the cheapest place to catch a reinvention: the plan is read by the user before BUILD, and an invented
+component is obvious in a file list even when its code looks fine.
+
+While writing the plan, for every **new** file the task will create, name the existing thing it was compared
+against:
+
+```
+Новые файлы и их основание:
+  - <путь нового файла> — не нашлось <что искали>; в проекте нет места для этого
+    (или: написал бы рядом с <существующий файл>, но он <конкретное ограничение>)
+```
+
+Extend-by-default applies here with teeth:
+
+- **A shared primitive that almost fits is extended, not forked.** The plan says which parameter, slot or
+  callback it gains, and which existing call sites are touched by that.
+- **A second implementation of the same concern is a decision, not an accident.** Two tab components, two
+  date formatters, two empty states, two ways to render a money amount — the plan names why they must differ,
+  or collapses them into one.
+- **Copy-paste as a starting point is fine; copy-paste as the outcome is not.** If the plan starts from a
+  sibling file, say which parts are dropped and which are genuinely different — a copy that keeps 90 % of the
+  original is that original, parameterized.
+
+If nothing in the project covers the need, write that down with the search that proved it. "We had no
+formatter, so this task adds one at `<path>`, and the two existing ad-hoc formatters it replaces are
+`<file>`/`<file>`" is a plan. Adding a third formatter beside those two is not.
+
 ## Step 2.5: Clarifying Questions
 
 **Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6 for the full Autonomous Decision Rule and standing guardrails). A hand-typed stage command from a live user means asking is the default; apply auto mode for `/mb-autopilot`, an unattended `/mb-feature` pipeline, or an explicit "не спрашивай".
@@ -42,6 +76,30 @@ At any point the table would say "ask": a recommended default (established patte
 **How to ask:** discrete choices → `ask_user_question`; open gaps → chat, 1–3 concrete questions per round. Reference code: "In `path/file` … — should we …?"
 
 **Gate:** Do not mark PLAN complete while a **blocking** question remains unresolved by either an actual answer or the Decision Rule. Record answers and non-blocking assumptions in the task file, then continue.
+
+## Step 2.6: Will this work on a database that has no data? — system data belongs in the plan
+
+**A feature that reads a dictionary is not finished when the dictionary has no rows.** Ask, before writing
+the plan: *what does a brand-new installation look like on this screen?* If the answer is "an empty table
+and no way to make it useful", the plan is missing a step.
+
+- **System data is initial data, not a manual chore.** If a screen expects reference rows that are
+  conceptually part of the product (meal times, VAT rates, default categories, units), the plan must say
+  where they come from: a seed, a migration, or creation-through-the-UI on first use. Leaving it to "the
+  user will add them" is a decision — record it as one, not as an omission.
+- **Ask what the user will see on day one.** A reference screen with zero rows is normal; a *pricing* or
+  *booking* flow with zero rows is blocked. The plan's success criteria should name which one this is.
+- **Prefer the path the product already uses.** If the project seeds reference data through domain
+  services so invariants run, the new data goes the same way — a raw `INSERT` in a migration bypasses the
+  very rules the feature is built on.
+- **Say what the demo will show.** When a project has demo/staging data, the plan states whether the
+  feature will have anything to demonstrate, and if not, which data will be created to show it.
+
+Example of the gap this closes: a reference screen for meals was planned, built and shipped with the
+folder, the sync and the screen — against a database with no meals at all. Every acceptance criterion was
+met and the feature was still empty where the user looked. The plan should have asked whether breakfast,
+lunch and dinner are system data, because they are: a sanatorium's meal times are not something an
+operator invents.
 
 ## Step 3: Create Implementation Plan
 

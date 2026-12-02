@@ -31,6 +31,22 @@ If prerequisites are missing, direct the user to `/mb-plan` (or `/mb-creative`) 
 
 Do not glob-read unrelated history.
 
+## Step 2.2: Before writing a new file — check the plan's answer still holds
+
+While implementing it is easy to drift from the plan and start a local helper, a small component, an inline
+formatter "just here". Before creating any file that the plan did not already justify (VAN's `Существующее`
+block, PLAN's `Новые файлы и их основание`):
+
+1. Search the adapter's shared directories for the same concern — the UI kit, `support/`, `lib/`, `utils/`.
+2. **If something close exists, extend it** rather than writing beside it. A parameter, a slot, a callback
+   and the existing call sites updated in this task beats a second implementation.
+3. If the plan justified a new file, continue — but an entry that no longer matches what you are writing means
+   the plan was wrong, and the task record gets a `Deviations` line saying so.
+
+The signal that this step was skipped is a diff where the new file duplicates 80–90 % of a sibling: same
+markup or same algorithm, with one differing behaviour. When you see that shape in your own work, stop and
+parameterize the original instead.
+
 ## Step 2.5: For a bug — root cause before any fix
 
 When the task fixes a defect (any Level), the fix addresses a **cause you have located**, not a symptom you
@@ -112,9 +128,66 @@ Write to the target the adapter's **§ Policies** names. It may be a `CHANGELOG.
 
 ## Step 5: Browser Verification (Level 2–4 with frontend changes)
 
-Check whether the dev server is already running using the adapter's **§ Environment** (process check or health URL). If the project is not started, follow its start procedure rather than launching isolated pieces.
+**This step is mandatory, and "the dev server was not running" is not a reason to skip it — it is a reason
+to start it.** The adapter's § Environment names the start procedure; use it. Reporting "UI not verified,
+app was not running" leaves a defect that no test in this workflow catches.
 
-Open the affected screen in a real browser, walk the golden path, take a screenshot. If no browser tool is available, state so explicitly — do not claim "tested".
+**A component test is not a flow test.** A component-level test renders the component directly and says
+nothing about whether the user can reach it: the route may not be registered, the menu entry may be
+missing, the screen may not be wired to the API at all. Three consecutive tasks in one project shipped
+"done" with green component tests while the screen was unreachable — the route was absent from the built
+bundle. Steps 3 and 5 together are what catch this; neither alone does.
+
+What "walk the golden path" means:
+
+1. **Open the screen by URL**, not by rendering a component. If the adapter names a route path, type it.
+2. **Reach it the way the user does** — through the menu or the link that is supposed to lead there. A
+   screen that only opens by typing its URL is a defect.
+3. **Do the thing the task is about**: create the record, save the form, trigger the action. Then confirm
+   the result is visible on screen, not only in the API response.
+4. **Check the console and the network tab** for errors while doing it. A 500 or a red console line is a
+   finding even when the screen looks right.
+5. **Take a screenshot** of the working state as evidence.
+
+If the browser tooling genuinely cannot reach the screen (navigation is broken in the automation, not in
+the app), say so **and say what you tried** — then fall back to the adapter's § Checks acceptance filter
+for that route, and record in the task file that the visual check was replaced by an acceptance run. That
+is the only acceptable substitute. "Not verified" alone is not an outcome this step accepts.
+
+## Step 5a: Acceptance test for every user-reachable flow (mandatory)
+
+**Component/integration tests are not optional but they are not enough.** They assert a component's
+behaviour in isolation; they cannot fail when the component is unreachable in the running app. Every task
+that adds or changes something a user can reach — a route, a screen, a flow — ships an **acceptance test
+that goes through the router**: `visit()` the URL, assert `currentURL()`, interact by `data-test-*`
+selectors, assert the visible result.
+
+See the adapter's § Policies for the project's acceptance helper and how to seed data (factories, not
+hand-written route responses). The shape is:
+
+```
+test('I can <do the thing> | <flow>#001', async function (assert) {
+  // seed through factories
+  await visit('/the/route');
+  assert.strictEqual(currentURL(), '/the/route');
+  await click('[data-test-create-btn]');   // the user path, not a direct component render
+  ...
+  assert.dom('[data-test-row]').exists({ count: 1 });
+});
+```
+
+What must be covered by the acceptance test, not by the component test:
+
+| Behaviour | Belongs in |
+|---|---|
+| The route exists, resolves and renders | acceptance |
+| The menu / link leads to the screen | acceptance |
+| The screen loads real data through its own loader | acceptance (Mirage-backed) |
+| Save creates the record and the list shows it | acceptance |
+| A component's internal states, formatting, disabled inputs | component test |
+
+**Check that the acceptance test fails when the route is removed.** A test that visits a URL and passes
+because the app silently redirects somewhere harmless proves nothing — assert the final `currentURL()`.
 
 ## Step 6: Update Memory Bank
 

@@ -25,6 +25,20 @@ Categorize:
 - **Tech Debt** — code that works but violates current conventions, shortcuts taken under time pressure, known structural issues
 - **Feature Idea** — UX improvement, new endpoint or capability noticed during implementation, not required by the task
 
+**A new duplicate is debt you just created, and it is filed here, before anything else.** If the task added a
+file that overlaps an existing one — the same concern implemented twice, a copy that differs in one behaviour,
+a second way to format/label/empty-state something — that is a `TD`, recorded now with both paths named:
+
+```
+- **TD-NNN** — <что продублировано>. Существующее `<файл>` и новое `<файл>` решают одну задачу
+  по-разному: <в чём расхождение>. Свести к одному через <параметр | слот | колбэк>.
+  _Discovered: <task-id> · <date>_
+```
+
+Do not leave a freshly forked primitive unrecorded because "it works" — it works until the two copies drift,
+and by then nobody remembers which one is canonical. Naming both paths at the moment of creation is what makes
+the item fixable later.
+
 **Update `memory-bank/backlog.md`:**
 - Append new TD items under `## Tech Debt` with a unique `TD-NNN` ID (increment from the last existing one)
 - Append new ideas under `## Feature Ideas` with `FI-NNN`

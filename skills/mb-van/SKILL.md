@@ -105,6 +105,56 @@ Before rating complexity, **look at the actual code**. Extract file paths or mod
 
 This step is not optional. Complexity estimates made without seeing the code are guesses.
 
+## Step 2.7: Find what already exists before designing anything
+
+Most wasted work in this workflow is not a wrong decision — it is a **new thing built beside an existing
+one**. A component written beside the project's own tab primitive; a helper reimplemented although a
+helper already covers it; a second marker/label/format with its own logic. The task then ships a fourth or fifth
+variant of something the project already had, and the divergence becomes debt the moment it lands.
+
+Do this **before** Step 3 rates complexity and before any plan names files. It is not a review of your idea;
+it is the search for the project's answer to the same question.
+
+### Search the four places the answer usually lives
+
+Run real searches (`glob`/`grep`), not recollection of a similar project. Each line names what you are
+looking for and what finding it means:
+
+| Search | Finding it means |
+|---|---|
+| **The same noun** — grep the domain word from the request across the code and its components | A sibling may already do it; read it before designing |
+| **The generic form** — the shared component/helper/util directory named by the adapter's § Layout (a UI kit, `support/`, `lib/`, `utils/`) | If a general primitive exists, adapting it beats a local copy |
+| **The established pattern** — how do two or three sibling modules solve this same problem? | Follow the sibling. A different shape needs a stated reason |
+| **The convention doc** — `AGENTS.md`, the adapter's § Policies, and the rule files it names | The answer is written down; inventing a convention that contradicts it is not a design choice |
+
+The adapter names these directories (§ Layout) and the rule files (§ Policies). If the project has no
+obvious home for the thing you need, say so — that is a real finding, not permission to invent a location.
+
+### Write down what you found — this block goes into the task record
+
+```
+Существующее:   <файл:строка — готовое решение проблемы, или "не найдено">
+Переиспользуем: <расширяем X параметром/слотом | берём Y как есть | строим своё,
+                 потому что Z>
+Принятый способ: <как это уже делается в соседних модулях; если я сделаю иначе — почему>
+```
+
+Rules for the block:
+
+- **"Не найдено" requires the searches.** Name what you searched for before you claim the project has
+  nothing; a missing result is only meaningful when the query was right.
+- **"Строим своё" needs a reason that survives a second reader.** "The existing one is bound to
+  `activeFilter` and cannot do a `#hash` anchor" is a reason. "It was faster" is not. If the existing
+  primitive is 90 % right, the default is to extend it — a parameter, a slot, a callback — not to fork it.
+- **Extension changes existing call sites.** When the plan is "parameterize the shared thing", say who else
+  calls it and how they stay working; that scope is part of the task, not a surprise during BUILD.
+- **A convention you cannot confirm is a question, not a decision.** If `AGENTS.md` is silent and no rule
+  file covers the choice, that gap goes to Step 2.6 as a clarifying question or into `### Assumptions` —
+  never quietly resolved by inventing a new pattern.
+
+This block is the VAN artifact for design-bearing work. Level 1 typo/config fixes skip it; anything that
+adds a component, an endpoint, a helper, a formatter or a user-visible behaviour produces it.
+
 ## Step 2.6: Clarifying Questions — ask by default when the user is present
 
 **Default is asking, not auto mode.** When the user is live in the conversation and steering this task — the normal case for a hand-typed `/mb-van` — apply the action bias below: a misread costs a redone task and the user's trust, while a one-line question costs seconds. Ask.
