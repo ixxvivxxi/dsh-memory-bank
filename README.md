@@ -14,7 +14,7 @@ templates/workflow.md     шаблон проектного адаптера
 templates/adapters/*.md   готовые адаптеры подключённых проектов (эталон заполнения)
 schemas/run.schema.json   состояние прогона: где задача в конвейере
 schemas/review.schema.json вердикт ревьюера: blocking / notes / passed / plan
-scripts/install.sh        симлинки в .agents/skills/ проекта
+scripts/install.sh        симлинки в .agents/skills/ проекта (для самого репозитория: `scripts/install.sh .`)
 scripts/check-backlog.py  механическая проверка инвариантов backlog.md
 scripts/mb-run.py         машина состояний прогона: start/enter/done/gate/answer/review/lesson
 scripts/test-mb-run.py    тесты её правил (16 штук, гоняют реальный скрипт)
@@ -141,7 +141,9 @@ scripts/install.sh ~/projects/<проект>
 scripts/install.sh --check ~/projects/<проект>
 ```
 
-Подключены: `ster-hotels`, `profmed`, `ster-desk`.
+Подключены: `ster-hotels`, `profmed`, `ster-desk` — и **сам этот репозиторий**: его адаптер —
+`memory-bank/workflow.md`, скилы подключены симлинками в `.agents/skills/`, так что работа над плагином
+идёт тем же флоу, что и в проектах, которые он обслуживает.
 
 Симлинки, а не копии: правка здесь мгновенно видна во всех проектах и во всех харнессах. В git проекта
 попадают только адаптер и сами симлинки (как ссылки) — на свежем клоне достаточно запустить `install.sh`.
