@@ -35,6 +35,26 @@ function scriptPath() {
 }
 
 /**
+ * Queue the agent's next turn with the reason, and say so in the result.
+ *
+ * A command is not a user turn, so writing the run file alone changes nothing: the
+ * agent has to be woken for the stage to actually run. The same call is used by every
+ * action that starts or advances work, so one branch cannot forget it.
+ */
+function wake(agent, text) {
+  if (!agent || typeof agent.followup !== 'function') {
+    return { woken: false, text: '\n\nАгент недоступен — начните стадию командой mb-go.' }
+  }
+  try {
+    agent.followup({ content: [{ type: 'text', text }], source: { kind: 'plugin' } })
+    return { woken: true, text: '\n\nАгент получил задачу и начинает стадию.' }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { woken: false, text: `\n\nНе удалось запустить агента: ${message}` }
+  }
+}
+
+/**
  * Absolute directory of the Session that owns a call.
  *
  * The header is the durable record (`session.header.cwd`); `agent.meta` mirrors it only
@@ -529,10 +549,15 @@ export function apply(ctx, config = {}) {
           const argv = ['start', project, '--mode', 'task', '--level', '2']
           if (title) argv.push('--title', title)
           const result = await runScript(argv)
-          return {
-            kind: result.code === 0 ? 'success' : 'error',
-            text: result.code === 0 ? result.stdout : result.stderr,
-          }
+          if (result.code !== 0) return { kind: 'error', text: result.stderr }
+          const boot = wake(
+            agent,
+            `Задача ${title} взята в работу из панели Memory Bank (файл прогона создан, стадия van).\n\n`
+            + 'Продолжай по процедуре этапа: прочти memory-bank/workflow.md и lessons.md, посмотри реальный код '
+            + 'и выполни VAN (mb-van), затем переходи к следующей стадии по маршруту. '
+            + 'Состояние прогона веди через scripts/mb-run.py, остановись на первом гейте, который требует человека.',
+          )
+          return { kind: 'success', text: result.stdout + boot.text }
         }
         // `explain <ID>`: ask the agent to read the record and its code and say what the
         // task actually involves, before anyone starts it.
@@ -553,11 +578,10 @@ export function apply(ctx, config = {}) {
             '5) примерно какой объём (small/medium/large). Если начать нельзя — скажи, что мешает.',
             'Как возьмёшься за работу — начни прогон через mb-go по этому ID.',
           ].join('\n')
-          if (agent && typeof agent.followup === 'function') {
-            agent.followup({ content: [{ type: 'text', text }], source: { kind: 'plugin' } })
-            return { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
-          }
-          return { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
+          const boot = wake(agent, text)
+          return boot.woken
+            ? { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
+            : { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
         }
         if (raw.split(/\s+/)[0] === 'finish') {
           // A finished run keeps its file; hiding it only tells the panel to move on to
@@ -592,15 +616,8 @@ export function apply(ctx, config = {}) {
           }
         } catch { /* the decision stands even if the status is unreadable */ }
         prompt += ' Продолжай по процедуре текущей стадии; если она человеческая — спроси по адресу.'
-        if (agent && typeof agent.followup === 'function') {
-          try {
-            agent.followup({ content: [{ type: 'text', text: prompt }], source: { kind: 'plugin' } })
-            prompt = `${result.stdout}\nЗапустил следующий шаг агента.`
-          } catch (error) {
-            prompt = `${result.stdout}\nНе удалось запустить агента: ${error instanceof Error ? error.message : String(error)}`
-          }
-        }
-        return { kind: 'success', text: prompt }
+        const boot = wake(agent, prompt)
+        return { kind: 'success', text: `${result.stdout}${boot.text}` }
       },
     }), 'mb-run: gate command')
   })
