@@ -493,6 +493,19 @@ export function apply(ctx, config = {}) {
         if (raw.split(/\s+/)[0] === 'start') {
           const rest = raw.slice('start'.length).trim()
           const project = fromAgent({})
+          // One run per project. Say which one holds it, in words that name the action,
+          // instead of echoing the script's refusal to a person reading the panel.
+          const busy = (await readRuns(project)).runs.find(
+            (entry) => entry.status !== 'finished' && entry.status !== 'cancelled',
+          )
+          if (busy) {
+            return {
+              kind: 'error',
+              busyWith: busy.id,
+              text: `Сейчас идёт прогон «${busy.title ?? busy.id}» (стадия ${busy.stage}). `
+                + 'Закройте его в панели или завершите командой mb-run.py finish — и начните новый.',
+            }
+          }
           // A bare id is enough: the record holds the name, so nobody has to retype it.
           const idOnly = /^[A-Z]{1,6}-\d+$/i.test(rest)
           let title = rest

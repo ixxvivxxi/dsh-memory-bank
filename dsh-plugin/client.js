@@ -448,7 +448,12 @@ window.__ModuleLoader__.load({
             className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
             onClick: () => run('start', item),
           }, busy === `start:${item.id}` ? '…' : 'В работу')),
-        note && h('div', { className: note.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, note.text))
+        note && h('div', { className: note.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' },
+          note.text,
+          note.busyWith && h('div', { className: 'mb-run__actions' },
+            h('button', {
+              className: 'mb-run__btn', type: 'button', onClick: () => reload(),
+            }, 'Показать идущий прогон'))))
     }
 
     /**
@@ -462,6 +467,7 @@ window.__ModuleLoader__.load({
       // The backlog list itself lives in BacklogPicker; this state only adds the
       // "new task without an id" field below it.
       const items = backlog || []
+      const hasBacklog = items.length > 0
       const start = async () => {
         setBusy('start')
         setAnswer(null)
@@ -502,7 +508,7 @@ window.__ModuleLoader__.load({
             onClick: () => reload(),
             disabled: phase === 'loading',
           }, '⟳')),
-        answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
+        !hasBacklog && answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
       )
     }
 
