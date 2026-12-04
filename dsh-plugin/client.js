@@ -6,27 +6,86 @@ window.__ModuleLoader__.load({
     const { useEffect, useMemo, useState } = React
 
     const STYLES = `
-      .mb-run { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; font-size: 13px; color: var(--dsw-alias-text-primary, inherit); min-width: 0; }
-      .mb-run__muted { color: var(--dsw-alias-text-secondary, #888); }
-      .mb-run__title { font-weight: 600; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-      .mb-run__meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      .mb-run__pill { border: 1px solid var(--dsw-alias-border-subtle, rgba(128,128,128,.35)); border-radius: 999px; padding: 1px 8px; font-size: 11px; line-height: 18px; white-space: nowrap; }
-      .mb-run__stage { border-radius: 999px; padding: 1px 8px; font-size: 11px; line-height: 18px; white-space: nowrap; border: 1px solid transparent; }
-      .mb-run__stage--done { color: var(--dsw-alias-success, #2e7d4f); border-color: var(--dsw-alias-success, #2e7d4f); opacity: .85; }
-      .mb-run__stage--current { background: var(--dsw-alias-accent, #4b6ee0); color: #fff; }
-      .mb-run__stage--ahead { color: var(--dsw-alias-text-secondary, #888); border-color: var(--dsw-alias-border-subtle, rgba(128,128,128,.35)); }
-      .mb-run__stage--skipped { color: var(--dsw-alias-text-secondary, #888); text-decoration: line-through; opacity: .6; }
-      .mb-run__gate { border: 1px solid var(--dsw-alias-accent, #4b6ee0); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__row { display: flex; gap: 6px; flex-wrap: wrap; }
-      .mb-run__btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; border: 1px solid var(--dsw-alias-border-subtle, rgba(128,128,128,.45)); background: transparent; color: inherit; }
-      .mb-run__btn:hover:not(:disabled) { background: var(--dsw-alias-bg-subtle, rgba(128,128,128,.12)); }
+      /* One direction: a dense technical panel that borrows the host's own scale.
+         Two radii (pill for stages, sm for surfaces), one accent reserved for the
+         primary action, spacing from a 4/8/12/16 grid, type from the theme tokens. */
+      .mb-run { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0;
+        color: var(--dsw-alias-label-primary, inherit);
+        font-family: var(--dsw-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
+        font-size: 13px; line-height: 20px; }
+      .mb-run__muted { color: var(--dsw-alias-label-secondary, #6b7280); }
+      .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-family: inherit; font-size: 12px; line-height: 18px; }
+      .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
+
+      .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
+      .mb-run__title { font-family: inherit; font-size: 15px; line-height: 1.35; font-weight: 600;
+        overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, inherit); }
+      .mb-run__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .mb-run__pill { border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
+        border-radius: 999px; padding: 0 8px; font-family: inherit; font-size: 12px;
+        line-height: 20px; white-space: nowrap; color: var(--dsw-alias-label-secondary, #6b7280); }
+      .mb-run__pill--live { color: var(--dsw-alias-state-success-primary, #2e7d4f);
+        border-color: currentColor; }
+      .mb-run__pill--wait { color: var(--dsw-alias-brand-primary, #2563eb); border-color: currentColor; }
+      .mb-run__icon { display: inline-flex; align-items: center; justify-content: center;
+        width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm, 6px);
+        background: transparent; color: var(--dsw-alias-label-secondary, #6b7280); cursor: pointer; }
+      .mb-run__icon:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12)); }
+      .mb-run__icon:disabled { opacity: .45; cursor: default; }
+
+      /* The route: one wrapping row of stages, connected by a hairline. Current stage is
+         the only filled chip; done ones are quiet, future ones fade out. */
+      .mb-run__route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; row-gap: 8px; }
+      .mb-run__step { display: inline-flex; align-items: center; }
+      /* Separation by space, not dashes: a wrapped line then starts with a stage
+         instead of an orphaned connector, and the route reads as one sequence. */
+      .mb-run__step + .mb-run__step { margin-left: 8px; }
+      .mb-run__chip { border-radius: 999px; padding: 0 12px; white-space: nowrap;
+        font-family: inherit; font-size: 12px; line-height: 22px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
+        color: var(--dsw-alias-label-secondary, #6b7280); background: transparent; }
+      .mb-run__chip--done { border-color: transparent; color: var(--dsw-alias-label-secondary, #6b7280); }
+      .mb-run__chip--done::before { content: '✓ '; color: var(--dsw-alias-state-success-primary, #2e7d4f); }
+      .mb-run__chip--current { background: var(--dsw-alias-brand-primary, #2563eb); border-color: transparent;
+        color: #fff; font-weight: 600; }
+      /* The next stage keeps the secondary label: tertiary fails WCAG AA on a light surface. */
+      .mb-run__chip--ahead { border-color: transparent; color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__chip--future { opacity: .55; }
+      .mb-run__chip--failed { border-color: var(--dsw-alias-state-error-primary, #c0392b);
+        color: var(--dsw-alias-state-error-primary, #c0392b); }
+
+      /* The gate is the one thing that needs the eye: a surface, not a border box. */
+      .mb-run__gate { background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06));
+        border-radius: var(--dsw-radius-md, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .mb-run__gate-head { display: flex; align-items: baseline; gap: 8px; }
+      .mb-run__gate-title { font-family: inherit; font-size: 14px; line-height: 22px; font-weight: 600; }
+      .mb-run__actions { display: flex; gap: 8px; align-items: center; }
+      .mb-run__btn { font-family: inherit; font-size: 13px; padding: 0 12px; line-height: 28px; min-height: 28px;
+        border-radius: var(--dsw-radius-sm, 6px); cursor: pointer;
+        border: 1px solid transparent; background: var(--dsw-alias-button-elevated-fill, rgba(128,128,128,.14));
+        color: var(--dsw-alias-label-primary, inherit); }
+      .mb-run__btn:hover:not(:disabled) { background: var(--dsw-alias-card-fill-hover, rgba(128,128,128,.22)); }
       .mb-run__btn:disabled { opacity: .5; cursor: default; }
-      .mb-run__btn--primary { background: var(--dsw-alias-accent, #4b6ee0); border-color: transparent; color: #fff; }
-      .mb-run__list { display: flex; flex-direction: column; gap: 4px; }
-      .mb-run__item { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
-      .mb-run__mark { width: 1em; flex: none; text-align: center; }
-      .mb-run__err { color: var(--dsw-alias-danger, #c0392b); overflow-wrap: anywhere; }
-      .mb-run__code { font-family: ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; }
+      .mb-run__btn--primary { background: var(--dsw-alias-button-primary-fill, #2563eb); color: #fff; font-weight: 600; }
+      .mb-run__btn--primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, #1d4ed8); }
+      .mb-run__input { font-family: inherit; font-size: 13px; box-sizing: border-box; width: 100%; min-height: 28px; padding: 4px 8px;
+        border-radius: var(--dsw-radius-sm, 6px); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35));
+        background: var(--dsw-alias-bg-base, transparent); color: inherit; }
+      .mb-run__input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: 1px; }
+
+      /* Facts section: label/value rows, not a list of stray glyphs. */
+      .mb-run__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; }
+      .mb-run__fact-label { color: var(--dsw-alias-label-secondary, #6b7280); white-space: nowrap; }
+      .mb-run__fact-value { overflow-wrap: anywhere; }
+      .mb-run__code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px;
+        color: var(--dsw-alias-label-secondary, #6b7280); overflow-wrap: anywhere; }
+      .mb-run__ok { color: var(--dsw-alias-state-success-primary, #2e7d4f); }
+      .mb-run__bad { color: var(--dsw-alias-state-error-primary, #c0392b); }
+      .mb-run__section { display: flex; flex-direction: column; gap: 8px; }
+      .mb-run__section-title { font-family: inherit; font-size: 12px; line-height: 18px; text-transform: uppercase;
+        letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
+      .mb-run__lesson::before { content: '·'; color: var(--dsw-alias-label-secondary, #5b636e); flex: none; }
     `
 
     function useStyles() {
@@ -38,8 +97,17 @@ window.__ModuleLoader__.load({
       }, [])
     }
 
-    function StageChip({ stage }) {
-      return h('span', { className: `mb-run__stage mb-run__stage--${stage.state}` }, stage.title)
+    /** One stage on the route: the connector belongs to the step, so a wrap keeps it attached. */
+    function RouteStep({ stage, first }) {
+      const stateClass = `mb-run__chip--${stage.state}`
+      return h('span', {
+        className: first ? 'mb-run__step mb-run__step--first' : 'mb-run__step',
+        role: 'listitem', 'data-stage': stage.stage, 'data-state': stage.state,
+      },
+        h('span', {
+          className: `mb-run__chip ${stateClass}`,
+          title: stage.attempt && stage.attempt.note ? stage.attempt.note : stage.title,
+        }, stage.title))
     }
 
     /** Where the run stands, as data. Re-read on demand; nothing here is derived by guesswork. */
@@ -60,10 +128,6 @@ window.__ModuleLoader__.load({
       return { ...state, reload: load }
     }
 
-    function Empty({ text }) {
-      return h('div', { className: 'mb-run mb-run__muted' }, text)
-    }
-
     function RunPanel({ view, project, onReload }) {
       useStyles()
       const { data, phase, reload } = useRun(project)
@@ -81,7 +145,9 @@ window.__ModuleLoader__.load({
         }
         return run.route.map((s, i) => {
           const attempt = byStage.get(s.stage)
-          let state = i < run.position ? 'done' : i === run.position ? 'current' : 'ahead'
+          // `ahead` marks the next stage; everything past it fades, so the eye finds the
+          // present without counting chips.
+          let state = i < run.position ? 'done' : i === run.position ? 'current' : i === run.position + 1 ? 'ahead' : 'future'
           if (attempt && attempt.status === 'skipped') state = 'skipped'
           if (attempt && attempt.status === 'failed') state = 'failed'
           if (s.stage === 'done') state = run.status === 'finished' ? 'done' : 'ahead'
@@ -108,11 +174,16 @@ window.__ModuleLoader__.load({
         }
       }
 
-      if (phase === 'loading' && !data) return h(Empty, null, 'Читаю состояние прогона…')
-      if (phase === 'failed') {
+      // Loading keeps the panel's own frame instead of collapsing to one line, so the
+      // surface does not jump when data arrives.
+      if (phase === 'loading' && !data) {
         return h('div', { className: 'mb-run' },
+          h('div', { className: 'mb-run__faint', role: 'status' }, 'Читаю состояние прогона…'))
+      }
+      if (phase === 'failed') {
+        return h('div', { className: 'mb-run', role: 'alert' },
           h('div', { className: 'mb-run__err' }, `Не удалось прочитать прогон: ${data || 'ошибка'}`),
-          h('div', { className: 'mb-run__row' },
+          h('div', { className: 'mb-run__actions' },
             h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, 'Повторить')))
       }
       if (!data.found) {
@@ -127,33 +198,44 @@ window.__ModuleLoader__.load({
               : 'Нужен ответ')
         : null
 
+      const STATUS = {
+        running: { label: 'идёт', cls: 'mb-run__pill--live' },
+        waiting: { label: 'ждёт решения', cls: 'mb-run__pill--wait' },
+        blocked: { label: 'заблокирован', cls: 'mb-run__bad' },
+        finished: { label: 'готово', cls: '' },
+        cancelled: { label: 'отменён', cls: '' },
+      }
+      const status = STATUS[run.status] || { label: run.status, cls: '' }
+
       return h('div', { className: 'mb-run' },
-        h('div', { className: 'mb-run__title' }, run.title),
-        h('div', { className: 'mb-run__meta' },
-          h('span', { className: 'mb-run__pill' }, run.mode),
-          h('span', { className: 'mb-run__pill' }, `Level ${run.level}`),
-          h('span', { className: 'mb-run__pill' }, run.status),
-          h('button', {
-            className: 'mb-run__btn', type: 'button', title: 'Перечитать состояние',
-            onClick: () => reload(), disabled: phase === 'loading',
-          }, '⟳')),
+        h('div', { className: 'mb-run__head' },
+          h('div', { className: 'mb-run__title' }, run.title),
+          h('div', { className: 'mb-run__meta' },
+            h('span', { className: `mb-run__pill ${status.cls}` }, status.label),
+            h('span', { className: 'mb-run__pill' }, run.mode),
+            h('span', { className: 'mb-run__pill' }, `уровень ${run.level}`),
+            h('button', {
+              className: 'mb-run__icon', type: 'button', title: 'Перечитать состояние',
+              'aria-label': 'Перечитать состояние',
+              onClick: () => reload(), disabled: phase === 'loading',
+            }, '⟳'))),
 
-        h('div', { className: 'mb-run__meta' }, stages.map((s) => h(StageChip, { key: s.stage, stage: s }))),
+        h('div', { className: 'mb-run__route', role: 'list', 'aria-label': 'Маршрут прогона' },
+          stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
-        gate && h('div', { className: 'mb-run__gate' },
-          h('div', { className: 'mb-run__title' }, gateTitle),
+        gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle },
+          h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
           gate.question && h('div', { className: 'mb-run__muted' }, gate.question),
           gate.kind === 'question'
-            ? h('div', { className: 'mb-run__muted' },
-              'Ответ даётся в чате — это свободный текст, кнопкой его не выбрать.')
+            ? h('div', { className: 'mb-run__faint' },
+              'Это вопрос свободным текстом — ответьте в чате.')
             : h(React.Fragment, null,
               h('input', {
-                className: 'mb-run__btn', type: 'text', value: comment,
+                className: 'mb-run__input', type: 'text', value: comment,
                 placeholder: 'Комментарий к решению (необязательно)',
                 onChange: (e) => setComment(e.target.value),
-                style: { width: '100%', boxSizing: 'border-box' },
               }),
-              h('div', { className: 'mb-run__row' },
+              h('div', { className: 'mb-run__actions' },
                 h('button', {
                   className: 'mb-run__btn mb-run__btn--primary', type: 'button',
                   disabled: Boolean(pending), onClick: () => decide('approve'),
@@ -162,25 +244,30 @@ window.__ModuleLoader__.load({
                   className: 'mb-run__btn', type: 'button',
                   disabled: Boolean(pending), onClick: () => decide('reject'),
                 }, pending === 'reject' ? '…' : 'На доработку')),
-              gate.kind === 'limit' && h('div', { className: 'mb-run__muted' },
+              gate.kind === 'limit' && h('div', { className: 'mb-run__faint' },
                 'Продолжить — значит дать ещё одну попытку реализации.'))),
         answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
 
-        run.checks && h('div', { className: 'mb-run__list' },
-          h('div', { className: 'mb-run__item' },
-            h('span', { className: 'mb-run__mark' }, run.checks.passed ? '✓' : '✗'),
-            h('span', null, 'Проверки', ' ', h('span', { className: 'mb-run__code' }, run.checks.command)))),
+        (run.checks || run.review) && h('div', { className: 'mb-run__facts' },
+          run.checks && h(React.Fragment, null,
+            h('span', { className: 'mb-run__fact-label' }, 'Проверки'),
+            h('span', { className: `mb-run__fact-value ${run.checks.passed ? 'mb-run__ok' : 'mb-run__bad'}` },
+              run.checks.passed ? 'пройдены' : 'упали',
+              ' · ', h('span', { className: 'mb-run__code' }, run.checks.command))),
+          run.review && h(React.Fragment, null,
+            h('span', { className: 'mb-run__fact-label' }, 'Ревью'),
+            h('span', { className: 'mb-run__fact-value' },
+              run.review.verdict === 'approved'
+                ? h('span', { className: 'mb-run__ok' }, 'принято')
+                : h('span', { className: 'mb-run__bad' }, `не принято: ${run.review.blocking} блокирующих`),
+              run.review.notes > 0 && h('span', { className: 'mb-run__faint' }, ` · замечаний ${run.review.notes}`),
+              h('span', { className: 'mb-run__faint' }, ` · круг ${run.review.round}`),
+              run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · самопроверка, не независимая')))),
 
-        run.review && h('div', { className: 'mb-run__item' },
-          h('span', { className: 'mb-run__mark' }, run.review.verdict === 'approved' ? '✓' : '✗'),
-          h('span', null,
-            `Ревью, круг ${run.review.round}: `,
-            run.review.by === 'self' ? 'самопроверка (не независимое)' : `блокирующих ${run.review.blocking}, замечаний ${run.review.notes}`)),
-
-        run.lessons.length > 0 && h('div', { className: 'mb-run__list' },
-          h('div', { className: 'mb-run__muted' }, 'Уроки этой задачи'),
-          run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__item' },
-            h('span', { className: 'mb-run__mark' }, '·'), h('span', null, lesson)))),
+        run.lessons.length > 0 && h('div', { className: 'mb-run__section' },
+          h('div', { className: 'mb-run__section-title' }, 'Уроки этой задачи'),
+          run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
+            h('span', null, lesson)))),
 
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
       )
@@ -221,7 +308,7 @@ window.__ModuleLoader__.load({
           onChange: (e) => setTitle(e.target.value),
           style: { width: '100%', boxSizing: 'border-box' },
         }),
-        h('div', { className: 'mb-run__row' },
+        h('div', { className: 'mb-run__actions' },
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary',
             type: 'button',

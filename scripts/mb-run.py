@@ -257,7 +257,7 @@ def spend_attempt(path: Path, run: dict[str, Any], stage: str, force: bool) -> b
     run["status"] = "blocked"
     run["gate"] = {
         "kind": "limit",
-        "question": f"{used} implementation attempts spent (limit {limit}); open another?",
+        "question": f"Попыток реализации: {used} из {limit}. Дать ещё одну?",
         "openedAt": now(),
         "decision": None,
     }
@@ -384,10 +384,15 @@ def cmd_done(project: Path, args: argparse.Namespace) -> int:
 
 
 def gate_default(kind: str) -> str:
+    """The question a gate asks when the caller names none.
+
+    It is read by a person, so it is written in the language the procedures and the
+    panel speak; an agent that wants a specific question passes --question.
+    """
     return {
-        "gate1": "Approve the plan before implementation starts?",
-        "gate2": "Accept the result?",
-        "limit": "Implementation attempts spent — continue?",
+        "gate1": "Утвердить план, прежде чем начинать реализацию?",
+        "gate2": "Принять результат?",
+        "limit": "Попытки реализации исчерпаны — дать ещё одну?",
     }.get(kind, "")
 
 

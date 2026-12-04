@@ -3,3 +3,6 @@ __pycache__/
 
 # Live run state: local, machine-specific (scripts/mb-run.py)
 memory-bank/.run/
+
+# Local design-audit render (dsh-plugin)
+.audit/
