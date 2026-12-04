@@ -172,7 +172,24 @@ async function readBacklog(project, limit = 60) {
     // "отложено". They stay listed — the marker explains why they are not done — but
     // they are not offered as a next step.
     const held = /⏸|нужно решение|отложен|не брать в работу|on hold/i.test(body)
-    items.push({ id: entry[1].trim(), title: summarize(body), section, blocked: held })
+    items.push({
+      id: entry[1].trim(),
+      title: summarize(body),
+      // The card shows the whole record: a summary line is enough to scan a list but
+      // not to decide what a task involves.
+      // Plain text: the card and the agent prompt both read this, and neither should
+      // have to parse the record's markdown.
+      detail: body
+        .replace(/^[—·-]\s*/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 2000),
+      section,
+      blocked: held,
+    })
     if (items.length >= limit) break
   }
   return { items, problems: [] }
@@ -311,6 +328,42 @@ export function apply(ctx, config = {}) {
         }
       },
     }), 'mb-run: status route')
+
+    // The panel asks the agent to explain an item before anyone starts work on it:
+    // a backlog line is often written for the person who filed it, not for whoever
+    // picks it up next.
+    ctx.effect(() => server.register({
+      kind: 'exact',
+      path: '/mb-run/explain',
+      resource: async (request) => {
+        const url = new URL(request.url, 'http://localhost')
+        const project = resolveProject(url.searchParams.get('project'))
+        const id = (url.searchParams.get('id') || '').trim()
+        const json = (payload, status = 200) => new Response(JSON.stringify(payload), {
+          status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+        if (!id) return json({ error: 'id is required' }, 400)
+        const backlog = await readBacklog(project, 500)
+        const item = backlog.items.find((entry) => entry.id === id)
+        if (!item) return json({ error: `no backlog item ${id}` }, 404)
+
+        const prompt = [
+          'Ты помогаешь человеку решить, брать ли задачу в работу. Ниже запись из backlog.md проекта;',
+          'прочитай реальный код, к которому она относится, и объясни коротко и по делу.',
+          '',
+          `Проект: ${project}`,
+          `ID: ${item.id}`,
+          `Раздел: ${item.section}`,
+          `Текст записи: ${item.detail}`,
+          '',
+          'Ответь JSON: {"goal": "что нужно сделать, одной фразой", "why": "зачем это нужно",',
+          '"steps": ["шаг", "..."], "files": ["путь", "..."], "risk": "что может пойти не так"',
+          'или "нет"", "size": "small|medium|large", "blocked": "что мешает начать, если что-то мешает"}',
+          'Пиши по-русски. Не выдумывай файлов: только те, что реально нашёл.',
+        ].join('\n')
+        return json({ id: item.id, prompt, item })
+      },
+    }), 'mb-run: explain route')
   })
 
   ctx.tools.register({
@@ -445,6 +498,31 @@ export function apply(ctx, config = {}) {
             kind: result.code === 0 ? 'success' : 'error',
             text: result.code === 0 ? result.stdout : result.stderr,
           }
+        }
+        // `explain <ID>`: ask the agent to read the record and its code and say what the
+        // task actually involves, before anyone starts it.
+        if (raw.split(/\s+/)[0] === 'explain') {
+          const id = raw.slice('explain'.length).trim()
+          if (!id) return { kind: 'error', text: 'usage: /mb-gate explain <ID>' }
+          const project = fromAgent({})
+          const backlog = await readBacklog(project, 500)
+          const item = backlog.items.find((entry) => entry.id === id)
+          if (!item) return { kind: 'error', text: `в бэклоге нет пункта ${id}` }
+          const text = [
+            `Разбери задачу ${item.id} из бэклога (${item.section}) — в панели Memory Bank нажали «Что это за задача».`,
+            '',
+            `Текст записи: ${item.detail}`,
+            '',
+            'Прочитай реальный код, к которому она относится, и коротко ответь в чате:',
+            '1) что нужно сделать; 2) зачем; 3) какие файлы затронуты; 4) что может пойти не так;',
+            '5) примерно какой объём (small/medium/large). Если начать нельзя — скажи, что мешает.',
+            'Как возьмёшься за работу — начни прогон через mb-go по этому ID.',
+          ].join('\n')
+          if (agent && typeof agent.followup === 'function') {
+            agent.followup({ content: [{ type: 'text', text }], source: { kind: 'plugin' } })
+            return { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
+          }
+          return { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
         }
         if (raw.split(/\s+/)[0] === 'finish') {
           // A finished run keeps its file; hiding it only tells the panel to move on to

@@ -25,6 +25,7 @@ window.__ModuleLoader__.load({
          rather than by spacing alone. */
       .mb-run__run { display: flex; flex-direction: column; gap: 16px; flex: none; }
       .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
+      .mb-run__head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
       .mb-run__title { font-family: inherit; font-size: 17px; line-height: 1.3; font-weight: 600;
         overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, inherit); }
       .mb-run__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -100,6 +101,15 @@ window.__ModuleLoader__.load({
          scrolling never separates a heading from the rows it introduces. */
       /* Whatever height is left after the run: no pixel cap, the pane decides. */
       .mb-run__next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      /* A task is a card: a surface with its own edge, so a finished run never reads as
+         more of the same list. */
+      .mb-run__card { background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06));
+        border-radius: var(--dsw-radius-md, 8px); padding: 12px; display: flex;
+        flex-direction: column; gap: 12px; }
+      .mb-run__card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+      .mb-run__card-detail { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 13px; line-height: 20px;
+        max-height: 168px; overflow-y: auto; overflow-wrap: anywhere; }
+      .mb-run__item--active { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.14)); }
       .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
         min-height: 0; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.25)); }
       .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
@@ -249,9 +259,17 @@ window.__ModuleLoader__.load({
 
       const over = run.status === 'finished' || run.status === 'cancelled'
       return h('div', { className: 'mb-run' },
-        h('div', { className: 'mb-run__run' },
+        h('div', { className: over ? 'mb-run__run mb-run__card' : 'mb-run__run' },
         h('div', { className: 'mb-run__head' },
-          h('div', { className: 'mb-run__title' }, run.title),
+          h('div', { className: 'mb-run__head-row' },
+            h('div', { className: 'mb-run__title' }, run.title),
+            over && h('button', {
+              className: 'mb-run__icon',
+              type: 'button',
+              'aria-label': 'Скрыть завершённую задачу',
+              title: 'Скрыть завершённую задачу',
+              onClick: () => setHideFinished(true),
+            }, '✕')),
           h('div', { className: 'mb-run__meta' },
             h('span', { className: `mb-run__pill ${status.cls}` }, status.label),
             h('span', { className: 'mb-run__pill' }, run.mode),
@@ -318,14 +336,7 @@ window.__ModuleLoader__.load({
         over && h('div', { className: 'mb-run__next' },
           h('div', { className: 'mb-run__next-head' },
             h('div', { className: 'mb-run__muted' },
-              run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.'),
-            h('button', {
-              className: 'mb-run__icon',
-              type: 'button',
-              'aria-label': 'Скрыть завершённую задачу',
-              title: 'Скрыть завершённую задачу',
-              onClick: () => setHideFinished(true),
-            }, '✕')),
+              run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.')),
           h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
             view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
           }),
@@ -356,31 +367,43 @@ window.__ModuleLoader__.load({
      */
     function BacklogPicker({ view, reload, busy, setBusy, backlog }) {
       const [query, setQuery] = useState('')
+      const [selectedId, setSelectedId] = useState(null)
+      const [note, setNote] = useState(null)
       const items = backlog || []
       if (items.length === 0) return null
       const q = query.trim().toLowerCase()
       const shown = (q ? items.filter((i) => `${i.id} ${i.title} ${i.section}`.toLowerCase().includes(q)) : items).slice(0, 40)
       const sections = [...new Set(shown.map((i) => i.section))]
-      const pick = async (id, title) => {
-        setBusy(`item:${id}`)
+      const selected = items.find((i) => i.id === selectedId) || null
+
+      const run = async (verb, item) => {
+        setBusy(`${verb}:${item.id}`)
+        setNote(null)
         try {
-          await view.executeCommand(`/mb-gate start ${id} — ${title}`)
-          await reload()
-        } catch { /* the command reports its own failure in the chat */ } finally { setBusy('') }
+          const outcome = await view.executeCommand(`/mb-gate ${verb} ${item.id}`)
+          setNote(outcome)
+          if (verb === 'start' && outcome && outcome.kind === 'success') await reload()
+        } catch (error) {
+          setNote({ kind: 'error', text: String((error && error.message) || error) })
+        } finally { setBusy('') }
       }
+
       const row = (item) => h('button', {
         key: item.id,
         type: 'button',
-        className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}`,
+        className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}${item.id === selectedId ? ' mb-run__item--active' : ''}`,
         disabled: Boolean(busy),
         title: item.blocked ? 'Пункт на паузе — начнётся только по вашему запросу' : item.title,
         'data-id': item.id,
-        onClick: () => pick(item.id, item.title),
+        'aria-pressed': item.id === selectedId ? 'true' : 'false',
+        // A click selects: what a task involves is not obvious from one line, so the
+        // card shows the whole record and the next step before anything starts.
+        onClick: () => { setSelectedId(item.id === selectedId ? null : item.id); setNote(null) },
       },
       h('span', { className: 'mb-run__item-id' }, item.id),
       h('span', { className: 'mb-run__item-title' }, item.title),
-      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'),
-      busy === `item:${item.id}` && h('span', { className: 'mb-run__faint' }, ' …'))
+      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'))
+
       return h('div', { className: 'mb-run__picker' },
         h('div', { className: 'mb-run__section-title' },
           `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
@@ -389,12 +412,43 @@ window.__ModuleLoader__.load({
           placeholder: 'Найти по ID или по тексту',
           onChange: (e) => setQuery(e.target.value),
         }),
+        selected && h(TaskCard, { item: selected, busy, run, note, onClose: () => setSelectedId(null) }),
         h('div', { className: 'mb-run__backlog' }, sections.map((section) => {
           const rows = shown.filter((i) => i.section === section)
           return h('div', { key: section, className: 'mb-run__group' },
             h('div', { className: 'mb-run__section-title' }, `${section} · ${rows.length}`),
             h('div', { className: 'mb-run__group-list' }, rows.map(row)))
         })))
+    }
+
+    /**
+     * The selected backlog record, with the two things a person actually needs: an
+     * explanation of what the task involves (the agent reads the record and the code),
+     * and the decision to take it.
+     */
+    function TaskCard({ item, busy, run, note, onClose }) {
+      const working = Boolean(busy)
+      return h('div', { className: 'mb-run__card', role: 'group', 'aria-label': `Задача ${item.id}` },
+        h('div', { className: 'mb-run__card-head' },
+          h('div', null,
+            h('div', { className: 'mb-run__title' }, item.id),
+            h('div', { className: 'mb-run__faint' }, item.section)),
+          h('button', {
+            className: 'mb-run__icon', type: 'button',
+            'aria-label': 'Закрыть карточку', title: 'Закрыть', onClick: onClose,
+          }, '✕')),
+        h('div', { className: 'mb-run__card-detail' }, item.detail || item.title),
+        item.blocked && h('div', { className: 'mb-run__faint' }, 'Пункт на паузе: работа начнётся только по вашему решению.'),
+        h('div', { className: 'mb-run__actions' },
+          h('button', {
+            className: 'mb-run__btn', type: 'button', disabled: working,
+            onClick: () => run('explain', item),
+          }, busy === `explain:${item.id}` ? '…' : 'Что это за задача?'),
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
+            onClick: () => run('start', item),
+          }, busy === `start:${item.id}` ? '…' : 'В работу')),
+        note && h('div', { className: note.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, note.text))
     }
 
     /**
