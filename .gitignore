@@ -6,3 +6,6 @@ memory-bank/.run/
 
 # Local design-audit render (dsh-plugin)
 .audit/
+
+# Plugin test dependencies (react, react-dom for the render tests)
+dsh-plugin/node_modules/

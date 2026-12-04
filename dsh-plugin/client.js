@@ -538,6 +538,9 @@ window.__ModuleLoader__.load({
 
     return {
       name: 'mb-run',
+      // Exposed for the render tests: the card is the unit a user decides from, and
+      // reaching it through the picker's state would test the harness, not the card.
+      components: { TaskCard, BacklogPicker },
       // `remote.commands` is a namespaced service and must be injected in its own right:
       // declaring only `remote` leaves `ctx.remote.commands` unreadable in this context,
       // exactly as the shipped command UI declares both.

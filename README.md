@@ -18,7 +18,9 @@ scripts/install.sh        симлинки в .agents/skills/ проекта
 scripts/check-backlog.py  механическая проверка инвариантов backlog.md
 scripts/mb-run.py         машина состояний прогона: start/enter/done/gate/answer/review/lesson
 scripts/test-mb-run.py    тесты её правил (16 штук, гоняют реальный скрипт)
+scripts/test-all.sh       все тесты разом: скрипт + плагин
 dsh-plugin/               плагин DSH: панель прогона в правом сайдбаре + инструменты mb_status/mb_run
+dsh-plugin/test/          40 тестов плагина (Host + рендер Client) и COVERAGE.md
 ```
 
 **Главное правило:** процедура отвечает на вопрос «как делать этап», адаптер — «чем именно в этом
@@ -153,6 +155,7 @@ scripts/install.sh --check ~/projects/<проект>
 инвариантов backlog при уже написанном правиле в `mb-archive`. Поэтому часть правил проверяется файлом:
 
 ```bash
+scripts/test-all.sh                    # машина состояний + плагин DSH, обе группы
 scripts/check-backlog.py ~/projects/ster-hotels ~/projects/profmed ~/projects/ster-desk
 scripts/check-backlog.py --quiet <project>   # только exit code, для CI
 ```

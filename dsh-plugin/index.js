@@ -215,7 +215,10 @@ async function readBacklog(project, limit = 60) {
       // Plain text: the card and the agent prompt both read this, and neither should
       // have to parse the record's markdown.
       detail: body
-        .replace(/^[—·-]\s*/, '')
+        .replace(/\*\*/g, '')
+        // The dash separates the id from the text; strip it after the markdown, or a
+        // record written as "— **Заголовок.**" keeps it.
+        .replace(/^\s*[—–·-]\s*/, '')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/`([^`]+)`/g, '$1')
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -414,7 +417,7 @@ export function apply(ctx, config = {}) {
       },
     },
     output: OUTPUT,
-    async execute(args) {
+    async execute(args, exec) {
       return await describe(projectFrom(args, exec?.agent))
     },
   })
@@ -593,6 +596,19 @@ export function apply(ctx, config = {}) {
           return boot.woken
             ? { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
             : { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
+        }
+        // `done [stage]`: the panel cannot close a stage on its own. An agent that runs
+        // the procedure usually does it, but a person watching the tab needs the same
+        // move when the agent has stopped between turns.
+        if (raw.split(/\s+/)[0] === 'done') {
+          const stage = raw.slice('done'.length).trim()
+          const argv = ['done', fromAgent({})]
+          if (stage) argv.push('--stage', stage)
+          const result = await runScript(argv)
+          return {
+            kind: result.code === 0 ? 'success' : 'error',
+            text: result.code === 0 ? result.stdout : result.stderr,
+          }
         }
         if (raw.split(/\s+/)[0] === 'finish') {
           // A finished run keeps its file; hiding it only tells the panel to move on to
