@@ -12,18 +12,18 @@ window.__ModuleLoader__.load({
       .mb-run { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0;
         color: var(--dsw-alias-label-primary, inherit);
         font-family: var(--dsw-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
-        font-size: 13px; line-height: 20px; }
+        font-size: 14px; line-height: 22px; }
       .mb-run__muted { color: var(--dsw-alias-label-secondary, #6b7280); }
-      .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-family: inherit; font-size: 12px; line-height: 18px; }
+      .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-family: inherit; font-size: 13px; line-height: 20px; }
       .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
 
       .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__title { font-family: inherit; font-size: 15px; line-height: 1.35; font-weight: 600;
+      .mb-run__title { font-family: inherit; font-size: 17px; line-height: 1.3; font-weight: 600;
         overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, inherit); }
       .mb-run__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
       .mb-run__pill { border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
-        border-radius: 999px; padding: 0 8px; font-family: inherit; font-size: 12px;
-        line-height: 20px; white-space: nowrap; color: var(--dsw-alias-label-secondary, #6b7280); }
+        border-radius: 999px; padding: 0 8px; font-family: inherit; font-size: 13px;
+        line-height: 22px; white-space: nowrap; color: var(--dsw-alias-label-secondary, #6b7280); }
       .mb-run__pill--live { color: var(--dsw-alias-state-success-primary, #2e7d4f);
         border-color: currentColor; }
       .mb-run__pill--wait { color: var(--dsw-alias-brand-primary, #2563eb); border-color: currentColor; }
@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
          instead of an orphaned connector, and the route reads as one sequence. */
       .mb-run__step + .mb-run__step { margin-left: 8px; }
       .mb-run__chip { border-radius: 999px; padding: 0 12px; white-space: nowrap;
-        font-family: inherit; font-size: 12px; line-height: 22px;
+        font-family: inherit; font-size: 13px; line-height: 24px;
         border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
         color: var(--dsw-alias-label-secondary, #6b7280); background: transparent; }
       .mb-run__chip--done { border-color: transparent; color: var(--dsw-alias-label-secondary, #6b7280); }
@@ -58,9 +58,9 @@ window.__ModuleLoader__.load({
       .mb-run__gate { background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06));
         border-radius: var(--dsw-radius-md, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
       .mb-run__gate-head { display: flex; align-items: baseline; gap: 8px; }
-      .mb-run__gate-title { font-family: inherit; font-size: 14px; line-height: 22px; font-weight: 600; }
+      .mb-run__gate-title { font-family: inherit; font-size: 16px; line-height: 24px; font-weight: 600; }
       .mb-run__actions { display: flex; gap: 8px; align-items: center; }
-      .mb-run__btn { font-family: inherit; font-size: 13px; padding: 0 12px; line-height: 28px; min-height: 28px;
+      .mb-run__btn { font-family: inherit; font-size: 14px; padding: 0 16px; line-height: 32px; min-height: 32px;
         border-radius: var(--dsw-radius-sm, 6px); cursor: pointer;
         border: 1px solid transparent; background: var(--dsw-alias-button-elevated-fill, rgba(128,128,128,.14));
         color: var(--dsw-alias-label-primary, inherit); }
@@ -68,7 +68,7 @@ window.__ModuleLoader__.load({
       .mb-run__btn:disabled { opacity: .5; cursor: default; }
       .mb-run__btn--primary { background: var(--dsw-alias-button-primary-fill, #2563eb); color: #fff; font-weight: 600; }
       .mb-run__btn--primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, #1d4ed8); }
-      .mb-run__input { font-family: inherit; font-size: 13px; box-sizing: border-box; width: 100%; min-height: 28px; padding: 4px 8px;
+      .mb-run__input { font-family: inherit; font-size: 14px; box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 8px;
         border-radius: var(--dsw-radius-sm, 6px); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35));
         background: var(--dsw-alias-bg-base, transparent); color: inherit; }
       .mb-run__input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: 1px; }
@@ -77,12 +77,12 @@ window.__ModuleLoader__.load({
       .mb-run__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; }
       .mb-run__fact-label { color: var(--dsw-alias-label-secondary, #6b7280); white-space: nowrap; }
       .mb-run__fact-value { overflow-wrap: anywhere; }
-      .mb-run__code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px;
+      .mb-run__code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px;
         color: var(--dsw-alias-label-secondary, #6b7280); overflow-wrap: anywhere; }
       .mb-run__ok { color: var(--dsw-alias-state-success-primary, #2e7d4f); }
       .mb-run__bad { color: var(--dsw-alias-state-error-primary, #c0392b); }
       .mb-run__section { display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__section-title { font-family: inherit; font-size: 12px; line-height: 18px; text-transform: uppercase;
+      .mb-run__section-title { font-family: inherit; font-size: 13px; line-height: 20px; text-transform: uppercase;
         letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
       .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
       .mb-run__lesson::before { content: '·'; color: var(--dsw-alias-label-secondary, #5b636e); flex: none; }
