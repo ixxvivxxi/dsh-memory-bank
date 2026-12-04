@@ -605,6 +605,30 @@ export function apply(ctx, config = {}) {
             ? { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
             : { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
         }
+        // `resume`: the agent's turn can end or fail while the run file stays "running",
+        // and the panel then says "идёт" about work nobody is doing. This re-queues the
+        // turn for the stage the run is on, without touching the file.
+        if (raw.split(/\s+/)[0] === 'resume') {
+          const project = fromAgent({})
+          const state = await runScript(['status', project, '--json'])
+          let current = null
+          try { current = JSON.parse(state.stdout).active } catch { current = null }
+          if (!current) return { kind: 'error', text: 'В проекте нет активного прогона.' }
+          const gate = current.gate && !current.gate.decision ? current.gate : null
+          const where = gate
+            ? `открыт гейт «${gate.kind}»${gate.question ? `: ${gate.question}` : ''}`
+            : `стадия ${current.stage}`
+          const boot = wake(
+            agent,
+            `Продолжаем прогон ${current.id ?? current.title} — ${where}.\n\n`
+            + 'Выполни процедуру текущего этапа (memory-bank/workflow.md задаёт команды и политики; '
+            + 'lessons.md — выученные правила проекта), веди состояние через scripts/mb-run.py '
+            + 'и остановись, когда нужен человек.',
+          )
+          return boot.woken
+            ? { kind: 'success', text: `Разбудил агента: ${where}.` }
+            : { kind: 'error', text: 'Агент недоступен — продолжите в чате командой mb-go.' }
+        }
         // `done [stage]`: the panel cannot close a stage on its own. An agent that runs
         // the procedure usually does it, but a person watching the tab needs the same
         // move when the agent has stopped between turns.

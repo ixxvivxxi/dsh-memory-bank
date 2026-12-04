@@ -195,6 +195,30 @@ describe('Client: an open gate', () => {
   })
 })
 
+describe('Client: a stage nobody is working on', () => {
+  const running = {
+    ...finishedRun,
+    run: {
+      ...finishedRun.run, status: 'running', stage: 'van', stageTitle: 'Уточнение',
+      position: 0, openGate: null, checks: null,
+      stageSince: new Date(Date.now() - 45 * 60_000).toISOString(),
+    },
+  }
+
+  it('offers the one action that exists: ask the agent to carry on', () => {
+    const { captured } = mountPanel({ project: '/p', data: running })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Продолжить/)
+    assert.match(html, /Уточнение/)
+  })
+
+  it('says how long the stage has been open', () => {
+    const { captured } = mountPanel({ project: '/p', data: running })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /на стадии 4[0-9] мин/, 'a dead run must not look like a live one')
+  })
+})
+
 describe('Client: no run yet', () => {
   const empty = { found: false, activeId: null, problems: [], run: null, backlog: finishedRun.backlog }
 

@@ -314,6 +314,39 @@ describe('Host: explain', () => {
   })
 })
 
+describe('Host: resume', () => {
+  it('re-queues the agent for the stage the run is on, without touching the file', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    const before = await readFile(path.join(root, 'memory-bank', '.run', 'td-7.json'), 'utf8')
+    const call = invocation(root, 'resume')
+    const result = await call.call()
+    assert.equal(result.kind, 'success')
+    assert.equal(call.woken.length, 1, 'the point is to wake the agent')
+    assert.match(call.woken[0].content[0].text, /van/)
+    assert.equal(await readFile(path.join(root, 'memory-bank', '.run', 'td-7.json'), 'utf8'), before)
+  })
+
+  it('names the open gate when one is waiting', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    await run(root, 'done')
+    await run(root, 'done')
+    const call = invocation(root, 'resume')
+    await call.call()
+    assert.match(call.woken[0].content[0].text, /гейт/)
+  })
+
+  it('refuses when there is no active run', async () => {
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await run(root, 'resume')
+    assert.equal(result.kind, 'error')
+  })
+})
+
 describe('Host: finish and the command grammar', () => {
   it('hides a finished run through the command', async () => {
     const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })

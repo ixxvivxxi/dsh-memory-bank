@@ -305,6 +305,15 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mb-run__route', role: 'list', 'aria-label': 'Маршрут прогона' },
           stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
+        // No gate, but the run says it is going: the agent's turn may have ended or
+        // failed, and "идёт" about nothing being done is what made the panel feel dead.
+        !gate && run.status === 'running' && h('div', { className: 'mb-run__actions' },
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+            disabled: Boolean(pending), onClick: () => decide('resume'),
+          }, pending === 'resume' ? '…' : `Продолжить · ${run.stageTitle}`),
+          h('span', { className: 'mb-run__faint' }, 'агент продолжит с текущей стадии')),
+
         gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle },
           h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
           gate.question && h('div', { className: 'mb-run__muted' }, gate.question),
