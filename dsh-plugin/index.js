@@ -328,6 +328,9 @@ export function apply(ctx, config = {}) {
         if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {
           return { kind: 'error', text: 'usage: /mb-gate approve|reject|continue|stop [note]' }
         }
+        // A command runs in the Session's context, whose working directory is the project;
+        // with no explicit config the script resolves its project from cwd. The command
+        // never writes a path of its own, so the panel and this handler cannot disagree.
         const project = projectFrom({})
         const argv = ['answer', project, '--choice', choice, '--by', 'user']
         const note = rest.join(' ').trim()

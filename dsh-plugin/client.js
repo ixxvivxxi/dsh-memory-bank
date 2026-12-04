@@ -196,27 +196,42 @@ window.__ModuleLoader__.load({
           'Открой разговор — панель покажет состояние прогона проекта этого разговора.'))
     }
 
+    const COPY = {
+      loading: 'Читаю состояние прогона…',
+      noRun: 'В этом проекте нет активного прогона. Начни задачу командой mb-go (или mb-van) — и здесь появится её маршрут.',
+      noSession: 'Открой разговор — панель покажет состояние прогона проекта этого разговора.',
+    }
+
     return {
       name: 'mb-run',
-      inject: ['slots', 'sessions', 'sidebarRight', 'sidebarRightTabs', 'remote'],
+      // `remote.commands` is a namespaced service and must be injected in its own right:
+      // declaring only `remote` leaves `ctx.remote.commands` unreadable in this context,
+      // exactly as the shipped command UI declares both.
+      inject: ['slots', 'sessions', 'locale', 'sidebarRight', 'sidebarRightTabs', 'remote', 'remote.commands'],
       apply(ctx) {
-        // The session list is the documented source for a session's working directory
-        // (`useSessions(s => s.byId[sessionId]?.cwd)`), so the tab and the strip read it
-        // the same way the shipped Files tab does.
+        // Every shipped sidebar type registers its own locale namespace before
+        // declaring the type; the tab strip and the guide read copy from it, so a
+        // type whose namespace is missing leaves the tab with no label to show.
+        const NS = 'mb-run'
+        ctx.effect(() => ctx.locale.register(NS, { ru: COPY, en: COPY }), 'mb-run: copy')
+        // A session's working directory comes from the sessions catalog observable:
+        // `ctx.sessions.list.getSnapshot().byId[id].cwd`. Reading `ctx.sessions` itself as
+        // the snapshot returns nothing, which is why the panel first said it had no session.
         const useProject = (sessionId) => {
           const [cwd, setCwd] = useState(undefined)
           useEffect(() => {
             if (!sessionId) return undefined
+            const catalog = ctx.sessions && ctx.sessions.list
+            if (!catalog || typeof catalog.getSnapshot !== 'function') return undefined
             let live = true
             const read = () => {
               try {
-                const snapshot = ctx.sessions && ctx.sessions.getSnapshot && ctx.sessions.getSnapshot()
-                const entry = snapshot && snapshot.byId && snapshot.byId[sessionId]
-                if (live) setCwd(entry && entry.cwd ? entry.cwd : undefined)
-              } catch { /* the panel says it has no session instead of guessing a directory */ }
+                const row = catalog.getSnapshot().byId[sessionId]
+                if (live) setCwd(row && row.cwd ? row.cwd : undefined)
+              } catch { /* report "no session" rather than guess a directory */ }
             }
             read()
-            const off = ctx.sessions && ctx.sessions.subscribe ? ctx.sessions.subscribe(read) : undefined
+            const off = typeof catalog.subscribe === 'function' ? catalog.subscribe(read) : undefined
             return () => { live = false; if (typeof off === 'function') off() }
           }, [sessionId])
           return cwd
@@ -227,13 +242,24 @@ window.__ModuleLoader__.load({
           kind: 'mb-run',
           title: () => 'Memory Bank',
           priority: 'extension',
+          guide: [{
+            id: 'open',
+            order: 90,
+            title: () => 'Memory Bank run',
+            description: () => 'Маршрут прогона, проверки, ревью и решения на гейтах',
+          }],
         }), 'mb-run: tab type')
 
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
           key: '@local/dsh-mb-run/run',
+          locale: 'mb-run',
+          // A session-scoped slot hands `sessionId` to the registration's inject
+          // callback, not to the component as a prop — this is how every shipped
+          // sidebar tab learns which Session it belongs to.
+          inject: (sessionId) => ({ mbSessionId: sessionId }),
         }, function MbRunTab(props) {
-          const sessionId = props && (props.sessionId || (props.tab && props.tab.sessionId))
+          const sessionId = props && (props.mbSessionId || props.sessionId)
           const project = useProject(sessionId)
           const view = {
             executeCommand: async (line) => {
@@ -253,9 +279,10 @@ window.__ModuleLoader__.load({
           name: 'conversation.input.dock',
           id: 'mb-run',
           order: 20,
+          inject: (sessionId) => ({ mbSessionId: sessionId }),
         }, function MbRunStatus(props) {
           useStyles()
-          const sessionId = props && props.sessionId
+          const sessionId = props && (props.mbSessionId || props.sessionId)
           const project = useProject(sessionId)
           const [run, setRun] = useState(null)
           useEffect(() => {
