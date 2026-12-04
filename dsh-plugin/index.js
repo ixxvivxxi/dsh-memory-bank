@@ -34,8 +34,14 @@ function scriptPath() {
   )
 }
 
-function resolveProject(project) {
-  const raw = project && project.trim() ? project.trim() : process.cwd()
+/** Absolute directory of the Session that owns a command call, when the runtime records one. */
+function sessionCwd(agent) {
+  const cwd = agent && agent.meta && agent.meta.cwd
+  return typeof cwd === 'string' && cwd.trim() ? cwd : undefined
+}
+
+function resolveProject(project, agent) {
+  const raw = (project && project.trim()) || sessionCwd(agent) || process.cwd()
   return path.resolve(raw)
 }
 
@@ -209,7 +215,7 @@ const OUTPUT = {
 
 export function apply(ctx, config = {}) {
   const defaultProject = config.project || undefined
-  const projectFrom = (args) => resolveProject(args?.project || defaultProject)
+  const projectFrom = (args, agent) => resolveProject(args?.project || defaultProject, agent)
 
   // The browser panel cannot call a Host method directly; it reads the same describe()
   // over an HTTP route the web server owns. Read-only, and it answers only what a run
@@ -260,7 +266,7 @@ export function apply(ctx, config = {}) {
     },
     output: OUTPUT,
     async execute(args) {
-      return await describe(projectFrom(args))
+      return await describe(projectFrom(args, exec?.agent))
     },
   })
 
@@ -295,8 +301,8 @@ export function apply(ctx, config = {}) {
       text: { type: 'string', description: 'For lesson: the lesson text.' },
     },
     output: OUTPUT,
-    async execute(args) {
-      const project = projectFrom(args)
+    async execute(args, exec) {
+      const project = projectFrom(args, exec?.agent)
       const action = String(args.action || '')
       const argv = []
       switch (action) {
@@ -361,14 +367,18 @@ export function apply(ctx, config = {}) {
       name: 'mb-gate',
       description: 'Approve or reject the open Memory Bank gate of this project',
       input: { hint: 'approve | reject | continue | stop [note]' },
-      handler: async ({ rawInput }) => {
+      handler: async ({ agent, rawInput }) => {
+        // A command runs in the Session's context. Resolving from `process.cwd()` found
+        // the Host's home directory instead of the conversation's project, so every
+        // gate decision in a project failed with "no active run in /home/anton".
+        const fromAgent = (extra) => projectFrom(extra, agent)
         const raw = String(rawInput ?? '').trim()
         // `start <title>` opens a run from the panel, so an empty tab still has an
         // action. The mode and level are the honest defaults for an unspecified
         // task: a contained feature that gets a plan and an acceptance gate.
         if (raw.split(/\s+/)[0] === 'start') {
           const title = raw.slice('start'.length).trim()
-          const argv = ['start', projectFrom({}), '--mode', 'task', '--level', '2']
+          const argv = ['start', fromAgent({}), '--mode', 'task', '--level', '2']
           if (title) argv.push('--title', title)
           const result = await runScript(argv)
           return {
@@ -383,7 +393,7 @@ export function apply(ctx, config = {}) {
         // A command runs in the Session's context, whose working directory is the project;
         // with no explicit config the script resolves its project from cwd. The command
         // never writes a path of its own, so the panel and this handler cannot disagree.
-        const project = projectFrom({})
+        const project = fromAgent({})
         const argv = ['answer', project, '--choice', choice, '--by', 'user']
         const note = rest.join(' ').trim()
         if (note) argv.push('--note', note)
