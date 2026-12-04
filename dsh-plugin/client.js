@@ -84,6 +84,25 @@ window.__ModuleLoader__.load({
       .mb-run__section { display: flex; flex-direction: column; gap: 8px; }
       .mb-run__section-title { font-family: inherit; font-size: 13px; line-height: 20px; text-transform: uppercase;
         letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
+      /* Backlog: a dense list, not a card grid. The ID leads because that is what a
+         person recognises and what the task record will carry. */
+      /* Roughly twelve rows: enough to scan, short enough that the controls below stay
+         reachable. The scroll lives on the list, so a long section heading cannot clip
+         the group that follows it. */
+      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; }
+      .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; max-height: 216px;
+        overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+      .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
+      .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
+        padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
+        color: inherit; font-family: inherit; font-size: 13px; line-height: 20px; cursor: pointer; }
+      .mb-run__item:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12)); }
+      .mb-run__item:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: -1px; }
+      .mb-run__item:disabled { opacity: .55; cursor: default; }
+      .mb-run__item--held { opacity: .6; }
+      .mb-run__item-id { flex: none; font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 12px; color: var(--dsw-alias-label-secondary, #5b636e); min-width: 56px; }
+      .mb-run__item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
       .mb-run__lesson::before { content: '·'; color: var(--dsw-alias-label-secondary, #5b636e); flex: none; }
     `
@@ -187,7 +206,7 @@ window.__ModuleLoader__.load({
             h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, 'Повторить')))
       }
       if (!data.found) {
-        return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending })
+        return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending, backlog: data.backlog || [] })
       }
 
       const gate = run.openGate
@@ -278,9 +297,49 @@ window.__ModuleLoader__.load({
      * run. Either this button or `mb-go` in the chat opens the same run file, and the
      * run then lives in the panel like any other.
      */
-    function EmptyRun({ view, reload, phase, busy, setBusy }) {
+    function EmptyRun({ view, reload, phase, busy, setBusy, backlog }) {
       const [title, setTitle] = useState('')
+      const [query, setQuery] = useState('')
       const [answer, setAnswer] = useState(null)
+      // The backlog is the honest starting point: a recorded item is a task someone
+      // chose to remember, and starting from it beats typing a title that may duplicate
+      // one. Held items stay visible but are not offered as the next step.
+      const items = backlog || []
+      const q = query.trim().toLowerCase()
+      const shown = (q ? items.filter((i) => `${i.id} ${i.title} ${i.section}`.toLowerCase().includes(q)) : items).slice(0, 40)
+      const sections = [...new Set(shown.map((i) => i.section))]
+      const pick = async (id, itemTitle) => {
+        setBusy(`item:${id}`)
+        setAnswer(null)
+        try {
+          const outcome = await view.executeCommand(`/mb-gate start ${id} — ${itemTitle}`)
+          setAnswer(outcome)
+          if (outcome && outcome.kind === 'success') await reload()
+        } catch (error) {
+          setAnswer({ kind: 'error', text: String((error && error.message) || error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      const renderGroup = (section) => {
+        const rows = shown.filter((i) => i.section === section)
+        return h('div', { key: section, className: 'mb-run__group' },
+          h('div', { className: 'mb-run__section-title' }, `${section} · ${rows.length}`),
+          h('div', { className: 'mb-run__group-list' }, rows.map(renderRow)))
+      }
+      const renderRow = (item) => h('button', {
+        key: item.id,
+        type: 'button',
+        className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}`,
+        disabled: Boolean(busy),
+        title: item.blocked ? 'Пункт на паузе — начнётся только по вашему запросу' : item.title,
+        'data-id': item.id,
+        onClick: () => pick(item.id, item.title),
+      },
+      h('span', { className: 'mb-run__item-id' }, item.id),
+      h('span', { className: 'mb-run__item-title' }, item.title),
+      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'),
+      busy === `item:${item.id}` && h('span', { className: 'mb-run__faint' }, ' …'))
       const start = async () => {
         setBusy('start')
         setAnswer(null)
@@ -300,13 +359,24 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'mb-run' },
         h('div', { className: 'mb-run__muted' }, COPY.noRun),
+        items.length > 0 && h('div', { className: 'mb-run__section' },
+          h('div', { className: 'mb-run__section-title' },
+            `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
+          h('input', {
+            className: 'mb-run__input',
+            type: 'search',
+            value: query,
+            placeholder: 'Найти по ID или по тексту',
+            onChange: (e) => setQuery(e.target.value),
+          }),
+          h('div', { className: 'mb-run__backlog' }, sections.map(renderGroup)),
+        ),
         h('input', {
-          className: 'mb-run__btn',
+          className: 'mb-run__input',
           type: 'text',
           value: title,
-          placeholder: 'Короткое название задачи (необязательно)',
+          placeholder: items.length > 0 ? '…или новая задача, без ID' : 'Короткое название задачи (необязательно)',
           onChange: (e) => setTitle(e.target.value),
-          style: { width: '100%', boxSizing: 'border-box' },
         }),
         h('div', { className: 'mb-run__actions' },
           h('button', {

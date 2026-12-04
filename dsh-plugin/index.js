@@ -122,12 +122,71 @@ const MODE_ROUTES = {
   review: ['review', 'done'],
 }
 
+/**
+ * Open backlog entries, read from `memory-bank/backlog.md`.
+ *
+ * The entry grammar is the one `scripts/check-backlog.py` enforces — a top-level
+ * `- **ID** — title` line — so the panel lists exactly the records the checker
+ * considers real. Sections that hold finished work are skipped, because a closed
+ * item is not a candidate for starting.
+ */
+const BACKLOG_ENTRY = /^- \*\*([A-Z]{1,6}-\d+(?:\s*[+/]\s*[A-Z]{1,6}-\d+)*)\*\*(.*)$/
+const BACKLOG_SECTION = /^#{2,3} (.+)$/
+const CLOSED_SECTION = /closed|готово|done|архив/i
+const DONE_MARK = /✅|resolved-as-stale|\bDone\s*\(|\*\*Done\*\*|—\s*Done\b/i
+
+/** First sentence of a record, bounded: enough to recognise the item in a list. */
+function summarize(text) {
+  const plain = text
+    .replace(/\*\*/g, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  // Leading status emoji repeat what the held flag already says.
+  const first = plain.replace(/^[—·-]\s*/, '').replace(/^[🟡🔴🟢⏸️\u{1F7E0}-\u{1F7EB}\u{FE0F}]\s*/u, '')
+  const cut = first.split(/(?<=[.!?])\s/)[0] || first
+  return cut.length > 180 ? `${cut.slice(0, 177).trimEnd()}…` : cut
+}
+
+async function readBacklog(project, limit = 60) {
+  const file = path.join(project, 'memory-bank', 'backlog.md')
+  if (!existsSync(file)) return { items: [], problems: [] }
+  let text
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (error) {
+    return { items: [], problems: [`backlog.md: ${error instanceof Error ? error.message : String(error)}`] }
+  }
+  const items = []
+  let section = ''
+  for (const line of text.split('\n')) {
+    const heading = BACKLOG_SECTION.exec(line)
+    if (heading) { section = heading[1].trim(); continue }
+    const entry = BACKLOG_ENTRY.exec(line)
+    if (!entry) continue
+    if (CLOSED_SECTION.test(section)) continue
+    if (DONE_MARK.test(entry[2])) continue
+    const body = entry[2]
+    // The backlogs in these projects mark held items with ⏸ / "нужно решение" /
+    // "отложено". They stay listed — the marker explains why they are not done — but
+    // they are not offered as a next step.
+    const held = /⏸|нужно решение|отложен|не брать в работу|on hold/i.test(body)
+    items.push({ id: entry[1].trim(), title: summarize(body), section, blocked: held })
+    if (items.length >= limit) break
+  }
+  return { items, problems: [] }
+}
+
 /** The active run (first unfinished one) plus enough context for a reader to render it. */
 async function describe(project) {
   const { runs, problems } = await readRuns(project)
   const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
   const run = active ?? runs[0] ?? null
-  if (!run) return { project, found: false, activeId: null, run: null, problems }
+  const backlog = await readBacklog(project)
+  if (!run) {
+    return { project, found: false, activeId: null, run: null, problems, backlog: backlog.items }
+  }
   const route = MODE_ROUTES[run.mode] ?? []
   const openGate = run.gate && !run.gate.decision ? run.gate : null
   return {
@@ -135,6 +194,7 @@ async function describe(project) {
     found: true,
     activeId: active?.id ?? null,
     problems,
+    backlog: backlog.items,
     run: {
       id: run.id,
       title: run.title ?? run.id,
