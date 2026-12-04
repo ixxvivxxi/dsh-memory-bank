@@ -147,10 +147,23 @@ describe('Host: the run route', () => {
     assert.match(body.problems[0], /broken\.json/)
   })
 
+  it('ignores a file in .run/ that is not a run', async () => {
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    // An agent's review verdict left beside the runs must not read as a broken run.
+    await writeFile(path.join(root, 'memory-bank', '.run', 'review-td-1.json'),
+      JSON.stringify({ verdict: 'changes_requested', blocking: [] }))
+    const { body } = await status(`project=${root}`)
+    assert.deepEqual(body.problems, [])
+    assert.equal(body.found, false)
+  })
+
   it('refuses a run file from a newer format rather than guessing its fields', async () => {
     const root = await project()
     after(() => rm(root, { recursive: true, force: true }))
-    await writeFile(path.join(root, 'memory-bank', '.run', 'future.json'), JSON.stringify({ version: 99, id: 'x' }))
+    // A future run: same identifying fields, a version this reader does not know.
+    await writeFile(path.join(root, 'memory-bank', '.run', 'future.json'),
+      JSON.stringify({ version: 99, id: 'x', status: 'running', stage: 'van', attempts: [] }))
     const { body } = await status(`project=${root}`)
     assert.equal(body.found, false)
     assert.match(body.problems[0], /format 99/)
@@ -221,6 +234,31 @@ describe('Host: starting work', () => {
     assert.equal(state.title, 'TD-7 — Починить шапку.')
     assert.equal(state.stage, 'van')
     assert.equal(call.woken.length, 1, 'the agent must be woken, or no work starts')
+  })
+
+  it('queues a message the session can replay: id, role and source', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7')
+    await call.call()
+    const [message] = call.woken
+    // The session format refuses a durable message without these, and a write that
+    // skips the check fails on replay: the session becomes unreadable.
+    assert.equal(typeof message.id, 'string')
+    assert.ok(message.id.length > 0, 'a message without an id corrupts the session on replay')
+    assert.equal(message.role, 'user')
+    assert.equal(message.source.kind, 'mb-run')
+    assert.ok(Array.isArray(message.content) && message.content[0].type === 'text')
+  })
+
+  it('gives every queued message its own id', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7')
+    await call.call()
+    await call.call('resume')
+    assert.equal(call.woken.length, 2)
+    assert.notEqual(call.woken[0].id, call.woken[1].id)
   })
 
   it('queues the turn with a producer-owned source kind', async () => {

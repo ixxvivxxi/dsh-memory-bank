@@ -299,6 +299,65 @@ describe('Client: the task card', () => {
   })
 })
 
+describe('Client: the timeline intervals', () => {
+  const at = (minutes) => new Date(Date.parse('2026-12-04T10:00:00Z') + minutes * 60_000).toISOString()
+
+  const run = {
+    ...finishedRun.run,
+    route,
+    status: 'running',
+    stage: 'checks',
+    timeline: {
+      createdAt: at(0),
+      updatedAt: at(30),
+      spans: [
+        { stage: 'van', status: 'done', at: at(0) },
+        { stage: 'plan', status: 'done', at: at(5) },
+        { stage: 'build', status: 'done', at: at(20) },
+        { stage: 'checks', status: 'started', at: at(21) },
+        { stage: 'checks', status: 'failed', at: at(24) },
+        { stage: 'checks', status: 'started', at: at(25) },
+      ],
+      decisions: [],
+      gateOpenedAt: null,
+    },
+  }
+
+  it('gives every stage one interval, from its first attempt to its close', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const rows = instance.helpers.stageIntervals(run)
+    assert.deepEqual(rows.map((r) => r.stage), ['van', 'plan', 'build', 'checks'])
+    // A stage holds the time until work moved on: it opens at its own first attempt and
+    // ends where the next stage opens, which is what gives a finished stage its width.
+    const van = rows.find((r) => r.stage === 'van')
+    assert.equal(van.start, Date.parse(at(0)))
+    assert.equal(van.end, Date.parse(at(5)))
+    const plan = rows.find((r) => r.stage === 'plan')
+    assert.equal(plan.start, Date.parse(at(5)))
+    assert.equal(plan.end, Date.parse(at(20)))
+  })
+
+  it('counts attempts and failures per stage', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const checks = instance.helpers.stageIntervals(run).find((r) => r.stage === 'checks')
+    assert.equal(checks.failed, 1, 'one attempt was reported failed')
+    assert.equal(checks.open, true, 'the last attempt is still open')
+  })
+
+  it('ends an open stage at the last write, not at a guess', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const checks = instance.helpers.stageIntervals(run).find((r) => r.stage === 'checks')
+    assert.equal(checks.end, Date.parse(at(30)))
+  })
+
+  it('formats a duration the way a person reads it', () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    assert.equal(instance.helpers.duration(40_000), '40 с')
+    assert.equal(instance.helpers.duration(3 * 60_000), '3 мин')
+    assert.equal(instance.helpers.duration(72 * 60_000), '1 ч 12 мин')
+  })
+})
+
 describe('Client: the composer strip', () => {
   it('renders nothing when there is no run to report', () => {
     const { captured } = mountPanel({ project: '/p', data: { ...finishedRun, run: null, found: false } })

@@ -129,6 +129,25 @@ window.__ModuleLoader__.load({
         font-size: 13px; color: var(--dsw-alias-label-secondary, #5b636e); min-width: 56px; }
       .mb-run__item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+      /* Gantt: one label column, one track column. The bars share an origin, which is
+         what makes "where did the time go" readable at a glance. */
+      .mb-run__gantt { display: flex; flex-direction: column; gap: 8px; }
+      .mb-run__grow { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; }
+      .mb-run__glabel { display: flex; align-items: baseline; gap: 4px; min-width: 0;
+        font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mb-run__gcount { flex: none; font-size: 12px; opacity: .7; }
+      .mb-run__gtrack { position: relative; height: 10px; border-radius: 999px;
+        background: var(--dsw-alias-card-fill, rgba(0,0,0,.04)); }
+      .mb-run__gbar { position: absolute; top: 0; height: 10px; border-radius: 999px;
+        background: var(--dsw-alias-brand-primary, #2563eb); opacity: .75; }
+      .mb-run__gbar--open { opacity: 1; }
+      .mb-run__gbar--failed { background: var(--dsw-alias-state-error-primary, #c0392b); }
+      .mb-run__gbar--wait { background: repeating-linear-gradient(45deg,
+        var(--dsw-alias-label-secondary, #5b636e) 0 4px, transparent 4px 8px); opacity: .5; }
+      .mb-run__gaxis { display: flex; justify-content: space-between; margin-left: 124px;
+        font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #5b636e); }
+
       /* The card of a chosen record: the page recedes, the record is the object. */
       /* The card's id is a label, not a headline: the record's text is what a person
          reads, and the id only has to be recognisable. */
@@ -200,7 +219,9 @@ window.__ModuleLoader__.load({
       const stages = useMemo(() => {
         if (!run) return []
         const byStage = new Map()
-        for (const attempt of run.attempts) {
+        // A route without attempts is still a valid run: the payload may come from an
+        // older Host, and a panel that throws blanks the whole tab.
+        for (const attempt of run.attempts || []) {
           const prev = byStage.get(attempt.stage)
           if (!prev || attempt.status !== 'started') byStage.set(attempt.stage, attempt)
         }
@@ -310,6 +331,8 @@ window.__ModuleLoader__.load({
               onClick: () => reload(), disabled: phase === 'loading',
             }, '⟳'))),
 
+        // The timeline needs intervals; a run created moments ago has none worth drawing.
+        (run.timeline?.spans?.length ?? 0) > 0 && h(RunTimeline, { run }),
         h('div', { className: 'mb-run__route', role: 'list', 'aria-label': 'Маршрут прогона' },
           stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
@@ -398,6 +421,123 @@ window.__ModuleLoader__.load({
         placeholder: 'Название новой задачи',
         onChange: (e) => setComment(e.target.value),
       })
+    }
+
+    /**
+     * Turn the recorded attempts into one interval per stage.
+     *
+     * The file records when each attempt opened and when it closed. An attempt that
+     * never closed (the run is on it, or the agent stopped) ends at the last write, so
+     * the bar shows what happened rather than a guess: a long grey block is a stage
+     * nobody moved.
+     */
+    function stageIntervals(run) {
+      const timeline = run.timeline || { spans: [], createdAt: run.createdAt, updatedAt: run.updatedAt }
+      const order = (run.route || []).map((s) => s.stage)
+      const byStage = new Map()
+      for (const span of timeline.spans) {
+        const at = Date.parse(span.at)
+        if (!Number.isFinite(at)) continue
+        if (!byStage.has(span.stage)) byStage.set(span.stage, [])
+        byStage.get(span.stage).push({ ...span, at })
+      }
+      const endOfRun = Date.parse(timeline.updatedAt || timeline.createdAt) || Date.now()
+      const out = []
+      for (const [stage, spans] of byStage) {
+        spans.sort((a, b) => a.at - b.at)
+        const start = spans[0].at
+        const open = [...spans].reverse().find((s) => s.status === 'started')
+        const closes = spans.filter((s) => s.status !== 'started')
+        // A stage holds the time until work moved on. Its own close is the moment the
+        // next stage opened, so measuring to that close gives every finished stage zero
+        // width; the open stage runs to the last write.
+        const end = open ? endOfRun : (closes.length ? closes[closes.length - 1].at : start)
+        out.push({
+          closings: closes.length,
+          stage,
+          index: order.indexOf(stage),
+          start,
+          end: Math.max(end, start),
+          attempts: Math.max(1, closes.length),
+          failed: spans.filter((s) => s.status === 'failed').length,
+          open: Boolean(open),
+        })
+      }
+      out.sort((a, b) => a.index - b.index)
+      for (let i = 0; i < out.length - 1; i++) {
+        const next = out[i + 1]
+        if (!out[i].open && next.start > out[i].start) out[i].end = next.start
+      }
+      return out
+    }
+
+    /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
+    function duration(ms) {
+      const seconds = Math.max(0, Math.round(ms / 1000))
+      if (seconds < 60) return `${seconds} с`
+      const minutes = Math.round(seconds / 60)
+      if (minutes < 60) return `${minutes} мин`
+      return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
+    }
+
+    /**
+     * The run as a gantt: one row per stage, a bar for the time it occupied, a hatch
+     * where the run was waiting for a person.
+     *
+     * The route chips answer "where is it now"; this answers "where did the time go",
+     * which is the question a stalled run raises and a stage list cannot.
+     */
+    function RunTimeline({ run }) {
+      const { STROKE, BAR } = { STROKE: 1, BAR: 8 }
+      const intervals = stageIntervals(run)
+      if (intervals.length === 0) return null
+      const start = Math.min(...intervals.map((i) => i.start))
+      const end = Math.max(...intervals.map((i) => i.end))
+      const span = Math.max(end - start, 1)
+      const gateOpened = run.timeline && run.timeline.gateOpenedAt ? Date.parse(run.timeline.gateOpenedAt) : null
+      // A gate waits from the moment the stage before it closed until the stage after
+      // it opened. The decision's own timestamp is not in the run file (it lives on the
+      // gate object), so the next stage's start is the honest boundary.
+      const gateIndex = (run.route || []).findIndex((s) => s.stage === 'gate1')
+      const after = intervals.find((i) => i.index > gateIndex && gateIndex >= 0 && i.stage !== 'gate1')
+      const gateEnd = run.openGate ? null : (after ? after.start : end)
+      const titles = new Map((run.route || []).map((s) => [s.stage, s.title]))
+      const pct = (value) => `${((value - start) / span) * 100}%`
+
+      // A gate that was answered is a stage of its own: the run was waiting, not working.
+      const waitRow = gateOpened === null ? null : {
+        label: 'Решение',
+        start: gateOpened,
+        end: gateEnd ?? end,
+      }
+      return h('div', { className: 'mb-run__gantt', role: 'list', 'aria-label': 'Таймлайн прогона' },
+        waitRow && h('div', { className: 'mb-run__grow', role: 'listitem' },
+          h('div', { className: 'mb-run__glabel' }, h('span', { className: 'mb-run__gname' }, waitRow.label)),
+          h('div', { className: 'mb-run__gtrack' },
+            h('div', {
+              className: 'mb-run__gbar mb-run__gbar--wait',
+              style: {
+                left: pct(waitRow.start),
+                width: `${Math.max(((waitRow.end - waitRow.start) / span) * 100, 1.2)}%`,
+              },
+              title: `Ожидание решения: ${duration(waitRow.end - waitRow.start)}`,
+            }))),
+        intervals.map((row) => h('div', { key: row.stage, className: 'mb-run__grow', role: 'listitem' },
+          h('div', { className: 'mb-run__glabel', title: titles.get(row.stage) || row.stage },
+            h('span', { className: 'mb-run__gname' }, titles.get(row.stage) || row.stage),
+            row.attempts > 1 && h('span', { className: 'mb-run__gcount' }, `×${row.attempts}`)),
+          h('div', { className: 'mb-run__gtrack' },
+            h('div', {
+              className: `mb-run__gbar${row.open ? ' mb-run__gbar--open' : ''}${row.failed ? ' mb-run__gbar--failed' : ''}`,
+              style: { left: pct(row.start), width: `${Math.max(((row.end - row.start) / span) * 100, 0.8)}%` },
+              title: `${titles.get(row.stage) || row.stage}: ${duration(row.end - row.start)}${row.open ? ' (идёт)' : ''}`,
+            }),
+            )),
+          ),
+        h('div', { className: 'mb-run__gaxis' },
+          h('span', null, '0'),
+          h('span', null, duration(span / 2)),
+          h('span', null, duration(span))))
     }
 
     /**
@@ -579,6 +719,7 @@ window.__ModuleLoader__.load({
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker },
+      helpers: { stageIntervals, duration },
       // `remote.commands` is a namespaced service and must be injected in its own right:
       // declaring only `remote` leaves `ctx.remote.commands` unreadable in this context,
       // exactly as the shipped command UI declares both.

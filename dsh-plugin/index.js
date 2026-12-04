@@ -14,6 +14,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
 /** Locations tried, in order, to find the Memory Bank plugin's script. */
@@ -46,9 +47,17 @@ function wake(agent, text) {
     return { woken: false, text: '\n\nАгент недоступен — начните стадию командой mb-go.' }
   }
   try {
-    // The session format refuses the retired `plugin` wrapper: a queued message must
-    // name the producer that owns it, as `schedule` and `ptc-mode` do.
-    agent.followup({ content: [{ type: 'text', text }], source: { kind: 'mb-run' } })
+    // A durable user message needs a stable `id`, a `role` and a producer-owned source.
+    // Writing the object by hand without `id` was accepted by the session writer and
+    // then failed replay with "lacks an identified message", which corrupted the
+    // session. `@deepseek-ai/dsh-llm` is not resolvable from a bundle, so the shape its
+    // `createUserMessage` produces is built here.
+    agent.followup({
+      id: randomUUID(),
+      role: 'user',
+      content: [{ type: 'text', text }],
+      source: { kind: 'mb-run' },
+    })
     return { woken: true, text: '\n\nАгент получил задачу и начинает стадию.' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -104,6 +113,22 @@ async function runScript(args) {
   })
 }
 
+/**
+ * Whether a JSON file in `.run/` is a run this plugin owns.
+ *
+ * The directory is a working area, not a private one: an agent may leave a review
+ * verdict or a draft beside the runs. Those are silently skipped rather than reported
+ * as files of an unknown format, which is what made a reviewer's verdict look like a
+ * corrupted run.
+ */
+function isRunFile(value) {
+  return Boolean(value) && typeof value === 'object'
+    && typeof value.id === 'string'
+    && typeof value.status === 'string'
+    && typeof value.stage === 'string'
+    && 'version' in value
+}
+
 /** Read every run file in a project, newest first. Unreadable files are reported, not dropped. */
 async function readRuns(project) {
   const dir = path.join(project, 'memory-bank', '.run')
@@ -112,6 +137,9 @@ async function readRuns(project) {
   const runs = []
   for (const name of await readdir(dir)) {
     if (!name.endsWith('.json')) continue
+    // `.run/` also collects artifacts an agent writes there (a reviewer's verdict, a
+    // draft). A run file is one the state machine wrote, and it always carries `version`
+    // and `id`; anything else is not ours to interpret.
     const file = path.join(dir, name)
     try {
       const text = await readFile(file, 'utf8')
@@ -120,7 +148,8 @@ async function readRuns(project) {
         continue
       }
       const run = JSON.parse(text)
-      if (run?.version !== 1) {
+      if (!isRunFile(run)) continue
+      if (run.version !== 1) {
         // A newer format is not something to guess at: the run exists, it is just not ours to read.
         problems.push(`${name}: run format ${JSON.stringify(run?.version)} — this plugin reads version 1`)
         continue
@@ -272,6 +301,22 @@ async function describe(project, { activeOnly = false } = {}) {
       openGate: openGate
         ? { kind: openGate.kind, question: openGate.question ?? null, openedAt: openGate.openedAt }
         : null,
+      // What the gantt needs: an interval per attempt, and the decision times that say
+      // when a run was waiting for a person rather than working.
+      timeline: {
+        createdAt: run.createdAt,
+        updatedAt: run.updatedAt,
+        spans: (run.attempts ?? []).map((a) => ({
+          stage: a.stage,
+          status: a.status,
+          at: a.at,
+          ms: a.ms ?? null,
+          agent: a.agent ?? null,
+          note: a.note ?? null,
+        })),
+        decisions: (run.gate?.decision ? [{ at: run.gate.decision.at, by: run.gate.decision.by, choice: run.gate.decision.choice }] : []),
+        gateOpenedAt: run.gate && !run.gate.decision ? run.gate.openedAt : null,
+      },
       checks: run.checks
         ? { passed: Boolean(run.checks.passed), command: run.checks.command ?? '', at: run.checks.at ?? null }
         : null,
