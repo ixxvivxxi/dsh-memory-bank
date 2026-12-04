@@ -46,7 +46,9 @@ function wake(agent, text) {
     return { woken: false, text: '\n\nАгент недоступен — начните стадию командой mb-go.' }
   }
   try {
-    agent.followup({ content: [{ type: 'text', text }], source: { kind: 'plugin' } })
+    // The session format refuses the retired `plugin` wrapper: a queued message must
+    // name the producer that owns it, as `schedule` and `ptc-mode` do.
+    agent.followup({ content: [{ type: 'text', text }], source: { kind: 'mb-run' } })
     return { woken: true, text: '\n\nАгент получил задачу и начинает стадию.' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -545,6 +547,15 @@ export function apply(ctx, config = {}) {
           if (idOnly) {
             const found = (await readBacklog(project, 500)).items.find((entry) => entry.id === rest.toUpperCase())
             title = found ? `${found.id} — ${found.title}` : rest
+            // The backlog is the project's own record that this work is held. Starting
+            // it anyway would contradict the file the panel is showing.
+            if (found && found.blocked) {
+              return {
+                kind: 'error',
+                text: `${found.id} помечен в бэклоге как отложенный — ${found.title} `
+                  + 'Снимите пометку в backlog.md, если задача всё же нужна.',
+              }
+            }
           }
           const argv = ['start', project, '--mode', 'task', '--level', '2']
           if (title) argv.push('--title', title)
