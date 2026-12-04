@@ -161,7 +161,9 @@ window.__ModuleLoader__.load({
     function useRun(project, hideFinished) {
       const [state, setState] = useState({ phase: 'loading', data: null, error: null })
       const load = useMemo(() => async () => {
-        setState((s) => ({ ...s, phase: 'loading' }))
+        // Background refreshes keep the current content on screen: flashing a loading
+        // line every four seconds would make the panel unusable.
+        setState((s) => (s.data ? s : { ...s, phase: 'loading' }))
         try {
           const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}${hideFinished ? '&active=1' : ''}`)
           if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
@@ -172,6 +174,13 @@ window.__ModuleLoader__.load({
         }
       }, [project, hideFinished])
       useEffect(() => { void load() }, [load])
+      // The file is the source of truth and other people and agents write it: the chat
+      // agent finishes a stage, another window answers a gate. Poll slowly so the panel
+      // is never showing a state that no longer exists.
+      useEffect(() => {
+        const timer = setInterval(() => { void load() }, 4000)
+        return () => clearInterval(timer)
+      }, [load])
       return { ...state, reload: load }
     }
 
