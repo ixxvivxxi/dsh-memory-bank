@@ -141,6 +141,23 @@ describe('Host: the run route', () => {
     assert.ok(open.every((s) => s.ms === null), 'an open attempt is not measured yet')
   })
 
+  it('keeps the gate opening time after the gate is answered', async () => {
+    // The panel draws a wait from the gate's opening. Withholding that timestamp for a
+    // decided gate made every answered decision invisible on the chart, and the client
+    // test could not see it because it supplies its own payload.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-9** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await run(root, 'done')
+    await run(root, 'done')
+    const waiting = await status(`project=${root}`)
+    assert.ok(waiting.body.run.timeline.gateOpenedAt, 'while open, the opening time is reported')
+    await run(root, 'approve')
+    const decided = await status(`project=${root}`)
+    assert.equal(decided.body.run.openGate, null, 'the gate is no longer open')
+    assert.ok(decided.body.run.timeline.gateOpenedAt, 'and its opening time is still known')
+  })
+
   it('hides a finished run when asked for the active one only', async () => {
     const root = await project()
     after(() => rm(root, { recursive: true, force: true }))

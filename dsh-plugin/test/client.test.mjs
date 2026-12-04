@@ -400,7 +400,11 @@ describe('Client: the timeline intervals', () => {
     }
   })
 
-  it('draws a decided gate as a period of waiting too', () => {
+  it('draws a decided gate as a wait, from data the host actually sends', () => {
+    // The previous version of this test set `gateOpenedAt` by hand, while the Host
+    // withheld it for a decided gate — so it passed on a payload the panel never sees.
+    // The run below is what `describe()` returns: `openGate: null` and the opening
+    // timestamp still present.
     const decided = {
       ...run,
       openGate: null,
@@ -409,6 +413,36 @@ describe('Client: the timeline intervals', () => {
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: decided } })
     const html = render(instance.components.RunTimeline, { run: decided })
     assert.match(html, /mb-run__gbar--wait/, 'a gate the user answered was still a wait')
+    assert.match(html, /Решение/)
+  })
+
+  it('keeps a gate the host reports as open visible on the chart', () => {
+    // The file stops being written while the run waits for a person, so the gate's
+    // opening is the last write. The bar must still exist and be placed inside the
+    // track — the failure mode this guards is a zero-width sliver at the right edge.
+    const waiting = {
+      ...run,
+      status: 'waiting',
+      stage: 'gate1',
+      openGate: { kind: 'gate1', question: 'Утвердить?' },
+      timeline: { ...run.timeline, updatedAt: at(10), gateOpenedAt: at(10), decisions: [] },
+    }
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: waiting } })
+    const html = render(instance.components.RunTimeline, { run: waiting })
+    const wait = /mb-run__gbar--wait" style="left:([0-9.]+)%;width:([0-9.]+)%/.exec(html)
+    assert.ok(wait, 'the wait row is drawn for an open gate')
+    const left = Number(wait[1])
+    const width = Number(wait[2])
+    assert.ok(left >= 0 && left + width <= 100.01, `the wait stays inside the track: ${left}+${width}`)
+    assert.match(html, /Решение/, 'the row is labelled for a person, not for the machine')
+  })
+
+  it('keeps the last bar inside the track when a minimum width is applied', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const html = render(instance.components.RunTimeline, { run })
+    for (const m of html.matchAll(/left:([0-9.]+)%;width:([0-9.]+)%/g)) {
+      assert.ok(Number(m[1]) + Number(m[2]) <= 100.01, `bar ends at ${Number(m[1]) + Number(m[2])}%`)
+    }
   })
 
   it('draws a bar per attempt so a retry is visible', () => {

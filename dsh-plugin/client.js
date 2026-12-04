@@ -539,11 +539,17 @@ window.__ModuleLoader__.load({
         ...(waitRange ? [waitRange.start, Math.max(waitRange.end, endOfRun)] : []),
       ]
       const start = Math.min(...candidates)
-      const end = Math.max(...candidates)
+      const end = Math.max(...candidates, run.openGate ? Date.now() : 0)
       const span = Math.max(end - start, 1)
       const titles = new Map((run.route || []).map((s) => [s.stage, s.title]))
       const pct = (value) => `${((value - start) / span) * 100}%`
-      const width = (from, to) => `${Math.max(((to - from) / span) * 100, 0.6)}%`
+      // A minimum width is needed to see a short attempt; clamping keeps that minimum
+      // from pushing the last bar past the track's right edge.
+      const width = (from, to) => {
+        const left = ((from - start) / span) * 100
+        const room = Math.max(100 - left, 0)
+        return `${Math.min(Math.max(((to - from) / span) * 100, 0.6), room)}%`
+      }
       const title = (stage) => titles.get(stage) || stage
 
       // Each stage is a row: its label, how long it actually took, and a bar per
@@ -568,8 +574,14 @@ window.__ModuleLoader__.load({
 
       // A gate that was answered is a period on the chart as well: the run was waiting,
       // not working. While it is open the wait runs to the end of the data.
+      // An answered gate ends where its decision was made. An open one still runs, so it
+      // ends at the clock — which is also where the axis ends, and that is correct: the
+      // wait is the last thing on the chart. The bar is kept wide enough to be seen.
       const wait = waitRange
-        ? { start: Math.max(waitRange.start, start), end: run.openGate ? end : Math.min(Math.max(waitRange.end, waitRange.start), end) }
+        ? {
+          start: Math.min(Math.max(waitRange.start, start), end),
+          end: run.openGate ? end : Math.min(Math.max(waitRange.end, waitRange.start), end),
+        }
         : null
       const waitRow = wait && h('div', { className: 'mb-run__grow', role: 'listitem' },
         h('div', { className: 'mb-run__glabel' },

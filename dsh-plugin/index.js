@@ -318,7 +318,7 @@ async function describe(project, { activeOnly = false } = {}) {
         decisions: (run.gate?.decision
           ? [{ at: run.gate.decision.at, by: run.gate.decision.by, choice: run.gate.decision.choice }]
           : []),
-        gateOpenedAt: run.gate && !run.gate.decision ? run.gate.openedAt : null,
+        gateOpenedAt: run.gate?.openedAt ?? null,
       },
       checks: run.checks
         ? { passed: Boolean(run.checks.passed), command: run.checks.command ?? '', at: run.checks.at ?? null }
