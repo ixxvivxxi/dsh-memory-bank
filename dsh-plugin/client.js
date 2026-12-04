@@ -223,7 +223,15 @@ window.__ModuleLoader__.load({
           const extra = String(argument ?? comment).trim()
           const line = `/mb-gate ${choice}${extra ? ` ${extra}` : ''}`
           const outcome = await view.executeCommand(line)
-          setAnswer(outcome)
+          // An unknown command means the Host half is older than this panel.
+          if (outcome && outcome.kind === 'error' && /usage: \/mb-gate/.test(outcome.text || '')) {
+            setAnswer({
+              kind: 'error',
+              text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы команда заработала.',
+            })
+          } else {
+            setAnswer(outcome)
+          }
           if (outcome && outcome.kind === 'success') {
             setComment('')
             await reload()
@@ -505,7 +513,15 @@ window.__ModuleLoader__.load({
         try {
           const line = `/mb-gate start${title.trim() ? ` ${title.trim()}` : ''}`
           const outcome = await view.executeCommand(line)
-          setAnswer(outcome)
+          // An unknown command means the Host half is older than this panel.
+          if (outcome && outcome.kind === 'error' && /usage: \/mb-gate/.test(outcome.text || '')) {
+            setAnswer({
+              kind: 'error',
+              text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы команда заработала.',
+            })
+          } else {
+            setAnswer(outcome)
+          }
           if (outcome && outcome.kind === 'success') {
             setTitle('')
             await reload()

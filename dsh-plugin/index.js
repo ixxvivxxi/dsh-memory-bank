@@ -650,7 +650,10 @@ export function apply(ctx, config = {}) {
         }
         const [choice, ...rest] = raw.split(/\s+/)
         if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {
-          return { kind: 'error', text: 'usage: /mb-gate approve|reject|continue|stop [note]' }
+          return {
+            kind: 'error',
+            text: 'usage: /mb-gate approve|reject|continue|stop [note] · start <ID> · explain <ID> · resume · done [stage] · finish',
+          }
         }
         // A command runs in the Session's context, whose working directory is the project;
         // with no explicit config the script resolves its project from cwd. The command
