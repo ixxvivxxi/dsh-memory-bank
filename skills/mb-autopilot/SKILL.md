@@ -74,11 +74,13 @@ Load each stage procedure in order and execute it with the current runtime tools
 For each item, in order:
 
 1. Load/read **mb-van** with the item ID or description, then continue — full fidelity, exactly as a manual invocation. Apply the Decision Rule at every choice point.
-2. Route per VAN's complexity table:
-   - Level 1 → **mb-build**
-   - Level 2 → **mb-plan** → **mb-build**
-   - Level 3, technical refactor → **mb-plan** → **mb-creative** → **mb-build**
-   - Level 3 needing the feature orchestrator or a paused design integration, **or Level 4** → skip via Step 3. Level 4's cross-cutting scope is not a good unattended fit even where design is not the blocker; treat a genuinely multi-day system change as a judgment call and skip it, noting why.
+2. Route per VAN's **mode** (VAN Step 4.5) — the route is the same one `/mb-go` runs, minus the gates:
+   - `quick` (Level 1) → **mb-build** → checks → **mb-review** if the diff is above the adapter's limit
+   - `bug` / `task` / `refactor` → **mb-plan** → **mb-build** → **mb-review**
+   - `epic` → **mb-plan** → **mb-creative** → **mb-build** → **mb-review**
+   - Level 3 needing the feature orchestrator or a paused design integration, **or Level 4** → skip via Step 3.
+   - REVIEW is **not** skipped in an unattended run: "nobody is watching" is the reason to keep a second process reading the diff, not a reason to drop it. Level 4's cross-cutting scope is not a good unattended fit even where design is not the blocker; treat a genuinely multi-day system change as a judgment call and skip it, noting why.
+   Gates that the mode would open for a human are answered by the Decision Rule (`mb-run.py answer --by autopilot`), so the timeline records an autopilot decision and never shows it as a user's approval.
 3. Load/read **mb-reflect**, then continue.
 4. Load/read **mb-archive**, then continue — it commits locally per its own Step 6. **Never push.**
 5. Continue to the next queued item.

@@ -44,11 +44,16 @@ every component test passed, the API answered, and the screen could not be opene
 
 ## Step 2: Verify Prerequisites
 
-Read the task file. Confirm BUILD is complete. If not, direct the user to `/mb-build` first.
+Read the task file. Confirm BUILD is complete, and that the run's mode routes through REVIEW:
+`scripts/mb-run.py status <project>` shows an approved review where the mode requires one. A red
+or missing review sends the user to `/mb-review` first — reflecting on work the reviewer has not
+accepted records lessons from code that is about to change. `quick` mode is the exception.
 
 ## Step 3: Read Implementation Record
 
 - The task file — short current status/checklist and links to canonical detail
+- The reviewer's verdict and each blocking remark, and how it was resolved: a review that ended
+  round 2 with `unfixed` remarks is itself the most valuable lesson source there is
 - The active task's linked plan, check report and process notes, and its specific creative document for Level 3–4
 - History/archive only for a concrete unresolved question; do not glob-read unrelated task records
 
@@ -107,6 +112,52 @@ Create `memory-bank/reflection/reflection-[task_id].md`:
 >
 > If you have no observation yet, say exactly that — "suspected, needs reproduction" — and make reproducing it the first step of the task. That is an honest entry; a confident one that turns out false costs a whole VAN to discover, or worse, gets "fixed" into a regression.
 
+## Step 5a: Distil project rules into `lessons.md`
+
+A reflection documents one task. A **lesson** is knowledge that will still be true on the next
+task — and it only pays off if the next run actually reads it, which is why this step writes to a
+file that VAN reads at the start ([mb-van](../mb-van/SKILL.md) Step 2) rather than to a
+reflection nobody reopens.
+
+Collect from **what actually cost time in this task**:
+
+- a remark from the reviewer that was not obvious before writing the code;
+- a remark from the human — a correction of taste or convention is a convention this project holds;
+- a check that failed for a project-specific reason (wrong command, wrong env var, a required
+  fixture);
+- a build step everyone forgets on this stack.
+
+Each lesson is **one phrase, project-specific, and durable**. The test: would it still be true
+after ten unrelated tasks, and would a new colleague on this project need it?
+
+> Good: "In `apps/api` the dev script is `start:dev`, not `dev`" · "Board filters live in the URL,
+> not in component state" · "The user wants empty states on every list" · "Tests need
+> `TZ=UTC`, otherwise a date test fails at month boundaries".
+>
+> Bad: "Added the Unassigned item" (that is a task, not a rule) · "Be careful with dates"
+> (not specific) · "The reviewer asked for a null check on line 40" (a one-off, no rule in it).
+
+Rules of the file:
+
+- **Append, never rewrite.** `memory-bank/lessons.md`, one lesson per bullet, newest at the end.
+- **Do not duplicate.** Compare with the existing bullets first; a near-duplicate that says the
+  same thing in new words is noise that dilutes the few that matter.
+- **Cap at 5 per task.** If you found more, keep the five most likely to change a future decision.
+- **Prune.** When the file passes ~40 lessons, merge or drop the ones that a newer, sharper lesson
+  supersedes and say in the reflection what you removed. An unreadable file is read as background
+  noise and ignored.
+- A lesson that contradicts the adapter's **§ Policies** is not a lesson — the policy wins; fix the
+  policy or drop the lesson.
+
+Record them in the run state so the plugin timeline shows what this task taught the project:
+
+```
+scripts/mb-run.py lesson <project> --text "<lesson>" --text "<lesson>"
+```
+
+Never put a secret, a credential, a customer name or a path to a personal machine in `lessons.md`:
+this file is committed and goes into every future prompt.
+
 ## Step 6: Update Memory Bank
 
 In the task file set `**Status:** REFLECT complete`.
@@ -125,4 +176,5 @@ In the task file set `**Status:** REFLECT complete`.
 
 - `mb-archive` — [mb-archive](../mb-archive/SKILL.md)
 - `mb-build` — [mb-build](../mb-build/SKILL.md)
+- `mb-review` — [mb-review](../mb-review/SKILL.md) — the verdict this reflection learns from
 - `mb-creative` — [mb-creative](../mb-creative/SKILL.md)

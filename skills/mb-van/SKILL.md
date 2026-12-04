@@ -80,6 +80,16 @@ Check that `memory-bank/` exists with the files the adapter's **§ Memory files*
 
 Read the operational memory named by the adapter — normally the task file and the current-context file — plus `memory-bank/backlog.md` (check whether the new task resolves an existing item). Read any further reference documents the adapter lists **only when the task touches their subject**.
 
+**Read `memory-bank/lessons.md` in full.** It is the smallest useful file in the memory bank and
+the only one written specifically for the run that is about to start: rules this project learned
+the hard way — the commands that actually work here, the conventions a human corrected, the
+mistakes a reviewer caught. It is short by design (capped when REFLECT writes it), so read it whole
+rather than grepping.
+
+Treat a lesson as **strong prior knowledge, not as a gate**: follow it when it applies, and when the
+code in front of you contradicts one, believe the code — then record in the reflection that the
+lesson is stale so the next run does not inherit a wrong rule.
+
 Do not glob-read `creative/`, `reflection/` or `archive/`. Those are history, not routing.
 
 **If the task description matches a backlog item** (an explicit ID, or something already recorded): note it in the task record and mark it in progress in the backlog context. The item moves to `## Closed` during `/mb-archive`.
@@ -209,6 +219,16 @@ With the code in front of you, determine complexity:
 
 ## Step 4: Update Memory Bank
 
+Start the run in the pipeline state so every later stage routes from one recorded answer instead
+of re-deriving the route from prose (the plugin timeline and `/mb-go` read the same file):
+
+```
+scripts/mb-run.py start <absolute project path> --title "<short title>" --mode <mode> --level <N>
+```
+
+`--mode` comes from Step 4.5 below. If the command refuses because a run is still active, do not
+overwrite it: report which run is open and at what stage, and let the user decide.
+
 Update the task file with:
 
 ```markdown
@@ -229,17 +249,43 @@ Update the current-context file with the task, focus and `VAN complete → ready
 
 Keep both within the adapter's working-set budget: the task file holds scope and checklist, the context file holds only what the next action needs. Details go in a linked task document, not inline.
 
+## Step 4.5: Pick the mode (how strict this run is)
+
+The level says how much work the task is; the **mode** says how much process it earns. Choosing it
+here, once, is what stops a one-line fix from paying for a plan, a gate and an acceptance round:
+
+| Mode | When | Route |
+|---|---|---|
+| `quick` | A one-to-three-file correction, no design decision, no new public behaviour | build → checks → review → done. **No plan, no gates.** Review is skipped only when the diff stays under the adapter's size limit |
+| `bug` | A defect with a reproducible symptom | van → plan → build → checks → review → **reflect** → done. No gates: a fix verified by its own reproduction test does not need approval to land |
+| `task` | A contained feature with a clear scope | van → plan → **gate1** → build → checks → review → **gate2** → reflect → done |
+| `epic` | Multi-phase, cross-cutting, or touching shared state | van → plan → creative → **gate1** → build → checks → review → **gate2** → reflect → done |
+| `refactor` | Restructuring with behaviour unchanged | van → plan → build → checks → review → **gate2** → reflect → done. Tests stay green before *and* after; test files are not edited |
+
+Default mapping from the level: **1 → `quick`, 2 → `bug` or `task`, 3 → `task` or `epic`,
+4 → `epic`.** Use the explicit symptom/scope rules above to break a tie; when two modes are
+plausible, take the stricter one — an unnecessary gate costs one question, a missing one costs a
+review of code nobody approved.
+
+The user can override the mode in the invocation (`mb-van --quick <task>`, "small, don't bother me"):
+their word wins, recorded in the task file.
+
+Then route per Step 5 below.
+
 ## Step 5: Route Based on Complexity
 
 After analysis, state:
 
-> **VAN complete.** Complexity: Level [N] — [Type].
+> **VAN complete.** Complexity: Level [N] — [Type]. Mode: `<mode>`.
 >
-> - **Level 1:** Proceed directly with `/mb-build`.
-> - **Level 2:** Run `/mb-plan`, then `/mb-build`.
-> - **Level 3 — new user-visible feature or module rewrite:** `/mb-feature` when the adapter enables it (it orchestrates assess → implement → tests → verify → docs in one command); otherwise `/mb-plan` → `/mb-creative` → `/mb-build`.
-> - **Level 3 — technical refactor:** `/mb-plan` → `/mb-creative` → `/mb-build`.
-> - **Level 4:** `/mb-plan` → `/mb-creative` → `/mb-build` → `/mb-reflect` → `/mb-archive`.
+> Route: <the mode's route from Step 4.5, with the gate(s) named>
+>
+> - **`quick` / `bug`:** continue without asking — `/mb-go` drives the route, or run the stages in order.
+> - **`task` / `epic` / `refactor`:** you decide at the gate; `/mb-go` stops there for you.
+> - **Level 3 — new user-visible feature:** `/mb-feature` when the adapter enables it (assess → implement → tests → verify → docs).
+
+The next command is `/mb-go` unless the user wants to drive stage by stage: it runs the same route
+autonomously up to the first decision that is genuinely theirs.
 
 **When to use `/mb-feature`:** creating or significantly changing a user-visible screen; rewriting an existing module to comply with current conventions; any task that should end with updated documentation and a changelog/release entry. The adapter's **§ Policies** says whether this orchestrator is enabled and what its design source is.
 
@@ -254,6 +300,8 @@ After analysis, state:
 - `mb-build` — [mb-build](../mb-build/SKILL.md)
 - `mb-creative` — [mb-creative](../mb-creative/SKILL.md)
 - `mb-feature` — [mb-feature](../mb-feature/SKILL.md)
+- `mb-go` — [mb-go](../mb-go/SKILL.md) — runs the route autonomously to the first real decision
 - `mb-plan` — [mb-plan](../mb-plan/SKILL.md)
 - `mb-reflect` — [mb-reflect](../mb-reflect/SKILL.md)
+- `mb-review` — [mb-review](../mb-review/SKILL.md)
 - `mb-remaining` — [mb-remaining](../mb-remaining/SKILL.md)

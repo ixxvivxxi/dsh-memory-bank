@@ -1,2 +1,5 @@
 .backup-before-consolidation/
 __pycache__/
+
+# Live run state: local, machine-specific (scripts/mb-run.py)
+memory-bank/.run/

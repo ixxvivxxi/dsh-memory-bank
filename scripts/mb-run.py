@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""The Memory Bank run state machine: where a task is in the pipeline, mechanically.
+
+The mb-* procedures already describe the pipeline in prose, and prose is skipped:
+a task marked BUILD complete with red checks, a reviewer asked to approve its own
+diff, a plan gate nobody ever saw. This file owns the parts that can be checked —
+which stage comes next, whether a gate is open, whether the attempt limit is spent —
+so procedures and the dsh-mb-run plugin read one answer instead of deriving it.
+
+    scripts/mb-run.py start  <project> --title "..." --mode task --level 3 [--id slug]
+    scripts/mb-run.py status <project> [--json]
+    scripts/mb-run.py enter  <project> --stage build
+    scripts/mb-run.py done   <project> --stage plan [--note "..."]
+    scripts/mb-run.py gate   <project> --kind gate1|gate2|question --question "..."
+    scripts/mb-run.py answer <project> --choice approve|reject|... [--by user|agent|autopilot]
+    scripts/mb-run.py review <project> --file verdict.json [--by reviewer-name]
+    scripts/mb-run.py lesson <project> --text "..." [merged...]
+    scripts/mb-run.py finish <project> [--cancelled]
+
+State lives in <project>/memory-bank/.run/<id>.json, matching schemas/run.schema.json.
+One active run per project: `start` refuses to overwrite an unfinished one.
+
+Exit 0 = ok, 1 = refused (a rule said no, with the reason on stderr), 2 = usage/IO.
+State on disk uses the same file the procedures and the plugin read — no second truth.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+PLUGIN_ROOT = SCRIPT_DIR.parent
+RUN_SCHEMA = PLUGIN_ROOT / "schemas" / "run.schema.json"
+REVIEW_SCHEMA = PLUGIN_ROOT / "schemas" / "review.schema.json"
+
+SCHEMA_VERSION = 1
+
+# The pipeline as a list of stages and the routes between them, by mode. Mirrors the
+# adapter's routing table; kept here so a stale task file cannot route a run backwards.
+MODES: dict[str, list[str]] = {
+    "quick": ["build", "checks", "review", "done"],
+    "bug": ["van", "plan", "build", "checks", "review", "reflect", "done"],
+    "task": ["van", "plan", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
+    "epic": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
+    "refactor": ["van", "plan", "build", "checks", "review", "gate2", "reflect", "done"],
+    "review": ["review", "done"],
+}
+
+# Which stages are human gates and which decision continues the run.
+GATE_KINDS = {"gate1", "gate2", "question", "limit"}
+DECISIONS = {"approve": "continue", "continue": "continue", "reject": "back", "stop": "stop"}
+
+# Implementation attempts per mode, then a person decides. Mirrors PurpleFlow's
+# MODE_LIMIT, which exists because a loop that keeps retrying keeps failing.
+ATTEMPT_LIMIT = {"quick": 2, "bug": 3, "task": 3, "epic": 3, "refactor": 3, "review": 0}
+
+# Modes that never stop for a human: small enough that a wrong call is cheap to undo.
+NO_GATE_MODES = {"bug", "refactor"}
+
+
+class Refused(Exception):
+    """A rule said no. The message is what the caller prints."""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def run_dir(project: Path) -> Path:
+    d = project / "memory-bank" / ".run"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def runs(project: Path) -> list[Path]:
+    d = project / "memory-bank" / ".run"
+    return sorted(d.glob("*.json")) if d.is_dir() else []
+
+
+def load(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise Refused(f"{path}: not valid JSON ({exc})") from exc
+    version = data.get("version")
+    if version != SCHEMA_VERSION:
+        raise Refused(
+            f"{path}: run format version {version!r}, this script knows {SCHEMA_VERSION}. "
+            "Update the plugin or the run rather than guessing at the fields."
+        )
+    return data
+
+
+def save(path: Path, run: dict[str, Any]) -> None:
+    run["updatedAt"] = now()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(run, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def active(project: Path) -> tuple[Path, dict[str, Any]] | None:
+    """The one unfinished run, if any."""
+    found = []
+    for path in runs(project):
+        run = load(path)
+        if run["status"] not in ("finished", "cancelled"):
+            found.append((path, run))
+    if len(found) > 1:
+        ids = ", ".join(p.stem for p, _ in found)
+        raise Refused(f"more than one active run ({ids}); finish or cancel one before starting another")
+    return found[0] if found else None
+
+
+def require_active(project: Path) -> tuple[Path, dict[str, Any]]:
+    current = active(project)
+    if current is None:
+        raise Refused(
+            f"no active run in {project}; start one with `mb-run.py start` "
+            "(mb-van does this, or mb-go for a small task)"
+        )
+    return current
+
+
+def route(run: dict[str, Any]) -> list[str]:
+    mode = run["mode"]
+    if mode not in MODES:
+        raise Refused(f"unknown mode {mode!r}; expected one of {', '.join(MODES)}")
+    return MODES[mode]
+
+
+def next_stage(run: dict[str, Any], stage: str) -> str | None:
+    order = route(run)
+    if stage not in order:
+        raise Refused(f"stage {stage!r} is not part of mode {run['mode']!r} ({' → '.join(order)})")
+    i = order.index(stage)
+    return order[i + 1] if i + 1 < len(order) else None
+
+
+def validate_with_schema(kind: str, payload: Any, schema_path: Path) -> list[str]:
+    """Validate against the repo's schema when jsonschema is installed.
+
+    Without the package the checks below still hold the invariants that matter —
+    required keys, enums and types — because a reviewer's verdict is small and the
+    points that decide routing are few. The schema file stays the single source.
+    """
+    try:
+        import jsonschema  # type: ignore
+    except ImportError:
+        return fallback_check(kind, payload)
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+    return [f"{'.'.join(str(p) for p in e.path) or '<root>'}: {e.message}" for e in sorted(
+        validator.iter_errors(payload), key=lambda e: list(e.path))]
+
+
+def fallback_check(kind: str, payload: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(payload, dict):
+        return [f"<root>: expected an object, got {type(payload).__name__}"]
+    if kind == "review":
+        for key in ("blocking", "notes", "passed", "plan"):
+            if not isinstance(payload.get(key), list):
+                errors.append(f"{key}: required array")
+        for key in ("blocking", "notes"):
+            for i, item in enumerate(payload.get(key) or []):
+                if not isinstance(item, dict):
+                    errors.append(f"{key}[{i}]: expected an object")
+                    continue
+                for field in ("file", "line", "message", "origin"):
+                    if field not in item:
+                        errors.append(f"{key}[{i}].{field}: required")
+                if item.get("origin") not in (None, "new", "unfixed", "from_fix"):
+                    errors.append(f"{key}[{i}].origin: {item.get('origin')!r} not allowed")
+                if not str(item.get("message") or "").strip():
+                    errors.append(f"{key}[{i}].message: empty")
+        for i, item in enumerate(payload.get("plan") or []):
+            if not isinstance(item, dict):
+                errors.append(f"plan[{i}]: expected an object")
+                continue
+            if item.get("status") not in ("done", "partial", "missing"):
+                errors.append(f"plan[{i}].status: {item.get('status')!r} not allowed")
+            for field in ("task", "note"):
+                if field not in item:
+                    errors.append(f"plan[{i}].{field}: required")
+    elif kind == "run":
+        for key in ("version", "id", "project", "mode", "level", "status", "stage", "attempts"):
+            if key not in payload:
+                errors.append(f"{key}: required")
+    return errors
+
+
+# --- commands ---------------------------------------------------------------
+
+
+def cmd_start(project: Path, args: argparse.Namespace) -> int:
+    current = active(project)
+    if current is not None:
+        path, run = current
+        raise Refused(
+            f"run {run['id']!r} is still active at stage {run['stage']!r} (status {run['status']}). "
+            "Finish it, or cancel it with `mb-run.py finish --cancelled`, before starting another."
+        )
+    slug = args.id or re.sub(r"[^a-z0-9]+", "-", (args.title or "task").lower()).strip("-")[:60] or "task"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
+        raise Refused(f"run id {slug!r} must be lowercase letters, digits, dot, dash or underscore")
+    order = MODES[args.mode]
+    stage = order[0]
+    stamp = now()
+    run = {
+        "version": SCHEMA_VERSION,
+        "id": slug,
+        "project": str(project),
+        "title": args.title or slug,
+        "mode": args.mode,
+        "level": args.level,
+        "status": "running",
+        "stage": stage,
+        "next": order[1] if len(order) > 1 else None,
+        "attempts": [{"stage": stage, "status": "started", "at": stamp, "note": None, "ms": None, "agent": None}],
+        "gate": None,
+        "checks": None,
+        "review": None,
+        "lessons": [],
+        "createdAt": stamp,
+        "updatedAt": stamp,
+    }
+    errors = validate_with_schema("run", run, RUN_SCHEMA)
+    if errors:
+        raise Refused("run state violates schemas/run.schema.json:\n  " + "\n  ".join(errors))
+    path = run_dir(project) / f"{slug}.json"
+    save(path, run)
+    print(f"started {slug}: {' → '.join(order)}")
+    print(f"stage: {stage}   status: running   state: {path}")
+    return 0
+
+
+def spend_attempt(path: Path, run: dict[str, Any], stage: str, force: bool) -> bool:
+    """Charge one implementation attempt; False means the limit is spent.
+
+    Retrying is how a run burns through its budget, so the limit is charged where an
+    attempt is actually opened rather than per stage. Returns False after recording
+    the blocked state, and the caller stops without raising, because the state on
+    disk has already changed and the caller must not print a success line.
+    """
+    if stage not in ("build", "checks", "review"):
+        return True
+    used = sum(1 for a in run["attempts"] if a["stage"] == "build" and a["status"] != "skipped")
+    limit = ATTEMPT_LIMIT.get(run["mode"], 3) + (run.get("grants") or 0)
+    if not limit or used < limit or force:
+        return True
+    run["status"] = "blocked"
+    run["gate"] = {
+        "kind": "limit",
+        "question": f"{used} implementation attempts spent (limit {limit}); open another?",
+        "openedAt": now(),
+        "decision": None,
+    }
+    save(path, run)
+    print(
+        f"refused: {used} implementation attempts spent (limit {limit}); the run is blocked. "
+        "A person decides: `answer --choice continue` or `finish --cancelled`.",
+        file=sys.stderr,
+    )
+    return False
+
+
+def cmd_enter(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    stage = args.stage
+    # Entering the stage the run already sits in is how a resumed run says "I am
+    # starting this stage now": open the attempt without moving anything. Answering
+    # "cannot enter X from X" here would force a second command for no reason.
+    if stage == run["stage"]:
+        if run["gate"] and not run["gate"].get("decision"):
+            raise Refused(
+                f"gate {run['gate']['kind']!r} is open and undecided; answer it with "
+                "`mb-run.py answer` before entering another stage"
+            )
+        for a in run["attempts"]:
+            if a["stage"] == stage and a["status"] == "started":
+                print(f"{run['id']}: {stage} attempt already open")
+                return 0
+        # The attempt limit is spent by retries, which only happen inside a stage
+        # the run already reached; asking to open one more is the moment to stop.
+        if not spend_attempt(path, run, stage, args.force):
+            return 1
+        run["attempts"].append({"stage": stage, "status": "started", "at": now(), "note": None, "ms": None, "agent": None})
+        run["status"] = "running"
+        save(path, run)
+        print(f"{run['id']}: {stage} attempt opened (next: {run['next'] or 'done'})")
+        return 0
+    order = route(run)
+    if stage not in order:
+        raise Refused(f"stage {stage!r} is not part of mode {run['mode']!r} ({' → '.join(order)})")
+    if run["gate"] and not run["gate"].get("decision"):
+        raise Refused(
+            f"gate {run['gate']['kind']!r} is open and undecided; answer it with "
+            "`mb-run.py answer` before entering another stage"
+        )
+    if run["status"] == "blocked" and stage in ("build", "checks", "review"):
+        raise Refused(
+            "the implementation attempt limit is spent; a person decides "
+            "`answer --choice continue` to allow another attempt, or `finish --cancelled`"
+        )
+    # Entering a stage that is not the expected next one is allowed only forwards
+    # along the route, so a resumed run can skip a stage it already finished.
+    expected = next_stage(run, run["stage"]) or "done"
+    allowed_ahead = order[order.index(run["stage"]) + 1:]
+    if stage != expected and stage not in allowed_ahead[1:]:
+        raise Refused(
+            f"cannot enter {stage!r} from {run['stage']!r}; expected {expected!r} "
+            f"(mode {run['mode']!r} route {' → '.join(order)})"
+        )
+    if stage in ("build", "checks", "review"):
+        if not spend_attempt(path, run, stage, args.force):
+            return 1
+    run["stage"] = stage
+    run["next"] = next_stage(run, stage)
+    run["status"] = "running"
+    run["attempts"].append({"stage": stage, "status": "started", "at": now(), "note": None, "ms": None, "agent": None})
+    save(path, run)
+    print(f"{run['id']}: {stage}  (next: {run['next'] or 'done'})")
+    return 0
+
+
+def cmd_done(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    stage = args.stage or run["stage"]
+    # A stage reached by the previous `done` is where the run stands, so completing
+    # it is unambiguous even though its attempt was never opened explicitly. A stage
+    # named from elsewhere still needs its attempt, which keeps this from skipping
+    # ahead in the route.
+    if stage == run["stage"] and not any(
+        a["stage"] == stage and a["status"] == "started" for a in run["attempts"]
+    ):
+        run["attempts"].append({"stage": stage, "status": "started", "at": now(), "note": None, "ms": None, "agent": None})
+    open_attempt = None
+    for a in reversed(run["attempts"]):
+        if a["stage"] == stage and a["status"] == "started":
+            open_attempt = a
+            break
+    if open_attempt is None:
+        raise Refused(f"no open attempt for stage {stage!r}; enter it first with `mb-run.py enter`")
+    open_attempt["status"] = "failed" if args.failed else "done"
+    open_attempt["note"] = args.note
+    # A failed stage leaves the run where it is: the next stage is not reachable.
+    if args.failed:
+        run["status"] = "running"
+        save(path, run)
+        print(f"{run['id']}: {stage} failed — {args.note or 'no note'}")
+        return 0
+    # A checks stage with no passing check cannot complete: the run would claim
+    # green on evidence nobody produced.
+    if stage == "checks" and not (run.get("checks") or {}).get("passed"):
+        save(path, run)
+        raise Refused(
+            "checks recorded as done, but the last check run is missing or failing. "
+            "Record the real result with `mb-run.py done --stage checks --failed`, then fix it"
+        )
+    nxt = next_stage(run, stage)
+    if nxt is None or nxt == "done":
+        run["status"] = "finished"
+        run["stage"] = "done"
+        run["next"] = None
+        save(path, run)
+        print(f"{run['id']}: finished ({stage} was the last stage)")
+        return 0
+    run["stage"] = nxt
+    run["next"] = next_stage(run, nxt)
+    if nxt in GATE_KINDS:
+        run["status"] = "waiting"
+        run["gate"] = {"kind": nxt, "question": args.gate_question or gate_default(nxt), "openedAt": now(), "decision": None}
+    else:
+        run["status"] = "running"
+    save(path, run)
+    print(f"{run['id']}: {stage} done → {nxt}" + (" (waiting for a person)" if run["status"] == "waiting" else ""))
+    return 0
+
+
+def gate_default(kind: str) -> str:
+    return {
+        "gate1": "Approve the plan before implementation starts?",
+        "gate2": "Accept the result?",
+        "limit": "Implementation attempts spent — continue?",
+    }.get(kind, "")
+
+
+def cmd_gate(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    if kind_missing := (args.kind not in GATE_KINDS):
+        raise Refused(f"unknown gate kind {args.kind!r}; expected one of {', '.join(sorted(GATE_KINDS))}")
+    del kind_missing
+    run["gate"] = {"kind": args.kind, "question": args.question or gate_default(args.kind), "openedAt": now(), "decision": None}
+    run["status"] = "waiting"
+    save(path, run)
+    print(f"{run['id']}: gate {args.kind} open — {run['gate']['question']}")
+    return 0
+
+
+def cmd_answer(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    gate = run.get("gate")
+    if not gate:
+        raise Refused("no open gate to answer")
+    if gate.get("decision"):
+        raise Refused(f"gate {gate['kind']!r} was already decided: {gate['decision']['choice']!r}")
+    effect = DECISIONS.get(args.choice, "answer")
+    # A human gate is the product decision. An agent may record it only when the user
+    # said so in the conversation; the `by` field keeps that visible on the timeline.
+    gate["decision"] = {"choice": args.choice, "note": args.note, "at": now(), "by": args.by}
+    if effect == "stop":
+        run["status"] = "cancelled"
+    elif gate["kind"] == "limit" and args.choice == "continue":
+        # A person granting another attempt raises the budget rather than faking a
+        # skipped build: the history stays what actually happened.
+        run["grants"] = (run.get("grants") or 0) + 1
+        run["status"] = "running"
+        run["attempts"].append({"stage": "build", "status": "skipped", "at": now(), "note": f"attempt budget raised by {args.by}", "ms": None, "agent": None})
+    elif effect == "back":
+        # A rejected gate sends the work back to implementation, not to the stage
+        # the gate belonged to: replying at a plan gate means "implement my remarks",
+        # so staying on the same stage would answer the same gate again.
+        run["stage"] = "build"
+        run["next"] = next_stage(run, "build")
+        run["status"] = "running"
+    elif gate["kind"] == "question":
+        # An answered question resumes the stage that asked it; it does not advance.
+        run["status"] = "running"
+    else:
+        # Approving a gate leaves the gate stage for the stage after it in the route,
+        # which for gate1 is implementation and for gate2 is reflection.
+        nxt = next_stage(run, run["stage"])
+        if nxt and run["stage"] in GATE_KINDS:
+            run["stage"] = nxt
+            run["next"] = next_stage(run, nxt)
+        run["status"] = "running"
+    save(path, run)
+    print(f"{run['id']}: gate {gate['kind']} → {args.choice} ({args.by}); now at {run['stage']} ({run['status']})")
+    return 0
+
+
+def cmd_review(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    try:
+        verdict = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise Refused(f"cannot read verdict {args.file}: {exc}") from exc
+    errors = validate_with_schema("review", verdict, REVIEW_SCHEMA)
+    if errors:
+        raise Refused("verdict does not match schemas/review.schema.json:\n  " + "\n  ".join(errors))
+    previous = (run.get("review") or {}).get("round") or 0
+    run["review"] = {
+        "at": now(),
+        "round": previous + 1,
+        "by": args.by,
+        "verdict": "approved" if not verdict["blocking"] else "changes",
+        "blocking": len(verdict["blocking"]),
+        "notes": len(verdict["notes"]),
+    }
+    run["attempts"].append({
+        "stage": "review",
+        "status": "done",
+        "at": now(),
+        "note": f"{len(verdict['blocking'])} blocking, {len(verdict['notes'])} notes",
+        "ms": None,
+        "agent": args.by,
+    })
+    save(path, run)
+    if verdict["blocking"]:
+        print(f"{run['id']}: review refused — {len(verdict['blocking'])} blocking. The implementer fixes them; do not answer the gate.")
+        for item in verdict["blocking"]:
+            where = f"{item['file']}:{item['line']}" if item.get("file") else "—"
+            print(f"  ✗ {where}  {item['message']}")
+        return 0
+    print(f"{run['id']}: review approved ({len(verdict['notes'])} notes). Next: `mb-run.py done --stage review`")
+    return 0
+
+
+def cmd_lesson(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    lessons = [t.strip() for t in args.text if t and t.strip()]
+    if not lessons:
+        raise Refused("no lesson text given")
+    seen = {l.lower() for l in run.get("lessons") or []}
+    fresh = [l for l in lessons if l.lower() not in seen]
+    run["lessons"] = (run.get("lessons") or []) + fresh
+    save(path, run)
+    print(f"{run['id']}: {len(fresh)} new lesson(s), {len(run['lessons'])} total")
+    for l in fresh:
+        print(f"  + {l}")
+    return 0
+
+
+def cmd_finish(project: Path, args: argparse.Namespace) -> int:
+    path, run = require_active(project)
+    run["status"] = "cancelled" if args.cancelled else "finished"
+    run["stage"] = "done"
+    run["next"] = None
+    save(path, run)
+    print(f"{run['id']}: {run['status']}")
+    return 0
+
+
+def cmd_status(project: Path, args: argparse.Namespace) -> int:
+    current = active(project)
+    if args.json:
+        if current is None:
+            print(json.dumps({"active": None, "runs": [p.stem for p in runs(project)]}, ensure_ascii=False))
+            return 0
+        _, run = current
+        print(json.dumps({"active": run}, ensure_ascii=False, indent=2))
+        return 0
+    if current is None:
+        print(f"{project}: no active run")
+        return 0
+    _, run = current
+    order = route(run)
+    here = run["stage"]
+    print(f"{run['id']} — {run.get('title') or ''}   [{run['mode']}, level {run['level']}, {run['status']}]")
+    print("  " + " → ".join(("*" + s + "*") if s == here else s for s in order if s != "done"))
+    if run.get("gate") and not run["gate"].get("decision"):
+        print(f"  GATE OPEN: {run['gate']['kind']} — {run['gate'].get('question')}")
+    if run.get("checks"):
+        c = run["checks"]
+        print(f"  checks: {'PASS' if c.get('passed') else 'FAIL'}  {c.get('command')}")
+    if run.get("review"):
+        r = run["review"]
+        print(f"  review (round {r.get('round')}): {r.get('verdict')} — {r.get('blocking')} blocking, {r.get('notes')} notes")
+    print(f"  state: {current[0]}")
+    return 0
+
+
+COMMANDS = {
+    "start": cmd_start,
+    "enter": cmd_enter,
+    "done": cmd_done,
+    "gate": cmd_gate,
+    "answer": cmd_answer,
+    "review": cmd_review,
+    "lesson": cmd_lesson,
+    "finish": cmd_finish,
+    "status": cmd_status,
+}
+
+
+def project_arg(value: str) -> Path:
+    p = Path(value).expanduser().resolve()
+    if not p.is_dir():
+        raise argparse.ArgumentTypeError(f"{value}: not a directory")
+    return p
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("start", help="begin a run for a project")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--title")
+    p.add_argument("--mode", choices=sorted(MODES), default="task")
+    p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
+    p.add_argument("--id")
+
+    p = sub.add_parser("status", help="where the active run is")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("enter", help="start a stage")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--stage", required=True, choices=list(MODES["epic"]) + ["done"])
+    p.add_argument("--force", action="store_true", help="go past the attempt limit (recorded)")
+
+    p = sub.add_parser("done", help="complete a stage and move to the next")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--stage")
+    p.add_argument("--note", default=None)
+    p.add_argument("--failed", action="store_true")
+    p.add_argument("--gate-question", default=None)
+
+    p = sub.add_parser("gate", help="open a human gate")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--kind", required=True, choices=sorted(GATE_KINDS))
+    p.add_argument("--question")
+
+    p = sub.add_parser("answer", help="record a gate decision")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--choice", required=True)
+    p.add_argument("--note")
+    p.add_argument("--by", choices=["user", "agent", "autopilot"], default="user")
+
+    p = sub.add_parser("review", help="record a reviewer verdict file")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--file", required=True)
+    p.add_argument("--by", default=None)
+
+    p = sub.add_parser("lesson", help="append lessons captured by REFLECT")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--text", action="append", required=True)
+
+    p = sub.add_parser("finish", help="close the run")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--cancelled", action="store_true")
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
+    handler = COMMANDS[args.command]
+    try:
+        return handler(args.project, args)
+    except Refused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -105,6 +105,46 @@ operator invents.
 
 Scale the plan to the complexity level. Name real files from the adapter's layout, real checks from its **§ Checks**.
 
+### Every plan names its narrow check command
+
+Before writing the plan body, decide one thing: **which command runs only the tests this task
+touches**. Build it from the adapter's full test command — same runner, but with a path or a
+filter: `npx vitest run src/audio`, `pytest tests/audio`, `ember t -f="invoices"`,
+`go test ./internal/cut/...`.
+
+It goes into the plan as a single line, and every later stage leans on it:
+
+- BUILD runs it after each step instead of the full suite ([mb-build](../mb-build/SKILL.md) Step 3);
+- the full suite is then run **once**, on the finished change, as the gate before acceptance;
+- the reviewer receives its output as the evidence the new tests actually ran.
+
+Two rules that make it usable:
+
+- **Point at directories or filters, not only at new test files.** On the code before the change
+  the new test files do not exist yet, so a command naming only them fails for the wrong reason.
+- If it genuinely cannot be narrowed (a single test file, a generator, a build-config change),
+  say `narrow: —` and why. An empty line that the reader understands beats a fake one.
+
+```markdown
+**Narrow check:** `<command>` — <what it covers, and why the rest of the suite is not needed here>
+```
+
+### When the task touches a designed screen
+
+If the project keeps OpenPencil design files (the adapter's **§ Дизайн / OpenPencil**), the plan names
+them, and names them **precisely**:
+
+- the file path (`design/checkout.fig`),
+- the **node IDs** of the frames the task covers (`openpencil tree <file>`),
+- the tokens the screen consumes (`openpencil variables <file>`), or the fact that it has none.
+
+A plan that says "build the checkout screen" gives the reviewer nothing to check. A plan that names
+`design/checkout.fig` and `1889801320:11` lets the review compare the implementation against exactly
+that frame. Run [mb-design](../mb-design/SKILL.md) Job A/C to get this — do not open the file by eye.
+
+If the adapter says the project is **code-first** (the usual case here), the design file is *not* a
+plan input: the plan proceeds from the code, and the design is brought in line afterwards.
+
 ### Level 2 Plan
 
 ```markdown
@@ -120,6 +160,8 @@ Scale the plan to the complexity level. Name real files from the adapter's layou
 **Checks:**
 - [ ] [test name / location] — [scenario: what action, what assertion]
 - [ ] [test name / location] — [edge case]
+
+**Narrow check:** `<command from Step 3>` — [what it covers]
 
 **Success criteria:**
 - [ ] [criterion]
@@ -156,6 +198,8 @@ Scale the plan to the complexity level. Name real files from the adapter's layou
 
 **Creative phases needed:** [yes/no — list components needing design decisions]
 
+**Narrow check:** `<command from Step 3>` — [what it covers]
+
 **Success criteria:**
 - [ ] [criterion]
 ```
@@ -190,4 +234,6 @@ Respect the adapter's working-set budget: if the plan is long, put it in a linke
 - `mb-autopilot` — [mb-autopilot](../mb-autopilot/SKILL.md)
 - `mb-build` — [mb-build](../mb-build/SKILL.md)
 - `mb-creative` — [mb-creative](../mb-creative/SKILL.md)
+- `mb-design` — [mb-design](../mb-design/SKILL.md) — design file and node IDs for the plan
+- `mb-review` — [mb-review](../mb-review/SKILL.md)
 - `mb-van` — [mb-van](../mb-van/SKILL.md)

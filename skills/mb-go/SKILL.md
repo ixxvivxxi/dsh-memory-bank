@@ -1,0 +1,198 @@
+---
+name: mb-go
+description: "One entry point for a task: picks the mode, then runs the mb-* route autonomously up to the first decision that genuinely belongs to the user — no command per stage."
+---
+
+# GO — One command, the whole route
+
+You are entering GO mode. The user described a task in one sentence. You decide how much process
+it earns, then run it — stopping only where a human decision is actually required.
+
+**Read `memory-bank/workflow.md` first** — the adapter supplies the memory filenames, the mode
+limits (**§ Modes**), the review policy (**§ Review**), the check commands (**§ Checks**) and the
+diff command. The runtime contract lives in [mb-van](../mb-van/SKILL.md) § Runtime contract.
+
+## What GO is, and what it is not
+
+GO is the same pipeline as running `/mb-van`, `/mb-plan`, `/mb-build`, `/mb-review`,
+`/mb-reflect`, `/mb-archive` by hand — with two differences:
+
+1. **It picks the mode itself** and does not ask which commands to type next.
+2. **It stops at gates, not between stages.** Between stages it continues without a prompt; at a
+   gate it stops and asks.
+
+It is **not** `/mb-autopilot`. Autopilot works a queue of backlog items and never asks anything —
+it decides or skips. GO works the one task the user just gave you and **does** ask, at the two (or
+three) moments where the project's process says a human decides.
+
+**Not for:** a batch of items (`/mb-autopilot`), a review of an existing branch without changes
+(`mb-review` alone), or a read-only status question (`/mb-focus`).
+
+## Usage
+
+```
+mb-go <task description>
+mb-go --quick <task>      # the user already knows it is small; do not argue
+mb-go <task> и сразу делай всё до архива   # see § If the user asks for no gates
+```
+
+## Step 0: Read the run state
+
+`scripts/mb-run.py status <absolute project path>`
+
+- **A run is active** → do not start another. Say where it stands and offer to continue it from
+  its current stage instead. Overwriting an unfinished run loses the record of what already ran.
+- **No active run** → continue to Step 1.
+
+## Step 1: VAN — understand before classifying
+
+Execute [mb-van](../mb-van/SKILL.md) with the task text: read the real code, read
+`memory-bank/lessons.md`, check the backlog for a matching item, resolve blocking ambiguity per
+VAN Step 2.6. Then choose the level (VAN Step 3) and the mode (VAN Step 4.5) and record them with
+`mb-run.py start --mode <mode> --level <n>`.
+
+Do not skip VAN to "save time". The mode is the most consequential decision in the run, and it is
+only as good as the code you have read: a task that looks like a `quick` typo and turns out to
+touch a shared migration is exactly the kind of mistake a rushed classification produces.
+
+If the task is ambiguous in a way VAN Step 2.6 says is **blocking** (two readings lead to different
+files or screens), ask now — before any of the work. That is the cheapest question in the run.
+
+## Step 2: PLAN — when the mode has one
+
+For `bug`, `task`, `epic`, `refactor`: execute [mb-plan](../mb-plan/SKILL.md), including the
+mandatory **Narrow check** line. Then:
+
+- **`epic`** also runs [mb-creative](../mb-creative/SKILL.md) before the gate.
+- **`quick`** has no plan. Go to Step 3.
+
+## Step 3: GATE1 — only where the mode has it
+
+`task` and `epic` stop here. Present, in one message:
+
+> **План готов.** <3–6 bullets: files touched, phases, the narrow check command>
+>
+> Утвердить — или что поправить?
+
+Record the gate with `mb-run.py gate --kind gate1 --question "..."` (or rely on `done` opening it)
+and **stop**. Your turn ends.
+
+Wait for the answer in the conversation. The user's answer is the decision:
+
+- approve → `mb-run.py answer --choice approve`, continue to Step 4 in the **same** response chain;
+- remarks → `mb-run.py answer --choice reject --note "<remarks>"`, revise the plan, re-open the
+  gate with the revised plan. Do not start implementing on an unapproved plan.
+
+`bug`, `refactor` and `quick` skip this gate and continue directly.
+
+## Step 4: BUILD — the narrow loop
+
+Execute [mb-build](../mb-build/SKILL.md) phase by phase, with the adapter's gates between phases,
+running **only the narrow check** the plan named (never the full suite — BUILD Step 3 says why).
+
+For a `bug`, the root-cause block in BUILD Step 2.5 is mandatory; a fix without a located cause is
+a guess that happens to make the symptom disappear.
+
+Record the full suite once at the end of implementation:
+
+```
+mb-run.py enter <project> --stage checks     # then run the full command from § Checks
+mb-run.py done --stage checks                # or --failed --note "<what failed>"
+```
+
+**A red check goes back to BUILD, not forward to review.** Fix the cause; a test adjusted to match
+the bug is not a fix.
+
+## Step 5: REVIEW — someone else reads it
+
+Execute [mb-review](../mb-review/SKILL.md): spawn the separate reviewer, record the verdict with
+`mb-run.py review`.
+
+- **Blocking remarks** → back to Step 4 with those remarks. The whole point is that the fixer and
+  the judge are different processes; do not answer your own reviewer's remarks by explaining why
+  they are wrong — either fix them or record the disagreement for the human at the gate.
+- **Clean verdict** → `mb-run.py done --stage review`.
+
+The round limit from the adapter's **§ Modes** (`review_rounds`) applies: past it, hand the
+decision to the human instead of looping.
+
+## Step 6: GATE2 — acceptance, where the mode has it
+
+`task`, `epic` and `refactor` stop here. Present:
+
+> **Готово к приёмке.** <what changed, in the user's terms — not the file list>
+>
+> <reviewer's notes, if any> · checks: <n>/<n> · diff: <n> files, +<x>/−<y>
+>
+> Принять — или что поправить?
+
+Record the gate and **stop.** On "принять" → `answer --choice approve`; on remarks →
+`answer --choice reject --note "..."` and return to Step 4.
+
+`bug` and `quick` have no acceptance gate: their route ends at REFLECT.
+
+## Step 7: REFLECT — close the loop, always
+
+`bug`, `task`, `epic`, `refactor` run [mb-reflect](../mb-reflect/SKILL.md), including Step 5a
+(lessons). This is not optional bookkeeping: it is the step that makes the *next* run cheaper, and
+it is the only reason the lessons file ever grows. Record lessons with `mb-run.py lesson`.
+
+`quick` records a one-line note in the task record and skips the reflection document.
+
+## Step 8: ARCHIVE — commit, then report
+
+Run [mb-archive](../mb-archive/SKILL.md). It commits locally and never pushes. Its own gates —
+changelog target, backlog closing, living docs — apply unchanged.
+
+Then `mb-run.py finish` and report:
+
+```
+GO — <task title>  · mode: <mode>, level <N>
+
+Что сделано: <1–3 предложения по-человечески>
+Проверки: <N/N> пройдено (<команда>)
+Ревью: <approved, замечаний: N> | <self-review — независимого ревью не было>
+Уроки: <новые правила проекта, если есть>
+
+Коммит: <sha> — <subject>   (не запушен)
+
+Следующее: <что осталось, если что-то осталось>
+```
+
+## If the user asks for no gates
+
+"и сразу делай всё до архива" (or `mb-autopilot`-style phrasing for a single task) removes the
+**prompts**, not the **rules**. Still: choose the mode honestly, still run the review, still record
+gates — but record them as `answer --by agent` with the decision you made and why, so the timeline
+shows an agent's decision rather than an approval nobody gave.
+
+The standing guardrails from VAN Step 2.6 still stop the run: anything needing `push`, a
+destructive git operation, a paused/gated policy from the adapter, or a change to shared/production
+data. Those are not "decisions with a safe default" — they end the run with a clear explanation.
+
+## Stop conditions
+
+Stop and report, rather than improvising, when:
+
+- checks stay red after the mode's attempt limit (`mb-run.py` will block the run itself);
+- the reviewer's remarks cannot be fixed without changing the plan;
+- the change turns out to need work the task never mentioned (a migration, another service);
+- required evidence is unavailable (no database, no browser, no permissions).
+
+Say what is blocked and what the options are. Half-finished work reported as finished is the
+failure mode this whole pipeline exists to prevent.
+
+---
+
+**Usage:** `/mb-go <task description>`
+
+## Related procedures
+
+- `mb-van` — [mb-van](../mb-van/SKILL.md) — Step 1 and the runtime contract
+- `mb-plan` — [mb-plan](../mb-plan/SKILL.md) — Step 2
+- `mb-creative` — [mb-creative](../mb-creative/SKILL.md) — Step 2 for `epic`
+- `mb-build` — [mb-build](../mb-build/SKILL.md) — Step 4
+- `mb-review` — [mb-review](../mb-review/SKILL.md) — Step 5
+- `mb-reflect` — [mb-reflect](../mb-reflect/SKILL.md) — Step 7
+- `mb-archive` — [mb-archive](../mb-archive/SKILL.md) — Step 8
+- `mb-autopilot` — [mb-autopilot](../mb-autopilot/SKILL.md) — the queue version, never asks

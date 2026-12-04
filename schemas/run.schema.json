@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ixxvivxxi/memory-bank/run.schema.json",
+  "title": "Memory Bank run state",
+  "description": "One task's progress through the mb-* pipeline. Written by scripts/mb-run.py, read by the mb-* procedures and by the dsh-mb-run plugin. Memory files (tasks.md, context) stay the source for WHAT the task is; this file is the source for WHERE the task is.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "project", "mode", "level", "status", "stage", "attempts", "createdAt", "updatedAt"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Bump only for a breaking change. Readers must refuse a version they do not know instead of guessing."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "Task id, the same kebab-case id the task file uses."
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Absolute path of the project the run belongs to."
+    },
+    "title": {
+      "type": "string",
+      "description": "Short human title, from the task record."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["quick", "bug", "task", "epic", "refactor", "review"],
+      "description": "How strict this run is. Set once at VAN; only 'task' and 'epic' pass a plan gate."
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "description": "Complexity from mb-van Step 3."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["running", "waiting", "blocked", "finished", "cancelled"],
+      "description": "waiting means a human gate or question is open; blocked means the attempt limit was hit and a person must decide."
+    },
+    "stage": {
+      "type": "string",
+      "enum": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "archive", "done"],
+      "description": "Current stage. The plugin and the procedures both route from this value."
+    },
+    "next": {
+      "type": ["string", "null"],
+      "enum": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "archive", "done", null],
+      "description": "Stage to run after the current one, kept explicit so a resumed run does not re-derive it. null once finished."
+    },
+    "attempts": {
+      "type": "array",
+      "description": "Append-only history of what already ran. Never rewritten, so the timeline survives resume.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "status", "at"],
+        "properties": {
+          "stage": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["started", "done", "failed", "skipped", "asked"]
+          },
+          "at": { "type": "string", "format": "date-time" },
+          "note": { "type": ["string", "null"] },
+          "ms": { "type": ["integer", "null"], "minimum": 0 },
+          "agent": {
+            "type": ["string", "null"],
+            "description": "Who executed the stage: the session agent or a reviewer subagent name."
+          }
+        }
+      }
+    },
+    "gate": {
+      "type": ["object", "null"],
+      "description": "The open human decision, if any. Present exactly when status is waiting.",
+      "additionalProperties": false,
+      "required": ["kind", "openedAt"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["gate1", "gate2", "question", "limit"]
+        },
+        "question": { "type": ["string", "null"] },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "decision": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["choice", "at"],
+          "properties": {
+            "choice": {
+              "type": "string",
+              "description": "approve | reject | continue | stop, or a free-form answer to a question."
+            },
+            "note": { "type": ["string", "null"] },
+            "at": { "type": "string", "format": "date-time" },
+            "by": {
+              "type": "string",
+              "enum": ["user", "agent", "autopilot"],
+              "description": "auto/autopilot decisions are visible as such and are never shown as the user's approval."
+            }
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": ["object", "null"],
+      "description": "The last real check run, as executed — not as claimed.",
+      "additionalProperties": false,
+      "required": ["at", "command", "passed"],
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "command": { "type": "string" },
+        "narrow": {
+          "type": ["string", "null"],
+          "description": "The scoped command the plan named for this task."
+        },
+        "full": {
+          "type": ["string", "null"],
+          "description": "The full suite command, run once before acceptance when the adapter requires it."
+        },
+        "passed": { "type": "boolean" },
+        "exitCode": { "type": ["integer", "null"] },
+        "durationMs": { "type": ["integer", "null"], "minimum": 0 },
+        "outputTail": {
+          "type": ["string", "null"],
+          "description": "Bounded tail of the output, enough for a person to see what failed."
+        }
+      }
+    },
+    "review": {
+      "type": ["object", "null"],
+      "description": "Last reviewer verdict, matching schemas/review.schema.json plus bookkeeping.",
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "round": { "type": "integer", "minimum": 1 },
+        "by": { "type": ["string", "null"], "description": "Subagent name or 'self' when no separate reviewer was available." },
+        "verdict": { "type": ["string", "null"], "enum": ["approved", "changes", null] },
+        "blocking": { "type": "integer", "minimum": 0 },
+        "notes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "grants": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Extra implementation attempts a person granted after the mode's limit was spent. The limit is the mode default plus this."
+    },
+    "lessons": {
+      "type": "array",
+      "description": "Lessons captured by REFLECT for this run; REFLECT appends the durable ones to memory-bank/lessons.md.",
+      "items": { "type": "string" }
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  }
+}

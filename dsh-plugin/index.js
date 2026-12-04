@@ -1,0 +1,343 @@
+/**
+ * Host half of dsh-mb-run.
+ *
+ * The plugin is a *view* over a file, not an owner of state. `memory-bank/.run/<id>.json`
+ * in the project directory is written by `scripts/mb-run.py` from the Memory Bank
+ * plugin and read here; the tools below only read it and advance it through the same
+ * script, so the CLI flow, a `.agents/skills` harness, and this GUI cannot disagree
+ * about where a run stands.
+ *
+ * No Cordis imports at module top level: the bundle is loaded through the manifest
+ * loader, which does not resolve `@deepseek-ai/*` by name.
+ */
+
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+/** Locations tried, in order, to find the Memory Bank plugin's script. */
+const SCRIPT_CANDIDATES = [
+  process.env.MB_PLUGIN_ROOT && path.join(process.env.MB_PLUGIN_ROOT, 'scripts', 'mb-run.py'),
+  path.join(process.env.HOME ?? '', 'projects', 'memory-bank', 'scripts', 'mb-run.py'),
+].filter(Boolean)
+
+const MAX_RUN_BYTES = 256 * 1024
+
+function scriptPath() {
+  for (const candidate of SCRIPT_CANDIDATES) {
+    if (existsSync(candidate)) return candidate
+  }
+  throw new Error(
+    `mb-run.py not found. Looked in: ${SCRIPT_CANDIDATES.join(', ')}. `
+    + 'Set MB_PLUGIN_ROOT to the memory-bank checkout.',
+  )
+}
+
+function resolveProject(project) {
+  const raw = project && project.trim() ? project.trim() : process.cwd()
+  return path.resolve(raw)
+}
+
+/**
+ * Run one mb-run.py command and return its settled outcome.
+ * The script's exit code is the contract: 0 ok, 1 refused (stderr carries the rule),
+ * 2 usage/IO. A refusal is a normal answer for the caller, not an exception.
+ */
+async function runScript(args) {
+  const script = scriptPath()
+  return await new Promise((resolve, reject) => {
+    const child = spawn(process.env.PYTHON || 'python3', [script, ...args], {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stdout = ''
+    let stderr = ''
+    const limit = (text, chunk) => (text + chunk).slice(-MAX_RUN_BYTES)
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', (chunk) => { stdout = limit(stdout, chunk) })
+    child.stderr.on('data', (chunk) => { stderr = limit(stderr, chunk) })
+    child.on('error', reject)
+    child.on('close', (code) => resolve({ code: code ?? -1, stdout: stdout.trim(), stderr: stderr.trim() }))
+  })
+}
+
+/** Read every run file in a project, newest first. Unreadable files are reported, not dropped. */
+async function readRuns(project) {
+  const dir = path.join(project, 'memory-bank', '.run')
+  if (!existsSync(dir)) return { runs: [], problems: [] }
+  const problems = []
+  const runs = []
+  for (const name of await readdir(dir)) {
+    if (!name.endsWith('.json')) continue
+    const file = path.join(dir, name)
+    try {
+      const text = await readFile(file, 'utf8')
+      if (text.length > MAX_RUN_BYTES) {
+        problems.push(`${name}: larger than ${MAX_RUN_BYTES} bytes, skipped`)
+        continue
+      }
+      const run = JSON.parse(text)
+      if (run?.version !== 1) {
+        // A newer format is not something to guess at: the run exists, it is just not ours to read.
+        problems.push(`${name}: run format ${JSON.stringify(run?.version)} — this plugin reads version 1`)
+        continue
+      }
+      runs.push(run)
+    } catch (error) {
+      problems.push(`${name}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  runs.sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
+  return { runs, problems }
+}
+
+const STAGE_TITLES = {
+  van: 'Уточнение',
+  plan: 'План',
+  creative: 'Дизайн-решения',
+  gate1: 'Утверждение плана',
+  build: 'Реализация',
+  checks: 'Проверки',
+  review: 'Ревью',
+  gate2: 'Приёмка',
+  reflect: 'Ретроспектива',
+  archive: 'Архив',
+  done: 'Готово',
+}
+
+const MODE_ROUTES = {
+  quick: ['build', 'checks', 'review', 'done'],
+  bug: ['van', 'plan', 'build', 'checks', 'review', 'reflect', 'done'],
+  task: ['van', 'plan', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
+  epic: ['van', 'plan', 'creative', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
+  refactor: ['van', 'plan', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
+  review: ['review', 'done'],
+}
+
+/** The active run (first unfinished one) plus enough context for a reader to render it. */
+async function describe(project) {
+  const { runs, problems } = await readRuns(project)
+  const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
+  const run = active ?? runs[0] ?? null
+  if (!run) return { project, found: false, activeId: null, run: null, problems }
+  const route = MODE_ROUTES[run.mode] ?? []
+  const openGate = run.gate && !run.gate.decision ? run.gate : null
+  return {
+    project,
+    found: true,
+    activeId: active?.id ?? null,
+    problems,
+    run: {
+      id: run.id,
+      title: run.title ?? run.id,
+      mode: run.mode,
+      level: run.level,
+      status: run.status,
+      stage: run.stage,
+      stageTitle: STAGE_TITLES[run.stage] ?? run.stage,
+      route: route.map((stage) => ({ stage, title: STAGE_TITLES[stage] ?? stage })),
+      position: route.indexOf(run.stage),
+      updatedAt: run.updatedAt,
+      openGate: openGate
+        ? { kind: openGate.kind, question: openGate.question ?? null, openedAt: openGate.openedAt }
+        : null,
+      checks: run.checks
+        ? { passed: Boolean(run.checks.passed), command: run.checks.command ?? '', at: run.checks.at ?? null }
+        : null,
+      review: run.review
+        ? {
+          round: run.review.round ?? 1,
+          verdict: run.review.verdict ?? null,
+          blocking: run.review.blocking ?? 0,
+          notes: run.review.notes ?? 0,
+          by: run.review.by ?? null,
+        }
+        : null,
+      lessons: Array.isArray(run.lessons) ? run.lessons.slice(-10) : [],
+      attempts: Array.isArray(run.attempts)
+        ? run.attempts.slice(-40).map((a) => ({
+          stage: a.stage, status: a.status, at: a.at, note: a.note ?? null,
+        }))
+        : [],
+      grants: run.grants ?? 0,
+    },
+  }
+}
+
+/** Only `tools` is required: without it the plugin has nothing to offer. */
+export const inject = ['tools']
+
+/** Tool-output renderer shared by both tools: bounded text, no structure the model must parse. */
+function renderJson(_args, value) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  return [{ type: 'text', text: text.length > 12000 ? `${text.slice(0, 12000)}\n… truncated` : text }]
+}
+
+/**
+ * The JSON-shaped result both tools return. `additionalProperties: true` keeps the
+ * schema honest: the run object mirrors schemas/run.schema.json, and duplicating that
+ * shape here would be a second source of truth that drifts.
+ */
+const OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: renderJson,
+}
+
+export function apply(ctx, config = {}) {
+  const defaultProject = config.project || undefined
+  const projectFrom = (args) => resolveProject(args?.project || defaultProject)
+
+  // The browser panel cannot call a Host method directly; it reads the same describe()
+  // over an HTTP route the web server owns. Read-only, and it answers only what a run
+  // file already says — no path outside the project, no writes.
+  // `webServer` is optional — a non-web Host has none — so it is awaited rather than
+  // declared in `inject`, which would keep the whole plugin pending without it.
+  ctx.inject(['webServer'], (scoped) => {
+    // A scoped context refuses property access to services it was not given by
+    // `inject`, so optional services are resolved with `get()` — the pattern the
+    // shipped git-branch-pill plugin uses for its connection.
+    const server = scoped.get ? scoped.get('webServer') : scoped.webServer
+    if (!server || typeof server.register !== 'function') return
+    ctx.effect(() => server.register({
+      // A WebRoute declares its matching kind and no method: a resource answers
+      // GET and HEAD by construction, and any other method is refused with 405.
+      kind: 'exact',
+      path: '/mb-run/status',
+      resource: async (request) => {
+        const url = new URL(request.url, 'http://localhost')
+        const project = url.searchParams.get('project') || process.cwd()
+        try {
+          const body = JSON.stringify(await describe(resolveProject(project)))
+          return new Response(body, {
+            status: 200,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+          })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return new Response(JSON.stringify({ error: message }), {
+            status: 500,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+          })
+        }
+      },
+    }), 'mb-run: status route')
+  })
+
+  ctx.tools.register({
+    name: 'mb_status',
+    description:
+      'Where the Memory Bank run of a project stands: mode, stage, open gate, last checks, last review verdict. '
+      + 'Read-only. Use it instead of deriving the route from memory-bank files; the run file is the single answer.',
+    parameters: {
+      project: {
+        type: 'string',
+        description: 'Project directory holding memory-bank/. Defaults to the session working directory.',
+      },
+    },
+    output: OUTPUT,
+    async execute(args) {
+      return await describe(projectFrom(args))
+    },
+  })
+
+  ctx.tools.register({
+    name: 'mb_run',
+    description:
+      'Advance a Memory Bank run: start, enter a stage, complete a stage, open a gate, answer a gate, finish. '
+      + 'Every call goes through scripts/mb-run.py, so the same rules apply as on the command line and a refusal returns its reason. '
+      + 'Do not edit memory-bank/.run/*.json directly.',
+    parameters: {
+      action: {
+        type: 'string',
+        required: true,
+        description: 'start | enter | done | gate | answer | finish',
+      },
+      project: {
+        type: 'string',
+        description: 'Project directory holding memory-bank/. Defaults to the session working directory.',
+      },
+      stage: { type: 'string', description: 'For enter/done: van plan creative gate1 build checks review gate2 reflect archive.' },
+      mode: { type: 'string', description: 'For start: quick | bug | task | epic | refactor | review.' },
+      level: { type: 'integer', description: 'For start: complexity 1-4.' },
+      title: { type: 'string', description: 'For start: short task title.' },
+      kind: { type: 'string', description: 'For gate: gate1 | gate2 | question | limit.' },
+      question: { type: 'string', description: 'For gate: the decision the user must make.' },
+      choice: { type: 'string', description: 'For answer: approve | reject | continue | stop, or the answer text.' },
+      note: { type: 'string', description: 'For answer/done: a short reason.' },
+      by: { type: 'string', description: 'For answer: user | agent | autopilot. Use agent only when the user asked for no prompts.' },
+      failed: { type: 'boolean', description: 'For done: the stage did not succeed.' },
+    },
+    output: OUTPUT,
+    async execute(args) {
+      const project = projectFrom(args)
+      const action = String(args.action || '')
+      const argv = []
+      switch (action) {
+        case 'start':
+          argv.push('start', project)
+          if (args.title) argv.push('--title', String(args.title))
+          if (args.mode) argv.push('--mode', String(args.mode))
+          if (args.level) argv.push('--level', String(args.level))
+          break
+        case 'enter':
+          if (!args.stage) throw new Error('enter needs --stage')
+          argv.push('enter', project, '--stage', String(args.stage))
+          break
+        case 'done':
+          argv.push('done', project)
+          if (args.stage) argv.push('--stage', String(args.stage))
+          if (args.note) argv.push('--note', String(args.note))
+          if (args.failed) argv.push('--failed')
+          break
+        case 'gate':
+          if (!args.kind) throw new Error('gate needs --kind')
+          argv.push('gate', project, '--kind', String(args.kind))
+          if (args.question) argv.push('--question', String(args.question))
+          break
+        case 'answer':
+          if (!args.choice) throw new Error('answer needs --choice')
+          argv.push('answer', project, '--choice', String(args.choice))
+          if (args.by) argv.push('--by', String(args.by))
+          if (args.note) argv.push('--note', String(args.note))
+          break
+        case 'finish':
+          argv.push('finish', project)
+          if (String(args.choice ?? '') === 'cancelled') argv.push('--cancelled')
+          break
+        default:
+          throw new Error(`unknown action ${JSON.stringify(action)}; expected start, enter, done, gate, answer or finish`)
+      }
+      const result = await runScript(argv)
+      return { ok: result.code === 0, ...result, run: (await describe(project)).run }
+    },
+  })
+
+  // The GUI's gate buttons go through a user-only command: a command is the runtime's
+  // human-action channel, so the approval stays a human decision and is recorded as one.
+  ctx.inject(['commands'], (scoped) => {
+    const registry = scoped.get ? scoped.get('commands') : scoped.commands
+    if (!registry || typeof registry.register !== 'function') return
+    ctx.effect(() => registry.register({
+      name: 'mb-gate',
+      description: 'Approve or reject the open Memory Bank gate of this project',
+      input: { hint: 'approve | reject | continue | stop [note]' },
+      handler: async ({ rawInput }) => {
+        const [choice, ...rest] = String(rawInput ?? '').trim().split(/\s+/)
+        if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {
+          return { kind: 'error', text: 'usage: /mb-gate approve|reject|continue|stop [note]' }
+        }
+        const project = projectFrom({})
+        const argv = ['answer', project, '--choice', choice, '--by', 'user']
+        const note = rest.join(' ').trim()
+        if (note) argv.push('--note', note)
+        const result = await runScript(argv)
+        return {
+          kind: result.code === 0 ? 'success' : 'error',
+          text: result.code === 0 ? result.stdout : result.stderr,
+        }
+      },
+    }), 'mb-run: gate command')
+  })
+}

@@ -79,6 +79,25 @@ Scale the approach to complexity.
 >
 > **Gate:** all checks for a phase must pass before the next phase starts.
 
+### Run the narrow check, not the whole suite
+
+While implementing, run **only the tests your change touches**: the test files for the changed
+modules and any specific test that failed. The narrow command the plan named is exactly this
+(`npx vitest run src/audio`, `pytest tests/audio`, `ember t -f="invoices"`).
+
+The full suite is not the implementer's job, and running it is actively harmful here: it turns a
+five-second feedback loop into a five-minute one, it buries a real failure among unrelated flakes,
+and it tempts the next step into treating "the suite ran" as the verification. The full run
+belongs to the stage after you — it runs once, on the finished change, and it is the thing that
+decides whether the work is done.
+
+Exceptions, both stated in the response so the record shows them:
+
+- the change touches shared code that many modules depend on — then run those modules' tests, not everything;
+- the adapter's **§ Checks** requires a full run for this kind of task.
+
+Do not re-run a test repeatedly to "check it is stable". Flake handling is not BUILD's job.
+
 ### Level 1 — Quick Fix
 1. Complete Step 2.5 (root cause) and read the relevant code
 2. Implement the targeted fix at the cause Step 2.5 named
@@ -112,7 +131,22 @@ Work phase by phase as defined in the plan. For **each phase**:
 4. **Gate: do NOT proceed to the next phase until they pass**
 5. Document results in the task file and mark the phase complete
 
-After all phases: run the full required gates from **§ Checks**, verify every success criterion from the plan, document deviations → continue to Step 4.
+After all phases: run the full required gates from **§ Checks** **once**, on the finished change,
+verify every success criterion from the plan, document deviations → continue to Step 4.
+
+Record that run in the run state so the next stages read real evidence rather than a claim:
+
+```
+scripts/mb-run.py enter <project> --stage checks
+# ... run the narrow command the plan named, then the full suite ...
+#   passed  → scripts/mb-run.py done --stage checks
+#   failed  → scripts/mb-run.py done --stage checks --failed --note "<what failed>"
+```
+
+`done --stage checks` is refused while the recorded check run is missing or failing — a run cannot
+report green on evidence nobody produced. A red check sends the work back into the phase that
+broke it; it does not proceed to acceptance. The checking commands come from the adapter
+(**§ Checks**), never invented here.
 
 ## Step 4: Changelog (Level 2–4)
 
@@ -206,15 +240,37 @@ Record evidence the way the adapter's revalidation rules require: command, date,
 
 Update the current-context file.
 
+## Step 6.5: Hand over to REVIEW
+
+BUILD ends here. It does not accept its own work.
+
+After the checks are recorded and memory is updated, the change goes to a **separate reviewer**
+([mb-review](../mb-review/SKILL.md)). If the run state is in use (`scripts/mb-run.py status`),
+this is already the route: BUILD completing moves the run to `review`:
+
+```
+scripts/mb-run.py done          # completes build, moves to checks
+# … checks recorded as above …
+scripts/mb-run.py done --stage checks   # moves to review
+```
+
+Do not mark the task `BUILD complete` while the review stage has not run for modes that include
+it (`task`, `epic`, `refactor`, `bug`, `review`). `quick` skips REVIEW only when the adapter's
+mode definition says so **and** the diff is under the adapter's size limit — otherwise it is a
+normal task and gets a normal review.
+
+If the user asked for BUILD only, state that the change is unreviewed and that `/mb-review` is
+the next step. Do not describe unreviewed work as finished.
+
 ## Step 7: State Next Step
 
 > **BLOCKING:** Every BUILD response MUST end with the block below — no exceptions, no matter how simple the task or how many sub-procedures ran. If checks pass and memory is updated but this block is missing, the BUILD is incomplete.
 
 Output exactly:
 
-> **BUILD complete.**
+> **BUILD complete.** Checks: <n>/<n> pass.
 >
-> Next: `/mb-reflect` — review the implementation and capture lessons learned.
+> Next: `/mb-review` — an independent reviewer reads the diff before anything is accepted.
 
 ---
 
@@ -225,3 +281,4 @@ Output exactly:
 - `mb-creative` — [mb-creative](../mb-creative/SKILL.md)
 - `mb-plan` — [mb-plan](../mb-plan/SKILL.md)
 - `mb-reflect` — [mb-reflect](../mb-reflect/SKILL.md)
+- `mb-review` — [mb-review](../mb-review/SKILL.md) — the stage that decides whether this work is accepted

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ixxvivxxi/memory-bank/review.schema.json",
+  "title": "Memory Bank reviewer verdict",
+  "description": "The only shape mb-review accepts. blocking decides the route; notes never block. A reviewer that cannot answer in this shape returns an error rather than prose.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["blocking", "notes", "passed", "plan"],
+  "properties": {
+    "blocking": {
+      "type": "array",
+      "description": "Only what prevents acceptance. Style, taste and optional improvements belong in notes.",
+      "items": { "$ref": "#/$defs/item" }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Things the user should look at or decide themselves. Never use notes to report that something is correct or was fixed — that belongs in passed or nowhere.",
+      "items": { "$ref": "#/$defs/item" }
+    },
+    "passed": {
+      "type": "array",
+      "description": "One line per verified fact, including new tests that genuinely cover a flow the task claims to work, and 'Fixed: <what>' for repaired previous blockers.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "plan": {
+      "type": "array",
+      "description": "One entry per ticked or unticked checklist point, in the plan's order. An unfinished point the change cannot ship without must also appear in blocking.",
+      "items": { "$ref": "#/$defs/planItem" }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "message", "origin"],
+      "properties": {
+        "file": {
+          "type": ["string", "null"],
+          "description": "Path from the repository root, or null when the remark is not about one file."
+        },
+        "line": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Line in the new version of the file, or null."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "type": ["string", "null"],
+          "enum": ["new", "unfixed", "from_fix", null],
+          "description": "Round 1 leaves this null. Re-review: unfixed = an earlier blocker survived; from_fix = damage caused by the fix itself; new = found now in code that was already reviewed."
+        }
+      }
+    },
+    "planItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "status", "note"],
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": ["done", "partial", "missing"]
+        },
+        "note": {
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}
