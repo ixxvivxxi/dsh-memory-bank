@@ -125,6 +125,22 @@ describe('Host: the run route', () => {
       ['van', 'plan', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'])
   })
 
+  it('returns each attempt with the duration the runner measured', async () => {
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await new Promise((r) => setTimeout(r, 20))
+    await run(root, 'done')
+    const { body } = await status(`project=${root}`)
+    const spans = body.run.timeline.spans
+    assert.equal(spans[0].stage, 'van')
+    assert.equal(spans[0].status, 'done')
+    assert.equal(typeof spans[0].ms, 'number', 'a closed attempt carries its measured duration')
+    assert.ok(spans[0].ms >= 10, `measured ${spans[0].ms}ms for a real interval`)
+    const open = spans.filter((s) => s.status === 'started')
+    assert.ok(open.every((s) => s.ms === null), 'an open attempt is not measured yet')
+  })
+
   it('hides a finished run when asked for the active one only', async () => {
     const root = await project()
     after(() => rm(root, { recursive: true, force: true }))

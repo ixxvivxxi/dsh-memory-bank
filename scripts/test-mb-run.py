@@ -197,6 +197,43 @@ class LimitTests(unittest.TestCase):
         self.assertEqual(self.run.state()["status"], "running")
 
 
+class TimingTests(unittest.TestCase):
+    """A duration is recorded by the runner, not inferred from timestamps.
+
+    Closing a stage and opening the next write the same moment, so a reader that
+    measures a stage to its own close gets zero — which is exactly what drew every
+    finished stage as a point on the first version of the timeline.
+    """
+
+    def setUp(self) -> None:
+        self.run = Run(mode="task", level=2)
+
+    def tearDown(self) -> None:
+        self.run.close()
+
+    def test_closing_a_stage_records_how_long_it_took(self):
+        import time
+        time.sleep(1.1)
+        self.run.ok("done")
+        van = self.run.state()["attempts"][0]
+        self.assertEqual(van["stage"], "van")
+        self.assertEqual(van["status"], "done")
+        self.assertIsInstance(van["ms"], int)
+        self.assertGreaterEqual(van["ms"], 1000, "the recorded duration is the real elapsed time")
+
+    def test_a_failed_attempt_also_records_its_duration(self):
+        import time
+        time.sleep(1.1)
+        self.run.ok("done", "--failed", "--note", "red")
+        attempt = self.run.state()["attempts"][0]
+        self.assertEqual(attempt["status"], "failed")
+        self.assertGreaterEqual(attempt["ms"], 1000)
+
+    def test_an_open_attempt_has_no_duration_yet(self):
+        attempt = self.run.state()["attempts"][0]
+        self.assertIsNone(attempt["ms"], "a stage still running has not finished measuring")
+
+
 class GateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.run = Run(mode="task", level=3)

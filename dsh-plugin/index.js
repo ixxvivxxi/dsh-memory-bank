@@ -310,11 +310,14 @@ async function describe(project, { activeOnly = false } = {}) {
           stage: a.stage,
           status: a.status,
           at: a.at,
-          ms: a.ms ?? null,
+          // Measured by the runner when the attempt closed; null while it is open.
+          ms: typeof a.ms === 'number' ? a.ms : null,
           agent: a.agent ?? null,
           note: a.note ?? null,
         })),
-        decisions: (run.gate?.decision ? [{ at: run.gate.decision.at, by: run.gate.decision.by, choice: run.gate.decision.choice }] : []),
+        decisions: (run.gate?.decision
+          ? [{ at: run.gate.decision.at, by: run.gate.decision.by, choice: run.gate.decision.choice }]
+          : []),
         gateOpenedAt: run.gate && !run.gate.decision ? run.gate.openedAt : null,
       },
       checks: run.checks

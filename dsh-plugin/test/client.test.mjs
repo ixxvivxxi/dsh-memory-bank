@@ -301,7 +301,10 @@ describe('Client: the task card', () => {
 
 describe('Client: the timeline intervals', () => {
   const at = (minutes) => new Date(Date.parse('2026-12-04T10:00:00Z') + minutes * 60_000).toISOString()
+  const ms = (minutes) => minutes * 60_000
 
+  // Durations are measured by the runner (`ms`); the panel lays them on the axis. Every
+  // closed attempt owns its own bar, which is what makes a retry visible.
   const run = {
     ...finishedRun.run,
     route,
@@ -311,43 +314,108 @@ describe('Client: the timeline intervals', () => {
       createdAt: at(0),
       updatedAt: at(30),
       spans: [
-        { stage: 'van', status: 'done', at: at(0) },
-        { stage: 'plan', status: 'done', at: at(5) },
-        { stage: 'build', status: 'done', at: at(20) },
-        { stage: 'checks', status: 'started', at: at(21) },
-        { stage: 'checks', status: 'failed', at: at(24) },
-        { stage: 'checks', status: 'started', at: at(25) },
+        { stage: 'van', status: 'done', at: at(0), ms: ms(5) },
+        { stage: 'plan', status: 'done', at: at(5), ms: ms(15) },
+        { stage: 'build', status: 'done', at: at(20), ms: ms(1) },
+        { stage: 'checks', status: 'failed', at: at(21), ms: ms(3) },
+        { stage: 'checks', status: 'done', at: at(24), ms: ms(2) },
+        { stage: 'checks', status: 'started', at: at(26) },
       ],
       decisions: [],
       gateOpenedAt: null,
     },
   }
 
-  it('gives every stage one interval, from its first attempt to its close', () => {
-    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
-    const rows = instance.helpers.stageIntervals(run)
-    assert.deepEqual(rows.map((r) => r.stage), ['van', 'plan', 'build', 'checks'])
-    // A stage holds the time until work moved on: it opens at its own first attempt and
-    // ends where the next stage opens, which is what gives a finished stage its width.
-    const van = rows.find((r) => r.stage === 'van')
+  const rowsOf = (data) => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: data } })
+    return instance.helpers.stageIntervals(data)
+  }
+
+  it('measures a stage by what the runner recorded, not by the gap to the next one', () => {
+    const van = rowsOf(run).find((r) => r.stage === 'van')
     assert.equal(van.start, Date.parse(at(0)))
+    assert.equal(van.totalMs, ms(5))
     assert.equal(van.end, Date.parse(at(5)))
-    const plan = rows.find((r) => r.stage === 'plan')
-    assert.equal(plan.start, Date.parse(at(5)))
-    assert.equal(plan.end, Date.parse(at(20)))
   })
 
-  it('counts attempts and failures per stage', () => {
-    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
-    const checks = instance.helpers.stageIntervals(run).find((r) => r.stage === 'checks')
-    assert.equal(checks.failed, 1, 'one attempt was reported failed')
-    assert.equal(checks.open, true, 'the last attempt is still open')
+  it('keeps one bar per attempt, with the failure distinguishable', () => {
+    const checks = rowsOf(run).find((r) => r.stage === 'checks')
+    assert.deepEqual(checks.segments.map((s) => s.status), ['failed', 'done', 'open'])
+    assert.equal(checks.failed, 1)
+    assert.equal(checks.open, true)
   })
 
-  it('ends an open stage at the last write, not at a guess', () => {
+  it('runs an open attempt to the last write, because its end is not known', () => {
+    const checks = rowsOf(run).find((r) => r.stage === 'checks')
+    const open = checks.segments.find((s) => s.status === 'open')
+    assert.equal(open.end, Date.parse(at(30)))
+  })
+
+  it('keeps a stage whose duration was never measured, and says so', () => {
+    // A run closed by an older runner has no `ms`. The stage still happened: dropping
+    // it from the chart would hide it, which is worse than showing a row without time.
+    const withoutMs = {
+      ...run,
+      timeline: { ...run.timeline, spans: [{ stage: 'van', status: 'done', at: at(0) }] },
+    }
+    const [van] = rowsOf(withoutMs)
+    assert.equal(van.stage, 'van')
+    assert.equal(van.unmeasured, 1)
+    assert.equal(van.totalMs, 0)
+  })
+
+  it('reports a stage total as measured time, not as the sum of its bars', () => {
+    // The open attempt's bar runs to the end of the file; adding it to the closed
+    // attempts' bars counted the same minutes twice.
+    const checks = rowsOf(run).find((r) => r.stage === 'checks')
+    assert.equal(checks.totalMs, ms(5), 'two closed attempts: 3 + 2 minutes')
+    assert.equal(checks.end - checks.start > checks.totalMs, true, 'the bar may be longer than the time spent')
+  })
+
+  it('sorts a stage the route does not know after the known ones', () => {
+    const odd = {
+      ...run,
+      timeline: { ...run.timeline, spans: [{ stage: 'mystery', status: 'done', at: at(1), ms: ms(1) }] },
+    }
+    const rows = rowsOf(odd)
+    assert.equal(rows[rows.length - 1].stage, 'mystery')
+  })
+
+  it('renders the bars, the axis and the legend together', () => {
+    // A closing paren once ended the outer call early, so the axis and the legend were
+    // computed and never reached the tree. Rendering is the only way to see that.
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
-    const checks = instance.helpers.stageIntervals(run).find((r) => r.stage === 'checks')
-    assert.equal(checks.end, Date.parse(at(30)))
+    const html = render(instance.components.RunTimeline, { run })
+    assert.match(html, /mb-run__gbar/)
+    assert.match(html, /mb-run__gaxis/, 'the axis carries the total span')
+    assert.match(html, /mb-run__glegend/, 'the legend names what the colours mean')
+    assert.match(html, /неудача/)
+  })
+
+  it('never places a bar beyond the axis', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const html = render(instance.components.RunTimeline, { run })
+    for (const m of html.matchAll(/left:([0-9.]+)%/g)) {
+      assert.ok(Number(m[1]) <= 100, `left ${m[1]}% is outside the track`)
+    }
+  })
+
+  it('draws a decided gate as a period of waiting too', () => {
+    const decided = {
+      ...run,
+      openGate: null,
+      timeline: { ...run.timeline, gateOpenedAt: at(8), decisions: [{ at: at(17), by: 'user', choice: 'approve' }] },
+    }
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: decided } })
+    const html = render(instance.components.RunTimeline, { run: decided })
+    assert.match(html, /mb-run__gbar--wait/, 'a gate the user answered was still a wait')
+  })
+
+  it('draws a bar per attempt so a retry is visible', () => {
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const html = render(instance.components.RunTimeline, { run })
+    assert.match(html, /mb-run__gbar--failed/)
+    assert.match(html, /mb-run__gbar--open/)
   })
 
   it('formats a duration the way a person reads it', () => {

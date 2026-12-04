@@ -132,20 +132,32 @@ window.__ModuleLoader__.load({
       /* Gantt: one label column, one track column. The bars share an origin, which is
          what makes "where did the time go" readable at a glance. */
       .mb-run__gantt { display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__grow { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; }
-      .mb-run__glabel { display: flex; align-items: baseline; gap: 4px; min-width: 0;
+      .mb-run__grow { display: grid; grid-template-columns: minmax(0, 1fr) 56px 1fr; gap: 8px; align-items: center; }
+      .mb-run__glabel { display: flex; align-items: baseline; gap: 4px; min-width: 0; grid-column: 1 / 2;
         font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary, #5b636e); }
       .mb-run__gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .mb-run__gcount { flex: none; font-size: 12px; opacity: .7; }
-      .mb-run__gtrack { position: relative; height: 10px; border-radius: 999px;
+      .mb-run__gtrack { grid-column: 3 / 4; position: relative; height: 10px; border-radius: 999px;
         background: var(--dsw-alias-card-fill, rgba(0,0,0,.04)); }
+      /* The duration sits in its own column, not pushed by an auto margin: a fractional
+         gap made the rhythm drift off the 4px grid. */
+      .mb-run__gtime { grid-column: 2 / 3; text-align: right; opacity: .85; }
       .mb-run__gbar { position: absolute; top: 0; height: 10px; border-radius: 999px;
-        background: var(--dsw-alias-brand-primary, #2563eb); opacity: .75; }
-      .mb-run__gbar--open { opacity: 1; }
-      .mb-run__gbar--failed { background: var(--dsw-alias-state-error-primary, #c0392b); }
+        background: var(--dsw-alias-label-secondary, #5b636e); opacity: .45; }
+      .mb-run__gbar--open { background: var(--dsw-alias-brand-primary, #2563eb); opacity: 1; }
+      .mb-run__gbar--failed { background: var(--dsw-alias-state-error-primary, #c0392b); opacity: .9; }
       .mb-run__gbar--wait { background: repeating-linear-gradient(45deg,
-        var(--dsw-alias-label-secondary, #5b636e) 0 4px, transparent 4px 8px); opacity: .5; }
-      .mb-run__gaxis { display: flex; justify-content: space-between; margin-left: 124px;
+        var(--dsw-alias-label-secondary, #5b636e) 0 4px, transparent 4px 8px); opacity: .55; }
+      .mb-run__glegend { display: flex; flex-wrap: wrap; gap: 12px; margin-left: 176px;
+        font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__gkey { display: inline-flex; align-items: center; gap: 8px; }
+      .mb-run__gkey::before { content: ''; width: 12px; height: 8px; border-radius: 999px;
+        background: var(--dsw-alias-label-secondary, #5b636e); opacity: .45; }
+      .mb-run__gkey--open::before { background: var(--dsw-alias-brand-primary, #2563eb); opacity: 1; }
+      .mb-run__gkey--failed::before { background: var(--dsw-alias-state-error-primary, #c0392b); opacity: .9; }
+      .mb-run__gkey--wait::before { background: repeating-linear-gradient(45deg,
+        var(--dsw-alias-label-secondary, #5b636e) 0 2px, transparent 2px 4px); opacity: .8; }
+      .mb-run__gaxis { display: flex; justify-content: space-between; margin-left: 176px;
         font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #5b636e); }
 
       /* The card of a chosen record: the page recedes, the record is the object. */
@@ -301,6 +313,10 @@ window.__ModuleLoader__.load({
       // exactly like a run in progress.
       const stageAge = (() => {
         if (run.status !== 'running' || !run.stageSince) return null
+        // A live stage is measured against the clock; that is what "how long has this
+        // been running" means. The timeline is a record of the file, the age is a
+        // measurement of now, and the two are allowed to differ — the file is only
+        // written when a stage closes.
         const minutes = Math.floor((Date.now() - Date.parse(run.stageSince)) / 60000)
         if (!Number.isFinite(minutes) || minutes < 1) return null
         const text = minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
@@ -435,7 +451,7 @@ window.__ModuleLoader__.load({
       const timeline = run.timeline || { spans: [], createdAt: run.createdAt, updatedAt: run.updatedAt }
       const order = (run.route || []).map((s) => s.stage)
       const byStage = new Map()
-      for (const span of timeline.spans) {
+      for (const span of timeline.spans || []) {
         const at = Date.parse(span.at)
         if (!Number.isFinite(at)) continue
         if (!byStage.has(span.stage)) byStage.set(span.stage, [])
@@ -445,29 +461,51 @@ window.__ModuleLoader__.load({
       const out = []
       for (const [stage, spans] of byStage) {
         spans.sort((a, b) => a.at - b.at)
-        const start = spans[0].at
-        const open = [...spans].reverse().find((s) => s.status === 'started')
-        const closes = spans.filter((s) => s.status !== 'started')
-        // A stage holds the time until work moved on. Its own close is the moment the
-        // next stage opened, so measuring to that close gives every finished stage zero
-        // width; the open stage runs to the last write.
-        const end = open ? endOfRun : (closes.length ? closes[closes.length - 1].at : start)
+        // Segments are drawn for what is known: a closed attempt owns exactly the
+        // duration the runner measured, and an attempt that opened without closing
+        // runs to the last write. A closed attempt with no measurement is known to
+        // exist but not its length — it is counted, and the row says so.
+        const segments = []
+        let unmeasured = 0
+        for (let i = 0; i < spans.length; i++) {
+          const span = spans[i]
+          if (span.status === 'started') {
+            const next = spans[i + 1]
+            const end = next ? next.at : endOfRun
+            if (end > span.at) segments.push({ start: span.at, end, status: 'open' })
+            continue
+          }
+          if (typeof span.ms === 'number' && span.ms > 0) {
+            segments.push({ start: span.at, end: span.at + span.ms, status: span.status })
+          } else {
+            unmeasured++
+          }
+        }
+        // STAGE TIME IS NOT THE SUM OF ITS BARS. An open attempt's bar runs to the end
+        // of the file, and adding that to the closed ones counted the time twice; the
+        // measured durations are the only honest total.
+        const measured = spans.reduce((n, s) => n + (typeof s.ms === 'number' && s.ms > 0 ? s.ms : 0), 0)
+        const spanStart = segments.length ? Math.min(...segments.map((s) => s.start)) : spans[0].at
+        const spanEnd = Math.max(
+          segments.length ? Math.max(...segments.map((s) => s.end)) : spans[0].at,
+          spanStart,
+        )
         out.push({
-          closings: closes.length,
           stage,
           index: order.indexOf(stage),
-          start,
-          end: Math.max(end, start),
-          attempts: Math.max(1, closes.length),
+          start: spanStart,
+          end: spanEnd,
+          segments,
+          totalMs: measured,
+          unmeasured,
+          attempts: Math.max(1, spans.filter((s) => s.status !== 'started').length),
           failed: spans.filter((s) => s.status === 'failed').length,
-          open: Boolean(open),
+          open: segments.some((s) => s.status === 'open'),
         })
       }
-      out.sort((a, b) => a.index - b.index)
-      for (let i = 0; i < out.length - 1; i++) {
-        const next = out[i + 1]
-        if (!out[i].open && next.start > out[i].start) out[i].end = next.start
-      }
+      // A stage the route does not know still happened; it sorts after the known ones
+      // rather than above them.
+      out.sort((a, b) => (a.index < 0 ? order.length : a.index) - (b.index < 0 ? order.length : b.index))
       return out
     }
 
@@ -488,56 +526,75 @@ window.__ModuleLoader__.load({
      * which is the question a stalled run raises and a stage list cannot.
      */
     function RunTimeline({ run }) {
-      const { STROKE, BAR } = { STROKE: 1, BAR: 8 }
       const intervals = stageIntervals(run)
       if (intervals.length === 0) return null
-      const start = Math.min(...intervals.map((i) => i.start))
-      const end = Math.max(...intervals.map((i) => i.end))
+      // The axis covers every bar it draws, plus the wait row; nothing may be placed
+      // beyond it, or the last rows would hang over the right edge.
+      const gateOpened = run.timeline?.gateOpenedAt ? Date.parse(run.timeline.gateOpenedAt) : null
+      const decidedAt = run.timeline?.decisions?.[0]?.at ? Date.parse(run.timeline.decisions[0].at) : null
+      const waitRange = gateOpened === null ? null : { start: gateOpened, end: decidedAt ?? 0 }
+      const endOfRun = Date.parse(run.timeline?.updatedAt || run.updatedAt || '') || 0
+      const candidates = [
+        ...intervals.flatMap((i) => [i.start, i.end]),
+        ...(waitRange ? [waitRange.start, Math.max(waitRange.end, endOfRun)] : []),
+      ]
+      const start = Math.min(...candidates)
+      const end = Math.max(...candidates)
       const span = Math.max(end - start, 1)
-      const gateOpened = run.timeline && run.timeline.gateOpenedAt ? Date.parse(run.timeline.gateOpenedAt) : null
-      // A gate waits from the moment the stage before it closed until the stage after
-      // it opened. The decision's own timestamp is not in the run file (it lives on the
-      // gate object), so the next stage's start is the honest boundary.
-      const gateIndex = (run.route || []).findIndex((s) => s.stage === 'gate1')
-      const after = intervals.find((i) => i.index > gateIndex && gateIndex >= 0 && i.stage !== 'gate1')
-      const gateEnd = run.openGate ? null : (after ? after.start : end)
       const titles = new Map((run.route || []).map((s) => [s.stage, s.title]))
       const pct = (value) => `${((value - start) / span) * 100}%`
+      const width = (from, to) => `${Math.max(((to - from) / span) * 100, 0.6)}%`
+      const title = (stage) => titles.get(stage) || stage
 
-      // A gate that was answered is a stage of its own: the run was waiting, not working.
-      const waitRow = gateOpened === null ? null : {
-        label: 'Решение',
-        start: gateOpened,
-        end: gateEnd ?? end,
-      }
+      // Each stage is a row: its label, how long it actually took, and a bar per
+      // attempt at the attempt's own position. A failed attempt keeps its bar in the
+      // error colour, so "three attempts, one red" is visible without reading.
+      const rows = intervals.map((row) => h('div', {
+        key: row.stage, className: 'mb-run__grow', role: 'listitem',
+      },
+      h('div', { className: 'mb-run__glabel', title: title(row.stage) },
+        h('span', { className: 'mb-run__gname' }, title(row.stage)),
+        row.attempts > 1 && h('span', { className: 'mb-run__gcount' }, `×${row.attempts}`)),
+      h('span', { className: 'mb-run__gtime' }, row.unmeasured > 0 && row.totalMs === 0 ? '—' : duration(row.totalMs)),
+      h('div', { className: 'mb-run__gtrack' },
+        row.segments.map((seg, i) => h('div', {
+          key: i,
+          className: `mb-run__gbar mb-run__gbar--${seg.status}`,
+          style: { left: pct(seg.start), width: width(seg.start, seg.end) },
+          title: `${title(row.stage)}: ${duration(seg.end - seg.start)}`
+            + (seg.status === 'failed' ? ' (неудачная попытка)' : '')
+            + (seg.status === 'open' ? ' (идёт)' : ''),
+        })))))
+
+      // A gate that was answered is a period on the chart as well: the run was waiting,
+      // not working. While it is open the wait runs to the end of the data.
+      const wait = waitRange
+        ? { start: Math.max(waitRange.start, start), end: run.openGate ? end : Math.min(Math.max(waitRange.end, waitRange.start), end) }
+        : null
+      const waitRow = wait && h('div', { className: 'mb-run__grow', role: 'listitem' },
+        h('div', { className: 'mb-run__glabel' },
+          h('span', { className: 'mb-run__gname' }, 'Решение')),
+        h('span', { className: 'mb-run__gtime' }, duration(wait.end - wait.start)),
+        h('div', { className: 'mb-run__gtrack' },
+          h('div', {
+            className: 'mb-run__gbar mb-run__gbar--wait',
+            style: { left: pct(wait.start), width: width(wait.start, wait.end) },
+            title: `Ожидание решения человека: ${duration(wait.end - wait.start)}`,
+          })))
+
+      const axis = h('div', { className: 'mb-run__gaxis' },
+        h('span', null, '0'),
+        h('span', null, duration(span / 2)),
+        h('span', null, `Всего ${duration(span)}`))
+
+      const legend = h('div', { className: 'mb-run__glegend' },
+        h('span', { className: 'mb-run__gkey mb-run__gkey--done' }, 'стадия'),
+        h('span', { className: 'mb-run__gkey mb-run__gkey--open' }, 'идёт сейчас'),
+        h('span', { className: 'mb-run__gkey mb-run__gkey--failed' }, 'неудача'),
+        h('span', { className: 'mb-run__gkey mb-run__gkey--wait' }, 'ожидание решения'))
+
       return h('div', { className: 'mb-run__gantt', role: 'list', 'aria-label': 'Таймлайн прогона' },
-        waitRow && h('div', { className: 'mb-run__grow', role: 'listitem' },
-          h('div', { className: 'mb-run__glabel' }, h('span', { className: 'mb-run__gname' }, waitRow.label)),
-          h('div', { className: 'mb-run__gtrack' },
-            h('div', {
-              className: 'mb-run__gbar mb-run__gbar--wait',
-              style: {
-                left: pct(waitRow.start),
-                width: `${Math.max(((waitRow.end - waitRow.start) / span) * 100, 1.2)}%`,
-              },
-              title: `Ожидание решения: ${duration(waitRow.end - waitRow.start)}`,
-            }))),
-        intervals.map((row) => h('div', { key: row.stage, className: 'mb-run__grow', role: 'listitem' },
-          h('div', { className: 'mb-run__glabel', title: titles.get(row.stage) || row.stage },
-            h('span', { className: 'mb-run__gname' }, titles.get(row.stage) || row.stage),
-            row.attempts > 1 && h('span', { className: 'mb-run__gcount' }, `×${row.attempts}`)),
-          h('div', { className: 'mb-run__gtrack' },
-            h('div', {
-              className: `mb-run__gbar${row.open ? ' mb-run__gbar--open' : ''}${row.failed ? ' mb-run__gbar--failed' : ''}`,
-              style: { left: pct(row.start), width: `${Math.max(((row.end - row.start) / span) * 100, 0.8)}%` },
-              title: `${titles.get(row.stage) || row.stage}: ${duration(row.end - row.start)}${row.open ? ' (идёт)' : ''}`,
-            }),
-            )),
-          ),
-        h('div', { className: 'mb-run__gaxis' },
-          h('span', null, '0'),
-          h('span', null, duration(span / 2)),
-          h('span', null, duration(span))))
+        rows, waitRow, axis, legend)
     }
 
     /**
@@ -718,7 +775,7 @@ window.__ModuleLoader__.load({
       name: 'mb-run',
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
-      components: { TaskCard, BacklogPicker },
+      components: { TaskCard, BacklogPicker, RunTimeline },
       helpers: { stageIntervals, duration },
       // `remote.commands` is a namespaced service and must be injected in its own right:
       // declaring only `remote` leaves `ctx.remote.commands` unreadable in this context,

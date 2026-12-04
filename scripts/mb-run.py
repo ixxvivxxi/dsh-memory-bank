@@ -72,6 +72,25 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def elapsed_ms(started_at: str | None) -> int | None:
+    """Milliseconds from an attempt's open to now, or None when the open is unreadable.
+
+    The timeline draws how long each stage took. That cannot be derived from the close
+    timestamps: closing a stage and opening the next write the same moment, so a reader
+    that measures a stage to its own close gets zero. The runner is the only place that
+    knows both ends.
+    """
+    if not started_at:
+        return None
+    try:
+        started = datetime.fromisoformat(started_at)
+    except ValueError:
+        return None
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return max(0, int((datetime.now(timezone.utc) - started).total_seconds() * 1000))
+
+
 def run_dir(project: Path) -> Path:
     d = project / "memory-bank" / ".run"
     d.mkdir(parents=True, exist_ok=True)
@@ -349,6 +368,7 @@ def cmd_done(project: Path, args: argparse.Namespace) -> int:
         raise Refused(f"no open attempt for stage {stage!r}; enter it first with `mb-run.py enter`")
     open_attempt["status"] = "failed" if args.failed else "done"
     open_attempt["note"] = args.note
+    open_attempt["ms"] = elapsed_ms(open_attempt.get("at"))
     # A failed stage leaves the run where it is: the next stage is not reachable.
     if args.failed:
         run["status"] = "running"
