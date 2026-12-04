@@ -261,6 +261,14 @@ async function describe(project, { activeOnly = false } = {}) {
       route: route.map((stage) => ({ stage, title: STAGE_TITLES[stage] ?? stage })),
       position: route.indexOf(run.stage),
       updatedAt: run.updatedAt,
+      // When the current stage was opened: a panel that cannot show the run moving looks
+      // identical to a panel whose run is stuck.
+      stageSince: (() => {
+        const open = [...(run.attempts ?? [])].reverse().find(
+          (a) => a.stage === run.stage && a.status === 'started',
+        )
+        return open ? open.at : null
+      })(),
       openGate: openGate
         ? { kind: openGate.kind, question: openGate.question ?? null, openedAt: openGate.openedAt }
         : null,

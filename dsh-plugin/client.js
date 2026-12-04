@@ -6,133 +6,136 @@ window.__ModuleLoader__.load({
     const { useEffect, useMemo, useState } = React
 
     const STYLES = `
-      /* One direction: a dense technical panel that borrows the host's own scale.
-         Two radii (pill for stages, sm for surfaces), one accent reserved for the
-         primary action, spacing from a 4/8/12/16 grid, type from the theme tokens. */
-      /* The panel is the tab: it fills the height the sidebar gives it, and the backlog
-         takes whatever is left, so the list is limited by the pane rather than by a
-         guessed pixel value. */
+      /* Direction: a quiet document with two raised objects on it.
+         The page is the background; the current task and the selected record are cards
+         with a real surface and a hairline edge, because bg-layer-* is white-on-white in
+         the light theme and a card built on it was invisible — the panel read as one
+         sheet. Spacing 4/8/12/16/24, type 13/14/17, one accent for the primary action. */
       .mb-run { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0;
-        height: 100%; min-height: 0;
+        height: 100%; min-height: 0; background: var(--dsw-alias-bg-base, transparent);
         color: var(--dsw-alias-label-primary, inherit);
         font-family: var(--dsw-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
         font-size: 14px; line-height: 22px; }
-      .mb-run__muted { color: var(--dsw-alias-label-secondary, #6b7280); }
-      .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-family: inherit; font-size: 13px; line-height: 20px; }
-      .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
 
-      /* The run being worked on: one block, divided from anything below it by a line
-         rather than by spacing alone. */
+      /* Type: four steps, nothing invented between them. */
+      .mb-run__title { font-family: inherit; font-size: 17px; line-height: 1.3; font-weight: 600;
+        overflow-wrap: anywhere; }
+      .mb-run__subtitle { font-size: 14px; line-height: 22px; font-weight: 600; }
+      .mb-run__muted { color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 13px; line-height: 20px; }
+      .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
+      .mb-run__ok { color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      .mb-run__bad { color: var(--dsw-alias-state-error-primary, #c0392b); }
+
+      /* The raised object both cards share: one surface, one edge, one radius. */
+      .mb-run__card { background: var(--dsw-alias-card-fill, #fafafa);
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        border-radius: var(--dsw-radius-md, 8px); padding: 16px;
+        display: flex; flex-direction: column; gap: 12px; }
+      .mb-run__card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+
+      /* The run being worked on. */
       .mb-run__run { display: flex; flex-direction: column; gap: 16px; flex: none; }
       .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-      .mb-run__title { font-family: inherit; font-size: 17px; line-height: 1.3; font-weight: 600;
-        overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, inherit); }
       .mb-run__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-      .mb-run__pill { border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
-        border-radius: 999px; padding: 0 8px; font-family: inherit; font-size: 13px;
-        line-height: 22px; white-space: nowrap; color: var(--dsw-alias-label-secondary, #6b7280); }
-      .mb-run__pill--live { color: var(--dsw-alias-state-success-primary, #2e7d4f);
-        border-color: currentColor; }
+      .mb-run__pill { border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        border-radius: 999px; padding: 0 8px; font-size: 13px; line-height: 22px;
+        white-space: nowrap; color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__pill--live { color: var(--dsw-alias-state-success-primary, #1a7f4b); border-color: currentColor; }
       .mb-run__pill--wait { color: var(--dsw-alias-brand-primary, #2563eb); border-color: currentColor; }
+
       .mb-run__icon { display: inline-flex; align-items: center; justify-content: center;
         width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm, 6px);
-        background: transparent; color: var(--dsw-alias-label-secondary, #6b7280); cursor: pointer; }
-      .mb-run__icon:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12)); }
+        background: transparent; color: var(--dsw-alias-label-secondary, #5b636e); cursor: pointer; }
+      .mb-run__icon:hover:not(:disabled) { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.06)); }
       .mb-run__icon:disabled { opacity: .45; cursor: default; }
 
-      /* The route: one wrapping row of stages, connected by a hairline. Current stage is
-         the only filled chip; done ones are quiet, future ones fade out. */
-      .mb-run__route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; row-gap: 8px; }
+      /* The route: stages as a sequence, the current one the only filled mark. */
+      .mb-run__route { display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; }
       .mb-run__step { display: inline-flex; align-items: center; }
-      /* Separation by space, not dashes: a wrapped line then starts with a stage
-         instead of an orphaned connector, and the route reads as one sequence. */
       .mb-run__step + .mb-run__step { margin-left: 8px; }
       .mb-run__chip { border-radius: 999px; padding: 0 12px; white-space: nowrap;
-        font-family: inherit; font-size: 13px; line-height: 24px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.3));
-        color: var(--dsw-alias-label-secondary, #6b7280); background: transparent; }
-      .mb-run__chip--done { border-color: transparent; color: var(--dsw-alias-label-secondary, #6b7280); }
-      .mb-run__chip--done::before { content: '✓ '; color: var(--dsw-alias-state-success-primary, #2e7d4f); }
-      .mb-run__chip--current { background: var(--dsw-alias-brand-primary, #2563eb); border-color: transparent;
-        color: #fff; font-weight: 600; }
-      /* The next stage keeps the secondary label: tertiary fails WCAG AA on a light surface. */
+        font-size: 13px; line-height: 24px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        color: var(--dsw-alias-label-secondary, #5b636e); background: transparent; }
+      .mb-run__chip--done { border-color: transparent; }
+      .mb-run__chip--done::before { content: '✓ '; color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      .mb-run__chip--current { background: var(--dsw-alias-brand-primary, #2563eb);
+        border-color: transparent; color: #fff; font-weight: 600; }
       .mb-run__chip--ahead { border-color: transparent; color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__chip--future { opacity: .55; }
+      .mb-run__chip--future { border-color: transparent; opacity: .5; }
       .mb-run__chip--failed { border-color: var(--dsw-alias-state-error-primary, #c0392b);
         color: var(--dsw-alias-state-error-primary, #c0392b); }
 
-      /* The gate is the one thing that needs the eye: a surface, not a border box. */
-      .mb-run__gate { background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06));
-        border-radius: var(--dsw-radius-md, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__gate-head { display: flex; align-items: baseline; gap: 8px; }
-      .mb-run__gate-title { font-family: inherit; font-size: 16px; line-height: 24px; font-weight: 600; }
-      .mb-run__actions { display: flex; gap: 8px; align-items: center; }
-      .mb-run__btn { font-family: inherit; font-size: 14px; padding: 0 16px; line-height: 32px; min-height: 32px;
-        border-radius: var(--dsw-radius-sm, 6px); cursor: pointer;
-        border: 1px solid transparent; background: var(--dsw-alias-button-elevated-fill, rgba(128,128,128,.14));
-        color: var(--dsw-alias-label-primary, inherit); }
-      .mb-run__btn:hover:not(:disabled) { background: var(--dsw-alias-card-fill-hover, rgba(128,128,128,.22)); }
+      /* The gate: the one thing asking for a decision, so it gets the accent edge. */
+      .mb-run__gate { background: var(--dsw-alias-card-fill, #fafafa);
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        border-left: 3px solid var(--dsw-alias-brand-primary, #2563eb);
+        border-radius: var(--dsw-radius-md, 8px); padding: 16px;
+        display: flex; flex-direction: column; gap: 12px; }
+      .mb-run__gate-title { font-size: 14px; line-height: 22px; font-weight: 600; }
+
+      .mb-run__actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .mb-run__btn { font-family: inherit; font-size: 14px; padding: 0 16px; line-height: 32px;
+        min-height: 32px; border-radius: var(--dsw-radius-sm, 6px); cursor: pointer;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        background: var(--dsw-alias-bg-base, #fff); color: var(--dsw-alias-label-primary, inherit); }
+      .mb-run__btn:hover:not(:disabled) { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.06)); }
       .mb-run__btn:disabled { opacity: .5; cursor: default; }
-      .mb-run__btn--primary { background: var(--dsw-alias-button-primary-fill, #2563eb); color: #fff; font-weight: 600; }
+      .mb-run__btn--primary { background: var(--dsw-alias-button-primary-fill, #2563eb);
+        border-color: transparent; color: #fff; font-weight: 600; }
       .mb-run__btn--primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, #1d4ed8); }
-      .mb-run__input { font-family: inherit; font-size: 14px; box-sizing: border-box; width: 100%; min-height: 32px; padding: 4px 8px;
-        border-radius: var(--dsw-radius-sm, 6px); border: 1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35));
+      .mb-run__input { font-family: inherit; font-size: 14px; box-sizing: border-box; width: 100%;
+        min-height: 32px; padding: 4px 8px; border-radius: var(--dsw-radius-sm, 6px);
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
         background: var(--dsw-alias-bg-base, transparent); color: inherit; }
       .mb-run__input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: 1px; }
 
-      /* Facts section: label/value rows, not a list of stray glyphs. */
+      /* Facts: label and value on one line, aligned, never a run-on sentence. */
       .mb-run__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; }
-      .mb-run__fact-label { color: var(--dsw-alias-label-secondary, #6b7280); white-space: nowrap; }
+      .mb-run__fact-label { color: var(--dsw-alias-label-secondary, #5b636e); white-space: nowrap; }
       .mb-run__fact-value { overflow-wrap: anywhere; }
       .mb-run__code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px;
-        color: var(--dsw-alias-label-secondary, #6b7280); overflow-wrap: anywhere; }
-      .mb-run__ok { color: var(--dsw-alias-state-success-primary, #2e7d4f); }
-      .mb-run__bad { color: var(--dsw-alias-state-error-primary, #c0392b); }
+        color: var(--dsw-alias-label-secondary, #5b636e); overflow-wrap: anywhere; }
+
       .mb-run__section { display: flex; flex-direction: column; gap: 8px; }
-      .mb-run__section-title { font-family: inherit; font-size: 13px; line-height: 20px; text-transform: uppercase;
+      /* A section label is a caption, not a heading that competes with the task title. */
+      .mb-run__section-title { font-size: 13px; line-height: 20px; text-transform: uppercase;
         letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
-      /* Backlog: a dense list, not a card grid. The ID leads because that is what a
-         person recognises and what the task record will carry. */
-      /* Roughly twelve rows: enough to scan, short enough that the controls below stay
-         reachable. The scroll lives on the list, so a long section heading cannot clip
-         the group that follows it. */
-      /* One scroll for the whole backlog: section headings travel with their items, so
-         scrolling never separates a heading from the rows it introduces. */
-      /* Whatever height is left after the run: no pixel cap, the pane decides. */
+      .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
+
+      /* What comes after the run: separated by space and a rule, then the list. */
+      .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
+        padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
       .mb-run__next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      /* A task is a card: a surface with its own edge, so a finished run never reads as
-         more of the same list. */
-      .mb-run__card { background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.06));
-        border-radius: var(--dsw-radius-md, 8px); padding: 12px; display: flex;
-        flex-direction: column; gap: 12px; }
-      .mb-run__card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-      .mb-run__card-detail { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 13px; line-height: 20px;
-        max-height: 168px; overflow-y: auto; overflow-wrap: anywhere; }
-      .mb-run__item--active { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.14)); }
-      .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
-        min-height: 0; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.25)); }
-      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
-        /* Bottom padding keeps a half-visible row from being clipped through its text,
-           so the scroll edge reads as "more below" rather than as damage. */
+
+      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+      .mb-run__backlog { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto;
         min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
         padding-bottom: 8px; scroll-padding-bottom: 8px; }
-      /* The picker owns the scroll: its title and search stay put while the list moves. */
-      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
-      .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
+      .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
-        padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
-        color: inherit; font-family: inherit; font-size: 13px; line-height: 20px; cursor: pointer; }
-      .mb-run__item:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.12)); }
+        padding: 8px; border: 1px solid transparent; border-radius: var(--dsw-radius-sm, 6px);
+        background: transparent; color: inherit; font-family: inherit; font-size: 14px;
+        line-height: 22px; cursor: pointer; }
+      .mb-run__item:hover:not(:disabled) { background: var(--dsw-alias-card-fill, rgba(0,0,0,.04)); }
       .mb-run__item:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: -1px; }
       .mb-run__item:disabled { opacity: .55; cursor: default; }
-      .mb-run__item--held { opacity: .6; }
+      .mb-run__item--held { opacity: .65; }
+      .mb-run__item--active { background: var(--dsw-alias-card-fill, rgba(0,0,0,.04));
+        border-color: var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
       .mb-run__item-id { flex: none; font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 12px; color: var(--dsw-alias-label-secondary, #5b636e); min-width: 56px; }
+        font-size: 13px; color: var(--dsw-alias-label-secondary, #5b636e); min-width: 56px; }
       .mb-run__item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
-      .mb-run__lesson::before { content: '·'; color: var(--dsw-alias-label-secondary, #5b636e); flex: none; }
+
+      /* The card of a chosen record: the page recedes, the record is the object. */
+      /* The card's id is a label, not a headline: the record's text is what a person
+         reads, and the id only has to be recognisable. */
+      .mb-run__card-id { font-family: inherit; font-size: 14px; line-height: 22px; font-weight: 600;
+        letter-spacing: .01em; }
+      .mb-run__card-detail { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 14px;
+        line-height: 22px; max-height: 168px; overflow-y: auto; overflow-wrap: anywhere; }
     `
 
     function useStyles() {
@@ -265,6 +268,15 @@ window.__ModuleLoader__.load({
         cancelled: { label: 'отменён', cls: '' },
       }
       const status = STATUS[run.status] || { label: run.status, cls: '' }
+      // How long the stage has been open. Without it a run nobody is advancing looks
+      // exactly like a run in progress.
+      const stageAge = (() => {
+        if (run.status !== 'running' || !run.stageSince) return null
+        const minutes = Math.floor((Date.now() - Date.parse(run.stageSince)) / 60000)
+        if (!Number.isFinite(minutes) || minutes < 1) return null
+        const text = minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
+        return `на стадии ${text}`
+      })()
 
       const over = run.status === 'finished' || run.status === 'cancelled'
       return h('div', { className: 'mb-run' },
@@ -281,6 +293,7 @@ window.__ModuleLoader__.load({
             }, '✕')),
           h('div', { className: 'mb-run__meta' },
             h('span', { className: `mb-run__pill ${status.cls}` }, status.label),
+            stageAge && h('span', { className: 'mb-run__pill' }, stageAge),
             h('span', { className: 'mb-run__pill' }, run.mode),
             h('span', { className: 'mb-run__pill' }, `уровень ${run.level}`),
             h('button', {
@@ -440,7 +453,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mb-run__card', role: 'group', 'aria-label': `Задача ${item.id}` },
         h('div', { className: 'mb-run__card-head' },
           h('div', null,
-            h('div', { className: 'mb-run__title' }, item.id),
+            h('div', { className: 'mb-run__card-id' }, item.id),
             h('div', { className: 'mb-run__faint' }, item.section)),
           h('button', {
             className: 'mb-run__icon', type: 'button',
