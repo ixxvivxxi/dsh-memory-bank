@@ -11,8 +11,13 @@ window.__ModuleLoader__.load({
          with a real surface and a hairline edge, because bg-layer-* is white-on-white in
          the light theme and a card built on it was invisible — the panel read as one
          sheet. Spacing 4/8/12/16/24, type 13/14/17, one accent for the primary action. */
+      /* The pane gives this tab a fixed height and clips it, so the panel itself is the
+         scroll container: content taller than the pane must never be reachable only by
+         guessing. Without this the bottom of a finished run — the backlog and the start
+         buttons — was simply cut off. */
       .mb-run { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0;
-        height: 100%; min-height: 0; background: var(--dsw-alias-bg-base, transparent);
+        height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+        background: var(--dsw-alias-bg-base, transparent);
         color: var(--dsw-alias-label-primary, inherit);
         font-family: var(--dsw-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
         font-size: 14px; line-height: 22px; }
@@ -105,14 +110,18 @@ window.__ModuleLoader__.load({
       .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
 
       /* What comes after the run: separated by space and a rule, then the list. */
-      .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
+      /* Natural height: the panel scrolls as one column, so a region that grows to fill
+         the pane only competes with the content above it. */
+      .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: none;
         padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
       .mb-run__next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
-      .mb-run__backlog { display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto;
-        min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
-        padding-bottom: 8px; scroll-padding-bottom: 8px; }
+      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: none; }
+      /* One scroll for the whole panel, not one per region: a list with its own scrollbar
+         inside a scrolling pane makes the wheel change target mid-drag and leaves a strip
+         of dead space where the list ends. The list therefore keeps its natural height
+         and the panel scrolls past it. */
+      .mb-run__backlog { display: flex; flex-direction: column; gap: 16px; flex: none; }
       .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
@@ -169,13 +178,16 @@ window.__ModuleLoader__.load({
         line-height: 22px; max-height: 168px; overflow-y: auto; overflow-wrap: anywhere; }
     `
 
+    /** Attach the stylesheet to the document; returns the disposer that removes it. */
+    function attachStyles() {
+      const el = document.createElement('style')
+      el.textContent = STYLES
+      document.head.appendChild(el)
+      return () => el.remove()
+    }
+
     function useStyles() {
-      useEffect(() => {
-        const el = document.createElement('style')
-        el.textContent = STYLES
-        document.head.appendChild(el)
-        return () => el.remove()
-      }, [])
+      useEffect(() => attachStyles(), [])
     }
 
     /** One stage on the route: the connector belongs to the step, so a wrap keeps it attached. */
@@ -421,8 +433,8 @@ window.__ModuleLoader__.load({
         ),
 
         // While a task is being worked on the list is noise: it appears only once the
-        // run is over, and then the list takes the rest of the pane while the actions
-        // stay below it, visible without scrolling to the end.
+        // run is over. The region keeps its natural height — the panel scrolls as one
+        // column, so a long backlog pushes the actions down and the person scrolls.
         over && h('div', { className: 'mb-run__next' },
           h('div', { className: 'mb-run__next-head' },
             h('div', { className: 'mb-run__muted' },
@@ -801,6 +813,10 @@ window.__ModuleLoader__.load({
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker, RunTimeline },
       helpers: { stageIntervals, duration },
+      // The effect that injects the stylesheet. Server rendering never runs effects, so
+      // a test that only read the `STYLES` literal would stay green even if the panel
+      // stopped attaching it; exposing the body lets the test run it for real.
+      styles: { STYLES, attach: attachStyles },
       // `remote.commands` is a namespaced service and must be injected in its own right:
       // declaring only `remote` leaves `ctx.remote.commands` unreadable in this context,
       // exactly as the shipped command UI declares both.

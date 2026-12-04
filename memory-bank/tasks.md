@@ -4,6 +4,8 @@
 
 ## Recently Completed
 
+- **2026-12-04** — Панель не прокручивалась: обрезался низ (`bug`, level 1). Рефлексия:
+  [reflection-panel-scroll.md](reflection/reflection-panel-scroll.md).
 - **2026-12-04** — Имя разговора при старте задачи; команда `mb-run.py check` (`bug`, level 2).
   Рефлексия: [reflection-chat-title.md](reflection/reflection-chat-title.md).
 - **2026-12-04** — Таймлайн выполнения задачи в панели (`task`, level 3). Рефлексия:

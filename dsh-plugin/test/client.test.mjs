@@ -199,6 +199,65 @@ describe('Client: a finished run', () => {
   })
 })
 
+describe('Client: the panel scrolls', () => {
+  /**
+   * The stylesheet the panel carries, taken from the bundle's own export.
+   *
+   * Rules are asserted against the shipped string rather than against a copy pasted
+   * here: a rule that exists only in the test proves nothing. That it also reaches the
+   * page is covered by 'attaches the stylesheet it carries'.
+   */
+  const stylesheet = () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    assert.match(instance.styles.STYLES, /\.mb-run \{/, 'the bundle carries its stylesheet')
+    return instance.styles.STYLES
+  }
+
+  const rule = (selector) => {
+    const start = stylesheet().indexOf(`${selector} {`)
+    assert.notEqual(start, -1, `${selector} has a rule`)
+    return stylesheet().slice(start, stylesheet().indexOf('}', start))
+  }
+
+  it('attaches the stylesheet it carries', () => {
+    // Reading the constant alone would stay green if the effect stopped attaching it,
+    // leaving the panel unstyled. Run the effect against a recorded head.
+    const appended = []
+    const document = globalThis.document
+    const head = document.head
+    document.head = { appendChild: (el) => appended.push(el) }
+    try {
+      const { instance } = mountPanel({ project: '/p', data: finishedRun })
+      const cleanup = instance.styles.attach()
+      assert.equal(appended.length, 1, 'one style element is attached')
+      assert.equal(appended[0].textContent, instance.styles.STYLES)
+      assert.equal(typeof cleanup, 'function', 'the effect returns its disposer')
+      cleanup()
+    } finally {
+      document.head = head
+    }
+  })
+
+  it('makes the panel itself the scroll container', () => {
+    // The sidebar pane clips its tab body (`overflow: hidden`, fixed height). Unless the
+    // panel scrolls, everything below the fold — the backlog and the start buttons of a
+    // finished run — is unreachable, which is how the content was cut off in the GUI.
+    const root = rule('.mb-run')
+    assert.match(root, /height: 100%/)
+    assert.match(root, /overflow-y: auto/)
+  })
+
+  it('does not give a region its own scroll inside the scrolling panel', () => {
+    // Two nested scrollbars inside one pane capture the wheel mid-drag and leave dead
+    // space below the shorter list, so the list keeps its natural height.
+    for (const region of ['.mb-run__backlog', '.mb-run__next', '.mb-run__picker']) {
+      assert.doesNotMatch(rule(region), /overflow-y/, `${region} must not scroll on its own`)
+      assert.doesNotMatch(rule(region), /max-height/, `${region} must not be capped`)
+      assert.doesNotMatch(rule(region), /flex: 1/, `${region} must keep its natural height`)
+    }
+  })
+})
+
 describe('Client: an open gate', () => {
   it('shows the question and both decisions', () => {
     const { captured } = mountPanel({ project: '/p', data: gatedRun })

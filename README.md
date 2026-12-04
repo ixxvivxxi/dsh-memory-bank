@@ -20,7 +20,7 @@ scripts/mb-run.py         машина состояний прогона: start/
 scripts/test-mb-run.py    тесты её правил (35 штук, гоняют реальный скрипт)
 scripts/test-all.sh       все тесты разом: скрипт + плагин
 dsh-plugin/               плагин DSH: панель прогона в правом сайдбаре + инструменты mb_status/mb_run
-dsh-plugin/test/          71 тест плагина (Host + рендер Client) и COVERAGE.md
+dsh-plugin/test/          74 теста плагина (Host + рендер Client) и COVERAGE.md
 ```
 
 **Главное правило:** процедура отвечает на вопрос «как делать этап», адаптер — «чем именно в этом
