@@ -196,10 +196,10 @@ async function readBacklog(project, limit = 60) {
 }
 
 /** The active run (first unfinished one) plus enough context for a reader to render it. */
-async function describe(project) {
+async function describe(project, { activeOnly = false } = {}) {
   const { runs, problems } = await readRuns(project)
   const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
-  const run = active ?? runs[0] ?? null
+  const run = active ?? (activeOnly ? null : runs[0] ?? null)
   const backlog = await readBacklog(project)
   if (!run) {
     return { project, found: false, activeId: null, run: null, problems, backlog: backlog.items }
@@ -313,8 +313,9 @@ export function apply(ctx, config = {}) {
       resource: async (request) => {
         const url = new URL(request.url, 'http://localhost')
         const project = url.searchParams.get('project') || process.cwd()
+        const activeOnly = url.searchParams.get('active') === '1'
         try {
-          const body = JSON.stringify(await describe(resolveProject(project)))
+          const body = JSON.stringify(await describe(resolveProject(project), { activeOnly }))
           return new Response(body, {
             status: 200,
             headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -490,8 +491,16 @@ export function apply(ctx, config = {}) {
         // action. The mode and level are the honest defaults for an unspecified
         // task: a contained feature that gets a plan and an acceptance gate.
         if (raw.split(/\s+/)[0] === 'start') {
-          const title = raw.slice('start'.length).trim()
-          const argv = ['start', fromAgent({}), '--mode', 'task', '--level', '2']
+          const rest = raw.slice('start'.length).trim()
+          const project = fromAgent({})
+          // A bare id is enough: the record holds the name, so nobody has to retype it.
+          const idOnly = /^[A-Z]{1,6}-\d+$/i.test(rest)
+          let title = rest
+          if (idOnly) {
+            const found = (await readBacklog(project, 500)).items.find((entry) => entry.id === rest.toUpperCase())
+            title = found ? `${found.id} — ${found.title}` : rest
+          }
+          const argv = ['start', project, '--mode', 'task', '--level', '2']
           if (title) argv.push('--title', title)
           const result = await runScript(argv)
           return {

@@ -340,7 +340,7 @@ window.__ModuleLoader__.load({
           h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
             view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
           }),
-          h('div', { className: 'mb-run__actions' },
+          backlog.length === 0 && h('div', { className: 'mb-run__actions' },
             h('button', {
               className: 'mb-run__btn mb-run__btn--primary', type: 'button',
               disabled: Boolean(pending), onClick: () => decide('start', comment),
