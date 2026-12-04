@@ -130,31 +130,33 @@ window.__ModuleLoader__.load({
     }
 
     /** Where the run stands, as data. Re-read on demand; nothing here is derived by guesswork. */
-    function useRun(project) {
+    function useRun(project, hideFinished) {
       const [state, setState] = useState({ phase: 'loading', data: null, error: null })
       const load = useMemo(() => async () => {
         setState((s) => ({ ...s, phase: 'loading' }))
         try {
-          const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}`)
+          const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}${hideFinished ? '&active=1' : ''}`)
           if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
           const data = await res.json()
           setState({ phase: 'ready', data, error: null })
         } catch (error) {
           setState({ phase: 'failed', data: null, error: String(error && error.message || error) })
         }
-      }, [project])
+      }, [project, hideFinished])
       useEffect(() => { void load() }, [load])
       return { ...state, reload: load }
     }
 
     function RunPanel({ view, project, onReload }) {
       useStyles()
-      const { data, phase, reload } = useRun(project)
+      const [hideFinished, setHideFinished] = useState(false)
+      const { data, phase, reload } = useRun(project, hideFinished)
       const [pending, setPending] = useState('')
       const [answer, setAnswer] = useState(null)
       const [comment, setComment] = useState('')
 
       const run = data && data.found ? data.run : null
+      const backlog = data && data.backlog ? data.backlog : []
       const stages = useMemo(() => {
         if (!run) return []
         const byStage = new Map()
@@ -174,11 +176,12 @@ window.__ModuleLoader__.load({
         })
       }, [run])
 
-      const decide = async (choice) => {
+      const decide = async (choice, argument) => {
         setPending(choice)
         setAnswer(null)
         try {
-          const line = `/mb-gate ${choice}${comment.trim() ? ` ${comment.trim()}` : ''}`
+          const extra = String(argument ?? comment).trim()
+          const line = `/mb-gate ${choice}${extra ? ` ${extra}` : ''}`
           const outcome = await view.executeCommand(line)
           setAnswer(outcome)
           if (outcome && outcome.kind === 'success') {
@@ -288,8 +291,82 @@ window.__ModuleLoader__.load({
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
 
+        // The run is over: the useful next action is the next task, not a status page.
+        (run.status === 'finished' || run.status === 'cancelled') &&
+          h('div', { className: 'mb-run__section' },
+            h('div', { className: 'mb-run__muted' },
+              run.status === 'finished'
+                ? 'Задача завершена. Можно взять следующую из бэклога.'
+                : 'Прогон отменён. Можно начать другую задачу.'),
+            backlog.length > 0
+              ? h(BacklogPicker, { view, reload, busy: pending, setBusy: setPending, backlog })
+              : h('input', {
+                className: 'mb-run__input', type: 'text', value: comment,
+                placeholder: 'Название новой задачи',
+                onChange: (e) => setComment(e.target.value),
+              }),
+            h('div', { className: 'mb-run__actions' },
+              h('button', {
+                className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+                disabled: Boolean(pending), onClick: () => decide('start', comment),
+              }, pending === 'start' ? '…' : 'Начать задачу'),
+              h('button', {
+                className: 'mb-run__btn', type: 'button', disabled: Boolean(pending),
+                onClick: () => {
+                  if (!window.confirm(`Убрать завершённый прогон «${run.title}» из панели? Запись останется в истории.`)) return
+                  setHideFinished(true)
+                },
+              }, 'Скрыть завершённую'))),
+
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
       )
+    }
+
+    /**
+     * The backlog list. Shared by an empty tab and a finished run: both end with "what
+     * next?", and both should answer it from the records that already exist.
+     */
+    function BacklogPicker({ view, reload, busy, setBusy, backlog }) {
+      const [query, setQuery] = useState('')
+      const items = backlog || []
+      if (items.length === 0) return null
+      const q = query.trim().toLowerCase()
+      const shown = (q ? items.filter((i) => `${i.id} ${i.title} ${i.section}`.toLowerCase().includes(q)) : items).slice(0, 40)
+      const sections = [...new Set(shown.map((i) => i.section))]
+      const pick = async (id, title) => {
+        setBusy(`item:${id}`)
+        try {
+          await view.executeCommand(`/mb-gate start ${id} — ${title}`)
+          await reload()
+        } catch { /* the command reports its own failure in the chat */ } finally { setBusy('') }
+      }
+      const row = (item) => h('button', {
+        key: item.id,
+        type: 'button',
+        className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}`,
+        disabled: Boolean(busy),
+        title: item.blocked ? 'Пункт на паузе — начнётся только по вашему запросу' : item.title,
+        'data-id': item.id,
+        onClick: () => pick(item.id, item.title),
+      },
+      h('span', { className: 'mb-run__item-id' }, item.id),
+      h('span', { className: 'mb-run__item-title' }, item.title),
+      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'),
+      busy === `item:${item.id}` && h('span', { className: 'mb-run__faint' }, ' …'))
+      return h(React.Fragment, null,
+        h('div', { className: 'mb-run__section-title' },
+          `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
+        h('input', {
+          className: 'mb-run__input', type: 'search', value: query,
+          placeholder: 'Найти по ID или по тексту',
+          onChange: (e) => setQuery(e.target.value),
+        }),
+        h('div', { className: 'mb-run__backlog' }, sections.map((section) => {
+          const rows = shown.filter((i) => i.section === section)
+          return h('div', { key: section, className: 'mb-run__group' },
+            h('div', { className: 'mb-run__section-title' }, `${section} · ${rows.length}`),
+            h('div', { className: 'mb-run__group-list' }, rows.map(row)))
+        })))
     }
 
     /**
@@ -359,18 +436,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'mb-run' },
         h('div', { className: 'mb-run__muted' }, COPY.noRun),
-        items.length > 0 && h('div', { className: 'mb-run__section' },
-          h('div', { className: 'mb-run__section-title' },
-            `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
-          h('input', {
-            className: 'mb-run__input',
-            type: 'search',
-            value: query,
-            placeholder: 'Найти по ID или по тексту',
-            onChange: (e) => setQuery(e.target.value),
-          }),
-          h('div', { className: 'mb-run__backlog' }, sections.map(renderGroup)),
-        ),
+        h(BacklogPicker, { view, reload, busy, setBusy, backlog: items }),
         h('input', {
           className: 'mb-run__input',
           type: 'text',
@@ -425,8 +491,17 @@ window.__ModuleLoader__.load({
         // A session's working directory comes from the sessions catalog observable:
         // `ctx.sessions.list.getSnapshot().byId[id].cwd`. Reading `ctx.sessions` itself as
         // the snapshot returns nothing, which is why the panel first said it had no session.
+        const readCwd = (sessionId) => {
+          try {
+            const catalog = ctx.sessions && ctx.sessions.list
+            const row = catalog && catalog.getSnapshot ? catalog.getSnapshot().byId[sessionId] : undefined
+            return row && row.cwd ? row.cwd : undefined
+          } catch { return undefined }
+        }
         const useProject = (sessionId) => {
-          const [cwd, setCwd] = useState(undefined)
+          // Seed from the catalog so the first paint already has the project; the
+          // effect below only keeps it current.
+          const [cwd, setCwd] = useState(() => readCwd(sessionId))
           useEffect(() => {
             if (!sessionId) return undefined
             const catalog = ctx.sessions && ctx.sessions.list
@@ -499,7 +574,7 @@ window.__ModuleLoader__.load({
             // Reading the file is cheap and it changes rarely; poll slowly and stop with the view.
             const load = async () => {
               try {
-                const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}`)
+                const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}${hideFinished ? '&active=1' : ''}`)
                 if (!res.ok) return
                 const data = await res.json()
                 if (live) setRun(data && data.found ? data.run : null)

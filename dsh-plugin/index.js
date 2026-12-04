@@ -446,6 +446,12 @@ export function apply(ctx, config = {}) {
             text: result.code === 0 ? result.stdout : result.stderr,
           }
         }
+        if (raw.split(/\s+/)[0] === 'finish') {
+          // A finished run keeps its file; hiding it only tells the panel to move on to
+          // the backlog, so the status route falls back to a run whose status is closed.
+          const result = await runScript(['finish', fromAgent({}), '--cancelled'])
+          return { kind: result.code === 0 ? 'success' : 'error', text: result.code === 0 ? result.stdout : result.stderr }
+        }
         const [choice, ...rest] = raw.split(/\s+/)
         if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {
           return { kind: 'error', text: 'usage: /mb-gate approve|reject|continue|stop [note]' }
@@ -458,10 +464,30 @@ export function apply(ctx, config = {}) {
         const note = rest.join(' ').trim()
         if (note) argv.push('--note', note)
         const result = await runScript(argv)
-        return {
-          kind: result.code === 0 ? 'success' : 'error',
-          text: result.code === 0 ? result.stdout : result.stderr,
+        if (result.code !== 0) return { kind: 'error', text: result.stderr }
+
+        // The decision is the user's, but nothing continues without the agent: a gate
+        // that closed silently looked like a broken panel. Queue the next turn with the
+        // decision in it, so the run actually moves.
+        const next = await runScript(['status', project, '--json'])
+        let prompt = `Решено в панели Memory Bank: «/mb-gate ${choice}».`
+        try {
+          const state = JSON.parse(next.stdout)
+          const run = state && state.active
+          if (run) {
+            prompt += ` Прогон «${run.title ?? run.id}» теперь на стадии ${run.stage} (${run.status}).`
+          }
+        } catch { /* the decision stands even if the status is unreadable */ }
+        prompt += ' Продолжай по процедуре текущей стадии; если она человеческая — спроси по адресу.'
+        if (agent && typeof agent.followup === 'function') {
+          try {
+            agent.followup({ content: [{ type: 'text', text: prompt }], source: { kind: 'plugin' } })
+            prompt = `${result.stdout}\nЗапустил следующий шаг агента.`
+          } catch (error) {
+            prompt = `${result.stdout}\nНе удалось запустить агента: ${error instanceof Error ? error.message : String(error)}`
+          }
         }
+        return { kind: 'success', text: prompt }
       },
     }), 'mb-run: gate command')
   })
