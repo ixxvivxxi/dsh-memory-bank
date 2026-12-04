@@ -195,27 +195,31 @@ describe('Client: an open gate', () => {
   })
 })
 
-describe('Client: a stage nobody is working on', () => {
-  const running = {
+describe('Client: a running stage', () => {
+  const running = (minutesOpen) => ({
     ...finishedRun,
     run: {
       ...finishedRun.run, status: 'running', stage: 'van', stageTitle: 'Уточнение',
       position: 0, openGate: null, checks: null,
-      stageSince: new Date(Date.now() - 45 * 60_000).toISOString(),
+      stageSince: new Date(Date.now() - minutesOpen * 60_000).toISOString(),
     },
-  }
-
-  it('offers the one action that exists: ask the agent to carry on', () => {
-    const { captured } = mountPanel({ project: '/p', data: running })
-    const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Продолжить/)
-    assert.match(html, /Уточнение/)
   })
 
-  it('says how long the stage has been open', () => {
-    const { captured } = mountPanel({ project: '/p', data: running })
+  it('offers no button while the agent is on it', () => {
+    // "Продолжить · Ретроспектива" under a stage that was already running read as
+    // "start it" — the one thing the panel must not suggest about work in progress.
+    const { captured } = mountPanel({ project: '/p', data: running(1) })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /на стадии 4[0-9] мин/, 'a dead run must not look like a live one')
+    assert.doesNotMatch(html, /Продолжить/)
+    assert.match(html, /на стадии 1 мин/)
+  })
+
+  it('offers a quiet second chance once the stage looks abandoned', () => {
+    const { captured } = mountPanel({ project: '/p', data: running(45) })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Агент не отвечает — напомнить/)
+    assert.match(html, /стадия открыта 45 мин/)
+    assert.doesNotMatch(html, /Продолжить ·/, 'it is a nudge, not a start')
   })
 })
 

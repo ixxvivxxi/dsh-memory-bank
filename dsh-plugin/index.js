@@ -44,7 +44,7 @@ function scriptPath() {
  */
 function wake(agent, text) {
   if (!agent || typeof agent.followup !== 'function') {
-    return { woken: false, text: '\n\nАгент недоступен — начните стадию командой mb-go.' }
+    return { woken: false, hint: true, text: 'Записано. Агента нет в этом разговоре — продолжите командой mb-go в чате.' }
   }
   try {
     // A durable user message needs a stable `id`, a `role` and a producer-owned source.
@@ -61,7 +61,7 @@ function wake(agent, text) {
     return { woken: true, text: '\n\nАгент получил задачу и начинает стадию.' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { woken: false, text: `\n\nНе удалось запустить агента: ${message}` }
+    return { woken: false, hint: true, text: `Записано, но агента разбудить не удалось: ${message}` }
   }
 }
 
@@ -627,7 +627,7 @@ export function apply(ctx, config = {}) {
             + 'и выполни VAN (mb-van), затем переходи к следующей стадии по маршруту. '
             + 'Состояние прогона веди через scripts/mb-run.py, остановись на первом гейте, который требует человека.',
           )
-          return { kind: 'success', text: result.stdout + boot.text }
+          return { kind: 'success', hint: boot.hint === true, text: result.stdout + boot.text }
         }
         // `explain <ID>`: ask the agent to read the record and its code and say what the
         // task actually involves, before anyone starts it.

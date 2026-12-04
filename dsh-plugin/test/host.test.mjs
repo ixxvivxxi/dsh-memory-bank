@@ -332,7 +332,8 @@ describe('Host: starting work', () => {
       agent: { session: { header: { cwd: root } } },
       rawInput: 'start TD-3',
     })
-    assert.match(result.text, /Агент недоступен/)
+    assert.match(result.text, /Агента нет в этом разговоре/)
+    assert.equal(result.hint, true, 'a recorded decision is not a failure')
   })
 })
 

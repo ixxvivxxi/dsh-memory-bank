@@ -311,14 +311,16 @@ window.__ModuleLoader__.load({
       const status = STATUS[run.status] || { label: run.status, cls: '' }
       // How long the stage has been open. Without it a run nobody is advancing looks
       // exactly like a run in progress.
-      const stageAge = (() => {
+      // Minutes since the current stage opened, by the clock: null when the run is not
+      // running or the timestamp is missing.
+      const stageIdleMinutes = (() => {
         if (run.status !== 'running' || !run.stageSince) return null
-        // A live stage is measured against the clock; that is what "how long has this
-        // been running" means. The timeline is a record of the file, the age is a
-        // measurement of now, and the two are allowed to differ — the file is only
-        // written when a stage closes.
         const minutes = Math.floor((Date.now() - Date.parse(run.stageSince)) / 60000)
-        if (!Number.isFinite(minutes) || minutes < 1) return null
+        return Number.isFinite(minutes) ? Math.max(0, minutes) : null
+      })()
+      const stageAge = (() => {
+        const minutes = stageIdleMinutes
+        if (minutes === null || minutes < 1) return null
         const text = minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
         return `на стадии ${text}`
       })()
@@ -352,14 +354,18 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mb-run__route', role: 'list', 'aria-label': 'Маршрут прогона' },
           stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
-        // No gate, but the run says it is going: the agent's turn may have ended or
-        // failed, and "идёт" about nothing being done is what made the panel feel dead.
-        !gate && run.status === 'running' && h('div', { className: 'mb-run__actions' },
-          h('button', {
-            className: 'mb-run__btn mb-run__btn--primary', type: 'button',
-            disabled: Boolean(pending), onClick: () => decide('resume'),
-          }, pending === 'resume' ? '…' : `Продолжить · ${run.stageTitle}`),
-          h('span', { className: 'mb-run__faint' }, 'агент продолжит с текущей стадии')),
+        // A running stage needs no button to start it: the agent is already on it. But
+        // the run file cannot say whether the agent is still alive — it is only written
+        // when a stage changes — so a stage open longer than a turn would take offers a
+        // quiet second chance, not a second start.
+        !gate && run.status === 'running' && stageIdleMinutes !== null &&
+          stageIdleMinutes >= 5 && h('div', { className: 'mb-run__actions' },
+            h('button', {
+              className: 'mb-run__btn', type: 'button',
+              disabled: Boolean(pending), onClick: () => decide('resume'),
+            }, pending === 'resume' ? '…' : 'Агент не отвечает — напомнить'),
+            h('span', { className: 'mb-run__faint' },
+              `стадия открыта ${stageIdleMinutes} мин; нажмите, только если ответа в чате нет`)),
 
         gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle },
           h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
@@ -399,7 +405,10 @@ window.__ModuleLoader__.load({
                 ? h('span', { className: 'mb-run__ok' }, 'принято')
                 : h('span', { className: 'mb-run__bad' }, `не принято: ${run.review.blocking} блокирующих`),
               run.review.notes > 0 && h('span', { className: 'mb-run__faint' }, ` · замечаний ${run.review.notes}`),
-              h('span', { className: 'mb-run__faint' }, ` · круг ${run.review.round}`),
+              // The round matters: a verdict from round 1 is history once round 2
+              // approved the work, and saying "не принято" without it misleads.
+              h('span', { className: 'mb-run__faint' },
+                ` · ${run.review.round === 1 ? 'круг 1' : `последний из ${run.review.round} кругов`}`),
               run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · самопроверка, не независимая')))),
 
         run.lessons.length > 0 && h('div', { className: 'mb-run__section' },
@@ -696,7 +705,7 @@ window.__ModuleLoader__.load({
             className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
             onClick: () => run('start', item),
           }, busy === `start:${item.id}` ? '…' : 'В работу')),
-        note && h('div', { className: note.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' },
+        note && h('div', { className: note.kind === 'error' && !note.hint ? 'mb-run__err' : 'mb-run__muted' },
           note.text,
           note.busyWith && h('div', { className: 'mb-run__actions' },
             h('button', {
