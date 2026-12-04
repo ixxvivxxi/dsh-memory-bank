@@ -170,6 +170,26 @@ describe('Client: a finished run', () => {
     assert.match(html, /TD-1/, 'the backlog follows it')
   })
 
+  it('says so when the checks were reported rather than run', () => {
+    // `source: reported` means the caller stated the exit code; presenting that as an
+    // ordinary pass would be the panel endorsing evidence nobody produced.
+    const reported = {
+      ...finishedRun,
+      run: { ...finishedRun.run, checks: { passed: true, command: 'playwright test', source: 'reported' } },
+    }
+    const { captured } = mountPanel({ project: '/p', data: reported })
+    assert.match(render(captured.tab, { mbSessionId: 's1' }), /не запускались, результат заявлен/)
+  })
+
+  it('does not mark an executed pass as reported', () => {
+    const executed = {
+      ...finishedRun,
+      run: { ...finishedRun.run, checks: { passed: true, command: 'php artisan test', source: 'executed' } },
+    }
+    const { captured } = mountPanel({ project: '/p', data: executed })
+    assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /не запускались/)
+  })
+
   it('offers a cross that hides it, without starting work', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })

@@ -11,6 +11,7 @@ so procedures and the dsh-mb-run plugin read one answer instead of deriving it.
     scripts/mb-run.py status <project> [--json]
     scripts/mb-run.py enter  <project> --stage build
     scripts/mb-run.py done   <project> --stage plan [--note "..."]
+    scripts/mb-run.py check  <project> --command "<check cmd>" [--narrow "..."] [--full "..."]
     scripts/mb-run.py gate   <project> --kind gate1|gate2|question --question "..."
     scripts/mb-run.py answer <project> --choice approve|reject|... [--by user|agent|autopilot]
     scripts/mb-run.py review <project> --file verdict.json [--by reviewer-name]
@@ -29,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -381,7 +383,8 @@ def cmd_done(project: Path, args: argparse.Namespace) -> int:
         save(path, run)
         raise Refused(
             "checks recorded as done, but the last check run is missing or failing. "
-            "Record the real result with `mb-run.py done --stage checks --failed`, then fix it"
+            "Fix the cause, then record the new run with `mb-run.py check <project> "
+            "--command '<check cmd>'` — only a fresh passing check clears this"
         )
     nxt = next_stage(run, stage)
     if nxt is None or nxt == "done":
@@ -414,6 +417,75 @@ def gate_default(kind: str) -> str:
         "gate2": "Принять результат?",
         "limit": "Попытки реализации исчерпаны — дать ещё одну?",
     }.get(kind, "")
+
+
+def cmd_check(project: Path, args: argparse.Namespace) -> int:
+    """Record what a check run actually did, so `done --stage checks` has evidence.
+
+    The state machine refuses a green checks stage with nothing behind it, and nothing
+    wrote the evidence.
+
+    By default `--command` is run here and its own exit code is recorded, marked
+    `source: executed`. A check that cannot be wrapped — watched in a browser, run by
+    another tool — is reported with `--exit-code`, which is recorded as `source:
+    reported` and says so in the run file: the stage may complete on it, but the record
+    never claims it was run. `--passed`/`--failed` are an assertion about that result,
+    so they are refused when they contradict the exit code rather than silently
+    overriding it.
+    """
+    path, run = require_active(project)
+    if run["stage"] != "checks":
+        raise Refused(f"checks belong to stage 'checks'; this run is at {run['stage']!r}")
+    name = args.check_command
+    if not name:
+        raise Refused("say which check ran: --command '<the command>'")
+
+    source = "executed"
+    if args.exit_code is not None:
+        exit_code = args.exit_code
+        duration_ms = None
+        output = ""
+        source = "reported"
+    else:
+        started = datetime.now(timezone.utc)
+        completed = subprocess.run(  # noqa: S602 — the caller passes its project's check command
+            name,
+            shell=True,
+            cwd=str(project),
+            capture_output=True,
+            text=True,
+        )
+        exit_code = completed.returncode
+        duration_ms = max(0, int((datetime.now(timezone.utc) - started).total_seconds() * 1000))
+        output = (completed.stdout or "") + (completed.stderr or "")
+
+    passed = exit_code == 0
+    if args.passed and not passed:
+        raise Refused(f"'{name}' exited {exit_code}: it did not pass, so it cannot be recorded as passing")
+    if args.failed and passed:
+        raise Refused(f"'{name}' exited 0: it passed, so it cannot be recorded as failing")
+
+    # A tail is for a person reading status, not a log archive: the run file is small.
+    output_tail = (output.strip()[-4000:] or None) if output else None
+    run["checks"] = {
+        "at": now(),
+        "command": name,
+        "narrow": args.narrow,
+        "full": args.full,
+        "passed": passed,
+        "source": source,
+        "exitCode": exit_code,
+        "durationMs": duration_ms,
+        "outputTail": output_tail,
+    }
+    save(path, run)
+    verdict = "PASS" if passed else "FAIL"
+    print(f"{run['id']}: checks {verdict}  exit {exit_code}  ({source})  {name}")
+    if source == "reported":
+        print("Recorded as reported, not executed: nothing proves this check was run.")
+    if not passed:
+        print("The run cannot leave the checks stage on red evidence: fix the cause, then record the new run.")
+    return 0
 
 
 def cmd_gate(project: Path, args: argparse.Namespace) -> int:
@@ -553,7 +625,10 @@ def cmd_status(project: Path, args: argparse.Namespace) -> int:
         print(f"  GATE OPEN: {run['gate']['kind']} — {run['gate'].get('question')}")
     if run.get("checks"):
         c = run["checks"]
-        print(f"  checks: {'PASS' if c.get('passed') else 'FAIL'}  {c.get('command')}")
+        # A reported result is not a run: say so where a person reads the status, or the
+        # distinction the record now makes is only visible by opening the JSON.
+        origin = "  (reported, not executed)" if c.get("source") == "reported" else ""
+        print(f"  checks: {'PASS' if c.get('passed') else 'FAIL'}  {c.get('command')}{origin}")
     if run.get("review"):
         r = run["review"]
         print(f"  review (round {r.get('round')}): {r.get('verdict')} — {r.get('blocking')} blocking, {r.get('notes')} notes")
@@ -565,6 +640,7 @@ COMMANDS = {
     "start": cmd_start,
     "enter": cmd_enter,
     "done": cmd_done,
+    "check": cmd_check,
     "gate": cmd_gate,
     "answer": cmd_answer,
     "review": cmd_review,
@@ -607,6 +683,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--note", default=None)
     p.add_argument("--failed", action="store_true")
     p.add_argument("--gate-question", default=None)
+
+    p = sub.add_parser("check", help="record what a check run actually did")
+    p.add_argument("project", type=project_arg)
+    p.add_argument("--command", dest="check_command", default=None,
+                   help="the check command; it is run and its exit code recorded")
+    p.add_argument("--exit-code", type=int, default=None, help="exit code of a check run you already did")
+    p.add_argument("--passed", action="store_true", help="assert the run passed (it must have)")
+    p.add_argument("--failed", action="store_true", help="assert the run failed")
+    p.add_argument("--narrow", default=None, help="the scoped command the plan named")
+    p.add_argument("--full", default=None, help="the full suite command")
 
     p = sub.add_parser("gate", help="open a human gate")
     p.add_argument("project", type=project_arg)

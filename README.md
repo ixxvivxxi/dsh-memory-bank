@@ -16,11 +16,11 @@ schemas/run.schema.json   состояние прогона: где задача
 schemas/review.schema.json вердикт ревьюера: blocking / notes / passed / plan
 scripts/install.sh        симлинки в .agents/skills/ проекта (для самого репозитория: `scripts/install.sh .`)
 scripts/check-backlog.py  механическая проверка инвариантов backlog.md
-scripts/mb-run.py         машина состояний прогона: start/enter/done/gate/answer/review/lesson
-scripts/test-mb-run.py    тесты её правил (16 штук, гоняют реальный скрипт)
+scripts/mb-run.py         машина состояний прогона: start/enter/done/check/gate/answer/review/lesson
+scripts/test-mb-run.py    тесты её правил (35 штук, гоняют реальный скрипт)
 scripts/test-all.sh       все тесты разом: скрипт + плагин
 dsh-plugin/               плагин DSH: панель прогона в правом сайдбаре + инструменты mb_status/mb_run
-dsh-plugin/test/          40 тестов плагина (Host + рендер Client) и COVERAGE.md
+dsh-plugin/test/          71 тест плагина (Host + рендер Client) и COVERAGE.md
 ```
 
 **Главное правило:** процедура отвечает на вопрос «как делать этап», адаптер — «чем именно в этом
@@ -101,6 +101,7 @@ mb-go Исправить отображение статуса
 ```bash
 scripts/mb-run.py status ~/projects/profmed
 scripts/mb-run.py done ~/projects/profmed      # стадия завершена → следующая (гейт откроется сам)
+scripts/mb-run.py check ~/projects/profmed --command "scripts/test-all.sh"   # прогон + его настоящий код выхода
 scripts/mb-run.py answer ~/projects/profmed --choice approve
 ```
 

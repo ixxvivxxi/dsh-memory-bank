@@ -138,15 +138,23 @@ Record that run in the run state so the next stages read real evidence rather th
 
 ```
 scripts/mb-run.py enter <project> --stage checks
-# ... run the narrow command the plan named, then the full suite ...
+# Narrow check first; then the full suite from § Checks, once:
+scripts/mb-run.py check <project> --command "<the full suite command>" --narrow "<scoped command>"
+#   it runs the command and records its own exit code, duration and output tail (source: executed)
+# a check that cannot be wrapped (watched in a browser, run by another tool):
+scripts/mb-run.py check <project> --command "<that check>" --exit-code 0   (source: reported)
 #   passed  → scripts/mb-run.py done --stage checks
-#   failed  → scripts/mb-run.py done --stage checks --failed --note "<what failed>"
+#   failed  → fix the cause first; the stage refuses to complete on red evidence
 ```
 
 `done --stage checks` is refused while the recorded check run is missing or failing — a run cannot
-report green on evidence nobody produced. A red check sends the work back into the phase that
-broke it; it does not proceed to acceptance. The checking commands come from the adapter
-(**§ Checks**), never invented here.
+report green on evidence nobody produced. The recorded block says how the result was obtained:
+`source: executed` means the runner ran the command, `source: reported` means the exit code was
+stated by the caller. A reported result may complete the stage but is not evidence the check ran, so
+it belongs only to checks the adapter cannot script. `--passed`/`--failed` are refused when they
+contradict the exit code — the code decides, the flag only confirms it. A red check sends the work
+back into the phase that broke it; it does not proceed to acceptance. The checking commands come
+from the adapter (**§ Checks**), never invented here.
 
 ## Step 4: Changelog (Level 2–4)
 

@@ -22,6 +22,18 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "mb-run.py"
+SCHEMA = SCRIPT.parent.parent / "schemas" / "run.schema.json"
+
+
+def validate_checks(checks: dict) -> list[str]:
+    """Validate a recorded checks block against the checks part of the run schema."""
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["checks"]
+    try:
+        import jsonschema  # type: ignore
+    except ImportError:
+        return []  # the structural assertions in each test still hold without it
+    return [f"{'.'.join(str(p) for p in e.path) or '<root>'}: {e.message}"
+            for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(checks), key=lambda e: list(e.path))]
 
 
 class Run:
@@ -127,6 +139,135 @@ class PipelineTests(unittest.TestCase):
         self.run.pass_checks()
         self.run.ok("done")
         self.assertEqual(self.run.state()["stage"], "review")
+
+    def to_checks(self):
+        """Drive a `task` run to the checks stage, where check evidence is required."""
+        self.run.ok("done")
+        self.run.ok("done")
+        self.run.ok("answer", "--choice", "approve")
+        self.run.ok("done")
+        return self.run
+
+    def test_check_runs_the_command_and_records_what_it_did(self):
+        run = self.to_checks()
+        result = run.ok("check", "--command", "true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        checks = run.state()["checks"]
+        self.assertTrue(checks["passed"])
+        self.assertEqual(checks["exitCode"], 0)
+        self.assertEqual(checks["command"], "true")
+        run.ok("done")
+        self.assertEqual(run.state()["stage"], "review")
+
+    def test_a_failing_command_is_recorded_as_failing_and_blocks_the_stage(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "exit 3")
+        checks = run.state()["checks"]
+        self.assertFalse(checks["passed"])
+        self.assertEqual(checks["exitCode"], 3)
+        refused = run.refused("done")
+        self.assertIn("last check run is missing or failing", refused.stderr)
+        self.assertEqual(run.state()["stage"], "checks")
+
+    def test_a_check_cannot_claim_pass_when_the_command_failed(self):
+        # The command is really run: its exit code decides, and asking for "passed"
+        # on a failing command is refused rather than believed.
+        run = self.to_checks()
+        refused = run.refused("check", "--command", "exit 2", "--passed")
+        self.assertIn("did not pass", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_a_passing_command_can_be_asserted_as_passing(self):
+        run = self.to_checks()
+        result = run.ok("check", "--command", "true", "--passed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(run.state()["checks"]["passed"])
+
+    def test_a_bare_passed_without_a_command_is_refused(self):
+        run = self.to_checks()
+        refused = run.refused("check", "--passed")
+        self.assertIn("--command", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_a_reported_exit_code_is_recorded_as_reported_not_executed(self):
+        # A check a person watched, or another tool ran, cannot be wrapped. It may still
+        # complete the stage, but the record must not pretend the runner executed it.
+        run = self.to_checks()
+        result = run.ok("check", "--command", "playwright test", "--exit-code", "0",
+                        "--passed", "--narrow", "pytest -k x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        checks = run.state()["checks"]
+        self.assertTrue(checks["passed"])
+        self.assertEqual(checks["source"], "reported")
+        self.assertEqual(checks["exitCode"], 0)
+        self.assertEqual(checks["narrow"], "pytest -k x")
+        self.assertIsNone(checks["durationMs"], "nothing ran, so there is no duration to claim")
+        run.ok("done")
+        self.assertEqual(run.state()["stage"], "review")
+
+    def test_an_executed_check_is_marked_executed(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "true")
+        self.assertEqual(run.state()["checks"]["source"], "executed")
+
+    def test_passed_is_refused_when_it_contradicts_a_reported_failure(self):
+        run = self.to_checks()
+        refused = run.refused("check", "--command", "x", "--exit-code", "1", "--passed")
+        self.assertIn("did not pass", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_failed_is_refused_when_it_contradicts_a_reported_pass(self):
+        run = self.to_checks()
+        refused = run.refused("check", "--command", "x", "--exit-code", "0", "--failed")
+        self.assertIn("cannot be recorded as failing", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_failed_is_refused_when_it_contradicts_an_executed_pass(self):
+        run = self.to_checks()
+        refused = run.refused("check", "--command", "true", "--failed")
+        self.assertIn("cannot be recorded as failing", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_passed_and_failed_together_are_refused(self):
+        # One of the two always contradicts the exit code, so the pair is refused by
+        # whichever guard applies — it must never be recorded.
+        run = self.to_checks()
+        for command in ("true", "false"):
+            refused = run.refused("check", "--command", command, "--passed", "--failed")
+            self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_a_reported_failure_keeps_the_stage_red(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "x", "--exit-code", "1")
+        self.assertFalse(run.state()["checks"]["passed"])
+        run.refused("done")
+        self.assertEqual(run.state()["stage"], "checks")
+
+    def test_status_names_a_reported_check_as_reported(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "playwright test", "--exit-code", "0")
+        status = run.ok("status")
+        self.assertIn("reported, not executed", status.stdout)
+
+    def test_status_does_not_label_an_executed_check(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "true")
+        status = run.ok("status")
+        self.assertIn("checks: PASS", status.stdout)
+        self.assertNotIn("reported", status.stdout)
+
+    def test_checks_are_refused_outside_the_checks_stage(self):
+        run = self.run
+        refused = run.refused("check", "--command", "true")
+        self.assertIn("stage 'checks'", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_the_recorded_checks_match_the_schema(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "echo ok", "--full", "scripts/test-all.sh")
+        errors = validate_checks(run.state()["checks"])
+        self.assertEqual(errors, [], errors)
 
     def test_a_blocking_verdict_does_not_advance_the_run(self):
         self.run.ok("done")

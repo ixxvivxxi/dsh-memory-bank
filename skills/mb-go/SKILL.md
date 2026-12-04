@@ -97,7 +97,8 @@ Record the full suite once at the end of implementation:
 
 ```
 mb-run.py enter <project> --stage checks     # then run the full command from § Checks
-mb-run.py done --stage checks                # or --failed --note "<what failed>"
+mb-run.py check <project> --command "<the full suite command>"   # records the real result
+mb-run.py done --stage checks
 ```
 
 **A red check goes back to BUILD, not forward to review.** Fix the cause; a test adjusted to match

@@ -126,6 +126,11 @@
           "description": "The full suite command, run once before acceptance when the adapter requires it."
         },
         "passed": { "type": "boolean" },
+        "source": {
+          "type": "string",
+          "enum": ["executed", "reported"],
+          "description": "How the result was obtained. 'executed' means the runner ran the command and recorded its own exit code. 'reported' means the exit code was stated by the caller for a check it could not wrap (a browser watch, another tool): the stage may complete on it, but nothing proves it was run."
+        },
         "exitCode": { "type": ["integer", "null"] },
         "durationMs": { "type": ["integer", "null"], "minimum": 0 },
         "outputTail": {

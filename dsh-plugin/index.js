@@ -66,6 +66,62 @@ function wake(agent, text) {
 }
 
 /**
+ * The title service's byte budget for an accepted name (`maxTitleBytes`, which the
+ * shipped profile sets to 80). It counts UTF-8 bytes, not characters, so a Cyrillic
+ * description runs out twice as fast as a Latin one — measuring in `length` would cut
+ * mid-word and drop the ellipsis entirely.
+ */
+const TITLE_MAX_BYTES = 80
+
+/**
+ * The chat name a started run should carry, in the form VAN step 0.0 prescribes:
+ * the backlog id first, then a short description of the task itself.
+ *
+ * The GUI derives a title from the first human message, and a run started from a
+ * button produces no such message — so without this the conversation stays "Untitled"
+ * in the list until the person renames it by hand.
+ */
+function chatTitle(title) {
+  const trimmed = typeof title === 'string' ? title.trim() : ''
+  if (!trimmed) return undefined
+  if (Buffer.byteLength(trimmed, 'utf8') <= TITLE_MAX_BYTES) return trimmed
+  // Cut on a word boundary when there is one close to the limit, then reserve the three
+  // bytes the ellipsis itself costs so the result never exceeds the service's budget.
+  const ellipsis = '…'
+  const budget = TITLE_MAX_BYTES - Buffer.byteLength(ellipsis, 'utf8')
+  let cut = ''
+  let used = 0
+  for (const character of trimmed) {
+    const bytes = Buffer.byteLength(character, 'utf8')
+    if (used + bytes > budget) break
+    cut += character
+    used += bytes
+  }
+  const lastSpace = cut.lastIndexOf(' ')
+  const head = (lastSpace > cut.length / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()
+  return `${head}${ellipsis}`
+}
+
+/**
+ * Name the conversation that started this run.
+ *
+ * Optional on purpose: `sessionTitle` is contributed by the base bundle, but a Host
+ * without it must still be able to start work — an unnameable chat is cosmetic, an
+ * unstarted task is not.
+ */
+function renameChat(sessionTitle, agent, title) {
+  const name = chatTitle(title)
+  const session = agent && agent.session
+  if (!name || !sessionTitle || typeof sessionTitle.rename !== 'function' || !session) return false
+  try {
+    sessionTitle.rename(session, name)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Absolute directory of the Session that owns a call.
  *
  * The header is the durable record (`session.header.cwd`); `agent.meta` mirrors it only
@@ -321,7 +377,14 @@ async function describe(project, { activeOnly = false } = {}) {
         gateOpenedAt: run.gate?.openedAt ?? null,
       },
       checks: run.checks
-        ? { passed: Boolean(run.checks.passed), command: run.checks.command ?? '', at: run.checks.at ?? null }
+        ? {
+          passed: Boolean(run.checks.passed),
+          command: run.checks.command ?? '',
+          at: run.checks.at ?? null,
+          // 'reported' means nobody watched the runner run it; the panel says so rather
+          // than presenting a stated result as a measured one.
+          source: run.checks.source ?? null,
+        }
         : null,
       review: run.review
         ? {
@@ -570,6 +633,10 @@ export function apply(ctx, config = {}) {
   // human-action channel, so the approval stays a human decision and is recorded as one.
   ctx.inject(['commands'], (scoped) => {
     const registry = scoped.get ? scoped.get('commands') : scoped.commands
+    // `sessionTitle` stays out of `inject`: everything listed there is *required*, and a
+    // Host without the title service must still start work. `get()` is the documented
+    // way to read a service without requiring it.
+    const titles = scoped.get ? scoped.get('sessionTitle') : scoped.sessionTitle
     if (!registry || typeof registry.register !== 'function') return
     ctx.effect(() => registry.register({
       name: 'mb-gate',
@@ -620,6 +687,9 @@ export function apply(ctx, config = {}) {
           if (title) argv.push('--title', title)
           const result = await runScript(argv)
           if (result.code !== 0) return { kind: 'error', text: result.stderr }
+          // Name the chat only once the run exists: a refused start must not leave the
+          // conversation wearing a task that was never begun.
+          renameChat(titles, agent, title)
           const boot = wake(
             agent,
             `Задача ${title} взята в работу из панели Memory Bank (файл прогона создан, стадия van).\n\n`

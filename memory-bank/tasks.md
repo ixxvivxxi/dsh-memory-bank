@@ -4,5 +4,7 @@
 
 ## Recently Completed
 
+- **2026-12-04** — Имя разговора при старте задачи; команда `mb-run.py check` (`bug`, level 2).
+  Рефлексия: [reflection-chat-title.md](reflection/reflection-chat-title.md).
 - **2026-12-04** — Таймлайн выполнения задачи в панели (`task`, level 3). Рефлексия:
   [reflection-task.md](reflection/reflection-task.md).

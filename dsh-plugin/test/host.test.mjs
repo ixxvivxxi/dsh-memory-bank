@@ -15,12 +15,37 @@
  */
 
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises'
+import { execSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, readdir, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 
 import { apply } from '../index.js'
+
+/**
+ * The Session package of the Harness this checkout belongs to.
+ *
+ * A bundle cannot import it, so the shape of a queued message is only checkable against
+ * the installed copy. `DSH_SESSION_PACKAGE` overrides the lookup; without it the package
+ * is found through the `dsh` binary on PATH, and the test skips when neither works.
+ */
+async function installedSession() {
+  const explicit = process.env.DSH_SESSION_PACKAGE
+  if (explicit) return import(explicit)
+  // `dsh` is a symlink to `<prefix>/lib/node_modules/@deepseek-ai/dsh/lib/bin.js`. Walk up
+  // from there and take the first ancestor that actually carries the package, rather than
+  // assuming how deep the binary sits.
+  const bin = execSync('command -v dsh', { encoding: 'utf8', shell: '/bin/sh' }).trim()
+  let directory = path.dirname(await realpath(bin))
+  for (let depth = 0; depth < 4; depth += 1) {
+    const entry = path.join(directory, 'node_modules', '@deepseek-ai', 'dsh-session', 'lib', 'index.js')
+    if (existsSync(entry)) return import(entry)
+    directory = path.dirname(directory)
+  }
+  throw new Error(`@deepseek-ai/dsh-session not found near ${bin}`)
+}
 
 /** A project directory with whatever memory-bank files the case needs. */
 async function project(files = {}) {
@@ -48,7 +73,15 @@ function mount(options = {}) {
     tools: { register(definition) { tools[definition.name] = definition; return () => {} } },
     commands: { register(definition) { commands[definition.name] = definition; return () => {} } },
     webServer: { register(route) { routes[route.path] = route; return () => {} } },
+    // Reassigned per invocation, because a rename belongs to one Session and is read
+    // back through the invocation that caused it.
+    sessionTitle: {
+      rename(session, title) {
+        return { session, title }
+      },
+    },
   }
+  if (options.without) delete services[options.without]
   // Cordis gives a plugin its injected services as context properties, and refuses
   // every other service by property. `get` is the documented way to reach an optional
   // one. Both rules are mirrored here, or a plugin that only works by property access
@@ -59,22 +92,28 @@ function mount(options = {}) {
   })
   const ctx = {
     get: (name) => (name in injectedServices ? injectedServices[name] : undefined),
+    // Cordis runs the callback only once every listed service exists; a missing one
+    // keeps the plugin pending instead of running it. Modelling that is what lets a test
+    // catch `sessionTitle` being added to `inject` and taking the whole command with it.
     inject: (names, callback) => {
+      const missing = names.filter((name) => !services[name])
+      if (missing.length) return { pending: true, missing }
       const available = {}
-      for (const name of names) if (services[name]) available[name] = services[name]
+      for (const name of names) available[name] = services[name]
       callback(injected({ ...services, ...available }))
+      return { pending: false }
     },
     effect: (fn) => fn(),
   }
   const injectedServices = { tools: services.tools }
   Object.assign(ctx, { tools: services.tools })
-  for (const name of ['commands', 'webServer']) {
+  for (const name of ['commands', 'webServer', 'sessionTitle']) {
     Object.defineProperty(ctx, name, {
       get() { throw new Error(`cannot get property "${name}" without inject`) },
     })
   }
   apply(ctx, options)
-  return { tools, commands, routes }
+  return { tools, commands, routes, sessionTitle: services.sessionTitle }
 }
 
 /** The command invocation the runtime builds for a Session. */
@@ -85,10 +124,12 @@ function invocation(sessionCwd, rawInput, extra = {}) {
     followup(message) { woken.push(message); },
     ...extra,
   }
-  return { call: (input = rawInput) => commands['mb-gate'].handler({ agent, rawInput: input }), woken, agent }
+  const renamed = []
+  sessionTitle.rename = (session, title) => { renamed.push({ session, title }); return { title } }
+  return { call: (input = rawInput) => commands['mb-gate'].handler({ agent, rawInput: input }), woken, agent, renamed }
 }
 
-const { commands } = mount()
+const { commands, sessionTitle } = mount()
 const run = (cwd, input, extra) => invocation(cwd, input, extra).call()
 
 describe('Host: the run route', () => {
@@ -282,6 +323,93 @@ describe('Host: starting work', () => {
     assert.equal(message.role, 'user')
     assert.equal(message.source.kind, 'mb-run')
     assert.ok(Array.isArray(message.content) && message.content[0].type === 'text')
+  })
+
+  it('queues a message the installed Harness accepts, not merely a plausible shape', async (t) => {
+    const session = await installedSession().catch(() => undefined)
+    if (session === undefined) return t.skip('@deepseek-ai/dsh-session is not resolvable from here')
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7')
+    await call.call()
+    // Hand-checking the fields above missed the real defect once: the writer accepted a
+    // message the loader then rejected, so the session would not open again. Route the
+    // captured message through the same adoption and surface code the loader runs.
+    const events = [
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      { type: 'step/start', seq: 1, time: 2, data: { turn: 1, step: 1 } },
+      { type: 'user/message', seq: 2, time: 3, data: call.woken[0], surfaceOp: 'append' },
+    ]
+    assert.doesNotThrow(() => {
+      const adopted = events.map((event) => session.adoptSessionEvent(event))
+      const folded = session.foldSurface(adopted, [])
+      assert.deepEqual(folded.nodes, [2], 'the message must reach the model-visible surface')
+    })
+  })
+
+  it('names the chat after the task it starts, so the list is not a wall of "Untitled"', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Починить шапку.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7')
+    await call.call()
+    // The session title the GUI derives from the first message is unreadable, and a chat
+    // started from a button never sees a first message at all: without this the row stays
+    // "Untitled" until the person renames it by hand.
+    assert.equal(call.renamed.length, 1, 'starting a task must name its chat')
+    assert.match(call.renamed[0].title, /^TD-7 /, 'the backlog id leads, as VAN step 0.0 prescribes')
+    assert.match(call.renamed[0].title, /Починить шапку/)
+  })
+
+  it('keeps a long Cyrillic title within the service byte budget, ellipsis included', async () => {
+    const long = 'MB-0012 Исправить отображение статуса проверки в панели прогона при красных тестах'
+    const root = await project({ 'backlog.md': `## Tech Debt\n- **MB-0012** — ${long.slice('MB-0012 '.length)}.\n` })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start MB-0012')
+    await call.call()
+    const [{ title }] = call.renamed
+    // The service counts UTF-8 bytes (maxTitleBytes 80) and silently cuts the tail, so a
+    // title that merely looks short in characters arrives mulched and without its
+    // ellipsis. The plugin does the cutting itself, on a word boundary.
+    assert.ok(Buffer.byteLength(title, 'utf8') <= 80, `over budget: ${Buffer.byteLength(title, 'utf8')} bytes`)
+    assert.ok(title.endsWith('…'), `lost its ellipsis: ${title}`)
+    assert.ok(title.startsWith('MB-0012 '), `lost its id: ${title}`)
+  })
+
+  it('reserves room for the ellipsis instead of letting it push past the budget', async () => {
+    // A description whose word boundary sits just under the byte limit: cutting there and
+    // then appending "…" would exceed the service's budget, which is why the ellipsis is
+    // subtracted before the cut rather than added after it.
+    const long = `${'A'.repeat(76)} bbcccccc`
+    const root = await project({ 'backlog.md': `## Tech Debt\n- **TD-9** — ${long}.\n` })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-9')
+    await call.call()
+    const [{ title }] = call.renamed
+    assert.ok(Buffer.byteLength(title, 'utf8') <= 80, `over budget: ${Buffer.byteLength(title, 'utf8')} bytes`)
+    assert.ok(title.endsWith('…'), title)
+  })
+
+  it('leaves the chat name alone when the start is refused', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    const second = invocation(root, 'start TD-8')
+    const result = await second.call()
+    assert.equal(result.kind, 'error', 'one run per project')
+    // The second conversation did not begin this task, so it must not be named after it.
+    assert.equal(second.renamed.length, 0)
+  })
+
+  it('starts the task even when the Host has no title service', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    // A missing title service is cosmetic; refusing to start the run is not. The command
+    // must therefore depend on `commands` only and reach the title service with `get()`.
+    const bare = mount({ without: 'sessionTitle' })
+    const call = { agent: { session: { header: { cwd: root } }, followup() {} }, rawInput: 'start TD-7' }
+    const result = await bare.commands['mb-gate'].handler(call)
+    assert.equal(result.kind, 'success')
+    assert.ok(existsSync(path.join(root, 'memory-bank', '.run', 'td-7.json')))
   })
 
   it('gives every queued message its own id', async () => {

@@ -397,6 +397,9 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mb-run__fact-label' }, 'Проверки'),
             h('span', { className: `mb-run__fact-value ${run.checks.passed ? 'mb-run__ok' : 'mb-run__bad'}` },
               run.checks.passed ? 'пройдены' : 'упали',
+              // A stated result is not a measured one: name it, so nobody reads a reported
+              // check as a run the runner watched.
+              run.checks.source === 'reported' ? ' · не запускались, результат заявлен' : '',
               ' · ', h('span', { className: 'mb-run__code' }, run.checks.command))),
           run.review && h(React.Fragment, null,
             h('span', { className: 'mb-run__fact-label' }, 'Ревью'),
