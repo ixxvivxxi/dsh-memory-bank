@@ -9,7 +9,11 @@ window.__ModuleLoader__.load({
       /* One direction: a dense technical panel that borrows the host's own scale.
          Two radii (pill for stages, sm for surfaces), one accent reserved for the
          primary action, spacing from a 4/8/12/16 grid, type from the theme tokens. */
+      /* The panel is the tab: it fills the height the sidebar gives it, and the backlog
+         takes whatever is left, so the list is limited by the pane rather than by a
+         guessed pixel value. */
       .mb-run { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0;
+        height: 100%; min-height: 0;
         color: var(--dsw-alias-label-primary, inherit);
         font-family: var(--dsw-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
         font-size: 14px; line-height: 22px; }
@@ -17,6 +21,9 @@ window.__ModuleLoader__.load({
       .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-family: inherit; font-size: 13px; line-height: 20px; }
       .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
 
+      /* The run being worked on: one block, divided from anything below it by a line
+         rather than by spacing alone. */
+      .mb-run__run { display: flex; flex-direction: column; gap: 16px; flex: none; }
       .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
       .mb-run__title { font-family: inherit; font-size: 17px; line-height: 1.3; font-weight: 600;
         overflow-wrap: anywhere; color: var(--dsw-alias-label-primary, inherit); }
@@ -91,11 +98,17 @@ window.__ModuleLoader__.load({
          the group that follows it. */
       /* One scroll for the whole backlog: section headings travel with their items, so
          scrolling never separates a heading from the rows it introduces. */
-      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; max-height: 320px;
-        overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
-        /* The last visible row is not a cut edge: fade the bottom so a long list reads
-           as continuing rather than as broken. */
-        mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+      /* Whatever height is left after the run: no pixel cap, the pane decides. */
+      .mb-run__next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .mb-run__next { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
+        min-height: 0; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(128,128,128,.25)); }
+      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto;
+        /* Bottom padding keeps a half-visible row from being clipped through its text,
+           so the scroll edge reads as "more below" rather than as damage. */
+        min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
+        padding-bottom: 8px; scroll-padding-bottom: 8px; }
+      /* The picker owns the scroll: its title and search stay put while the list moves. */
+      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
       .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
@@ -234,7 +247,9 @@ window.__ModuleLoader__.load({
       }
       const status = STATUS[run.status] || { label: run.status, cls: '' }
 
+      const over = run.status === 'finished' || run.status === 'cancelled'
       return h('div', { className: 'mb-run' },
+        h('div', { className: 'mb-run__run' },
         h('div', { className: 'mb-run__head' },
           h('div', { className: 'mb-run__title' }, run.title),
           h('div', { className: 'mb-run__meta' },
@@ -295,36 +310,44 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mb-run__section-title' }, 'Уроки этой задачи'),
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
+        ),
 
-        // The run is over: the useful next action is the next task, not a status page.
-        (run.status === 'finished' || run.status === 'cancelled') &&
-          h('div', { className: 'mb-run__section' },
+        // While a task is being worked on the list is noise: it appears only once the
+        // run is over, and then the list takes the rest of the pane while the actions
+        // stay below it, visible without scrolling to the end.
+        over && h('div', { className: 'mb-run__next' },
+          h('div', { className: 'mb-run__next-head' },
             h('div', { className: 'mb-run__muted' },
-              run.status === 'finished'
-                ? 'Задача завершена. Можно взять следующую из бэклога.'
-                : 'Прогон отменён. Можно начать другую задачу.'),
-            backlog.length > 0
-              ? h(BacklogPicker, { view, reload, busy: pending, setBusy: setPending, backlog })
-              : h('input', {
-                className: 'mb-run__input', type: 'text', value: comment,
-                placeholder: 'Название новой задачи',
-                onChange: (e) => setComment(e.target.value),
-              }),
-            h('div', { className: 'mb-run__actions' },
-              h('button', {
-                className: 'mb-run__btn mb-run__btn--primary', type: 'button',
-                disabled: Boolean(pending), onClick: () => decide('start', comment),
-              }, pending === 'start' ? '…' : 'Начать задачу'),
-              h('button', {
-                className: 'mb-run__btn', type: 'button', disabled: Boolean(pending),
-                onClick: () => {
-                  if (!window.confirm(`Убрать завершённый прогон «${run.title}» из панели? Запись останется в истории.`)) return
-                  setHideFinished(true)
-                },
-              }, 'Скрыть завершённую'))),
+              run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.'),
+            h('button', {
+              className: 'mb-run__icon',
+              type: 'button',
+              'aria-label': 'Скрыть завершённую задачу',
+              title: 'Скрыть завершённую задачу',
+              onClick: () => setHideFinished(true),
+            }, '✕')),
+          h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
+            view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
+          }),
+          h('div', { className: 'mb-run__actions' },
+            h('button', {
+              className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+              disabled: Boolean(pending), onClick: () => decide('start', comment),
+            }, pending === 'start' ? '…' : 'Начать задачу'))),
 
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
       )
+    }
+
+    /** The no-backlog case: a title is all a new task needs. */
+    function NewTaskField({ comment, setComment }) {
+      return h('input', {
+        className: 'mb-run__input',
+        type: 'text',
+        value: comment,
+        placeholder: 'Название новой задачи',
+        onChange: (e) => setComment(e.target.value),
+      })
     }
 
     /**
@@ -358,7 +381,7 @@ window.__ModuleLoader__.load({
       h('span', { className: 'mb-run__item-title' }, item.title),
       item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'),
       busy === `item:${item.id}` && h('span', { className: 'mb-run__faint' }, ' …'))
-      return h(React.Fragment, null,
+      return h('div', { className: 'mb-run__picker' },
         h('div', { className: 'mb-run__section-title' },
           `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
         h('input', {
