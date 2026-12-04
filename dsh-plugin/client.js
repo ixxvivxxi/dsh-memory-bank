@@ -116,8 +116,7 @@ window.__ModuleLoader__.load({
             h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, 'Повторить')))
       }
       if (!data.found) {
-        return h(Empty, null,
-          'В этом проекте нет активного прогона. Начни задачу командой mb-go (или mb-van) — и здесь появится её маршрут.')
+        return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending })
       }
 
       const gate = run.openGate
@@ -184,6 +183,58 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mb-run__mark' }, '·'), h('span', null, lesson)))),
 
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
+      )
+    }
+
+    /**
+     * An empty tab is a dead end, so it offers the one action that fixes it: starting a
+     * run. Either this button or `mb-go` in the chat opens the same run file, and the
+     * run then lives in the panel like any other.
+     */
+    function EmptyRun({ view, reload, phase, busy, setBusy }) {
+      const [title, setTitle] = useState('')
+      const [answer, setAnswer] = useState(null)
+      const start = async () => {
+        setBusy('start')
+        setAnswer(null)
+        try {
+          const line = `/mb-gate start${title.trim() ? ` ${title.trim()}` : ''}`
+          const outcome = await view.executeCommand(line)
+          setAnswer(outcome)
+          if (outcome && outcome.kind === 'success') {
+            setTitle('')
+            await reload()
+          }
+        } catch (error) {
+          setAnswer({ kind: 'error', text: String((error && error.message) || error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      return h('div', { className: 'mb-run' },
+        h('div', { className: 'mb-run__muted' }, COPY.noRun),
+        h('input', {
+          className: 'mb-run__btn',
+          type: 'text',
+          value: title,
+          placeholder: 'Короткое название задачи (необязательно)',
+          onChange: (e) => setTitle(e.target.value),
+          style: { width: '100%', boxSizing: 'border-box' },
+        }),
+        h('div', { className: 'mb-run__row' },
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary',
+            type: 'button',
+            disabled: Boolean(busy),
+            onClick: start,
+          }, busy === 'start' ? '…' : 'Начать задачу'),
+          h('button', {
+            className: 'mb-run__btn',
+            type: 'button',
+            onClick: () => reload(),
+            disabled: phase === 'loading',
+          }, '⟳')),
+        answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
       )
     }
 

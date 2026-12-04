@@ -324,7 +324,21 @@ export function apply(ctx, config = {}) {
       description: 'Approve or reject the open Memory Bank gate of this project',
       input: { hint: 'approve | reject | continue | stop [note]' },
       handler: async ({ rawInput }) => {
-        const [choice, ...rest] = String(rawInput ?? '').trim().split(/\s+/)
+        const raw = String(rawInput ?? '').trim()
+        // `start <title>` opens a run from the panel, so an empty tab still has an
+        // action. The mode and level are the honest defaults for an unspecified
+        // task: a contained feature that gets a plan and an acceptance gate.
+        if (raw.split(/\s+/)[0] === 'start') {
+          const title = raw.slice('start'.length).trim()
+          const argv = ['start', projectFrom({}), '--mode', 'task', '--level', '2']
+          if (title) argv.push('--title', title)
+          const result = await runScript(argv)
+          return {
+            kind: result.code === 0 ? 'success' : 'error',
+            text: result.code === 0 ? result.stdout : result.stderr,
+          }
+        }
+        const [choice, ...rest] = raw.split(/\s+/)
         if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {
           return { kind: 'error', text: 'usage: /mb-gate approve|reject|continue|stop [note]' }
         }
