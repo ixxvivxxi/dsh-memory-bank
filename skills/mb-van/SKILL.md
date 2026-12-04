@@ -229,6 +229,13 @@ scripts/mb-run.py start <absolute project path> --title "<short title>" --mode <
 `--mode` comes from Step 4.5 below. If the command refuses because a run is still active, do not
 overwrite it: report which run is open and at what stage, and let the user decide.
 
+**A task that started before the run state existed** (its task file says `PLAN complete` or later,
+but `memory-bank/.run/` is empty) gets a run created at the stage it has actually reached, not at
+`van`: create it, then complete the stages already done with `--note` saying where that comes from,
+so the timeline shows the real position instead of a stage the task never passed through.
+Never re-open a gate the task file says was already approved — record that decision with
+`answer --by user` and the note that it was approved earlier.
+
 Update the task file with:
 
 ```markdown

@@ -166,6 +166,28 @@ async function describe(project) {
   }
 }
 
+/** Every run of a project, newest first: what a reader needs to tell "finished" from "never started". */
+async function describeAll(project) {
+  const { runs, problems } = await readRuns(project)
+  return {
+    project,
+    found: runs.length > 0,
+    activeId: runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled')?.id ?? null,
+    problems,
+    runs: runs.map((run) => ({
+      id: run.id,
+      title: run.title ?? run.id,
+      mode: run.mode,
+      level: run.level,
+      status: run.status,
+      stage: run.stage,
+      stageTitle: STAGE_TITLES[run.stage] ?? run.stage,
+      updatedAt: run.updatedAt,
+      createdAt: run.createdAt,
+    })),
+  }
+}
+
 /** Only `tools` is required: without it the plugin has nothing to offer. */
 export const inject = ['tools']
 
@@ -245,7 +267,8 @@ export function apply(ctx, config = {}) {
   ctx.tools.register({
     name: 'mb_run',
     description:
-      'Advance a Memory Bank run: start, enter a stage, complete a stage, open a gate, answer a gate, finish. '
+      'Advance a Memory Bank run: list every run of the project, start, enter a stage, complete a stage, '
+      + 'open a gate, answer a gate, record a review verdict or a lesson, finish. '
       + 'Every call goes through scripts/mb-run.py, so the same rules apply as on the command line and a refusal returns its reason. '
       + 'Do not edit memory-bank/.run/*.json directly.',
     parameters: {
@@ -268,6 +291,8 @@ export function apply(ctx, config = {}) {
       note: { type: 'string', description: 'For answer/done: a short reason.' },
       by: { type: 'string', description: 'For answer: user | agent | autopilot. Use agent only when the user asked for no prompts.' },
       failed: { type: 'boolean', description: 'For done: the stage did not succeed.' },
+      verdict: { type: 'string', description: 'For review: path of a JSON file matching schemas/review.schema.json.' },
+      text: { type: 'string', description: 'For lesson: the lesson text.' },
     },
     output: OUTPUT,
     async execute(args) {
@@ -275,6 +300,8 @@ export function apply(ctx, config = {}) {
       const action = String(args.action || '')
       const argv = []
       switch (action) {
+        case 'list':
+          return await describeAll(project)
         case 'start':
           argv.push('start', project)
           if (args.title) argv.push('--title', String(args.title))
@@ -302,12 +329,23 @@ export function apply(ctx, config = {}) {
           if (args.by) argv.push('--by', String(args.by))
           if (args.note) argv.push('--note', String(args.note))
           break
+        case 'review':
+          if (!args.verdict) throw new Error('review needs the path of the verdict file')
+          argv.push('review', project, '--file', String(args.verdict))
+          if (args.by) argv.push('--by', String(args.by))
+          break
+        case 'lesson':
+          if (!args.text) throw new Error('lesson needs --text')
+          argv.push('lesson', project, '--text', String(args.text))
+          break
         case 'finish':
           argv.push('finish', project)
           if (String(args.choice ?? '') === 'cancelled') argv.push('--cancelled')
           break
         default:
-          throw new Error(`unknown action ${JSON.stringify(action)}; expected start, enter, done, gate, answer or finish`)
+          throw new Error(
+            `unknown action ${JSON.stringify(action)}; expected list, start, enter, done, gate, answer, review, lesson or finish`,
+          )
       }
       const result = await runScript(argv)
       return { ok: result.code === 0, ...result, run: (await describe(project)).run }
