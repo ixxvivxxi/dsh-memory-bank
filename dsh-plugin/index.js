@@ -34,10 +34,23 @@ function scriptPath() {
   )
 }
 
-/** Absolute directory of the Session that owns a command call, when the runtime records one. */
+/**
+ * Absolute directory of the Session that owns a call.
+ *
+ * The header is the durable record (`session.header.cwd`); `agent.meta` mirrors it only
+ * where a factory supplied creation metadata, and is absent for sessions opened by the
+ * web UI. Reading only `meta` sent a panel action to the Host's own directory and wrote
+ * a run into `~/memory-bank` instead of the project.
+ */
 function sessionCwd(agent) {
-  const cwd = agent && agent.meta && agent.meta.cwd
-  return typeof cwd === 'string' && cwd.trim() ? cwd : undefined
+  const candidates = [
+    agent && agent.session && agent.session.header && agent.session.header.cwd,
+    agent && agent.meta && agent.meta.cwd,
+  ]
+  for (const cwd of candidates) {
+    if (typeof cwd === 'string' && cwd.trim()) return cwd
+  }
+  return undefined
 }
 
 function resolveProject(project, agent) {
