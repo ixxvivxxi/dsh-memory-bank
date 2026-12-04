@@ -89,9 +89,14 @@ window.__ModuleLoader__.load({
       /* Roughly twelve rows: enough to scan, short enough that the controls below stay
          reachable. The scroll lives on the list, so a long section heading cannot clip
          the group that follows it. */
-      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; }
-      .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; max-height: 216px;
-        overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+      /* One scroll for the whole backlog: section headings travel with their items, so
+         scrolling never separates a heading from the rows it introduces. */
+      .mb-run__backlog { display: flex; flex-direction: column; gap: 12px; max-height: 320px;
+        overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
+        /* The last visible row is not a cut edge: fade the bottom so a long list reads
+           as continuing rather than as broken. */
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+      .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
         padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
@@ -376,47 +381,10 @@ window.__ModuleLoader__.load({
      */
     function EmptyRun({ view, reload, phase, busy, setBusy, backlog }) {
       const [title, setTitle] = useState('')
-      const [query, setQuery] = useState('')
       const [answer, setAnswer] = useState(null)
-      // The backlog is the honest starting point: a recorded item is a task someone
-      // chose to remember, and starting from it beats typing a title that may duplicate
-      // one. Held items stay visible but are not offered as the next step.
+      // The backlog list itself lives in BacklogPicker; this state only adds the
+      // "new task without an id" field below it.
       const items = backlog || []
-      const q = query.trim().toLowerCase()
-      const shown = (q ? items.filter((i) => `${i.id} ${i.title} ${i.section}`.toLowerCase().includes(q)) : items).slice(0, 40)
-      const sections = [...new Set(shown.map((i) => i.section))]
-      const pick = async (id, itemTitle) => {
-        setBusy(`item:${id}`)
-        setAnswer(null)
-        try {
-          const outcome = await view.executeCommand(`/mb-gate start ${id} — ${itemTitle}`)
-          setAnswer(outcome)
-          if (outcome && outcome.kind === 'success') await reload()
-        } catch (error) {
-          setAnswer({ kind: 'error', text: String((error && error.message) || error) })
-        } finally {
-          setBusy('')
-        }
-      }
-      const renderGroup = (section) => {
-        const rows = shown.filter((i) => i.section === section)
-        return h('div', { key: section, className: 'mb-run__group' },
-          h('div', { className: 'mb-run__section-title' }, `${section} · ${rows.length}`),
-          h('div', { className: 'mb-run__group-list' }, rows.map(renderRow)))
-      }
-      const renderRow = (item) => h('button', {
-        key: item.id,
-        type: 'button',
-        className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}`,
-        disabled: Boolean(busy),
-        title: item.blocked ? 'Пункт на паузе — начнётся только по вашему запросу' : item.title,
-        'data-id': item.id,
-        onClick: () => pick(item.id, item.title),
-      },
-      h('span', { className: 'mb-run__item-id' }, item.id),
-      h('span', { className: 'mb-run__item-title' }, item.title),
-      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'),
-      busy === `item:${item.id}` && h('span', { className: 'mb-run__faint' }, ' …'))
       const start = async () => {
         setBusy('start')
         setAnswer(null)
