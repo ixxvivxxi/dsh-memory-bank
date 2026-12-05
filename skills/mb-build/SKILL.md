@@ -192,9 +192,68 @@ What "walk the golden path" means:
 5. **Take a screenshot** of the working state as evidence.
 
 If the browser tooling genuinely cannot reach the screen (navigation is broken in the automation, not in
-the app), say so **and say what you tried** — then fall back to the adapter's § Checks acceptance filter
-for that route, and record in the task file that the visual check was replaced by an acceptance run. That
-is the only acceptable substitute. "Not verified" alone is not an outcome this step accepts.
+the app), say so **and say what you tried**, then use the desktop-control route below when it is allowed.
+When neither is available, fall back to the adapter's § Checks acceptance filter for that route and record
+in the task file that the visual check was replaced by an acceptance run. That — or an authorised desktop
+check — is the only acceptable substitute. "Not verified" alone is not an outcome this step accepts.
+
+### Desktop control (`computer_*` tools): ask before you reach for it
+
+When the Host exposes desktop-control tools — anything that reads the screen or drives input:
+`screenshot`, `click`, `move_mouse`, `drag`, `scroll`, `type`, `key`, `cursor`, `screen_info` (usually
+prefixed `computer_`) — they can do something a browser driver cannot: drive the **real** screen,
+including windows the automation did not start — the editor, a terminal, a running app. Treat the
+whole family as one permission; a tool added tomorrow is covered by this rule, not an exception to it.
+
+**Those tools are never used without asking in this conversation.** Before the first action of a run,
+say what you want to do and why in one line, and wait for a yes:
+
+> Могу проверить это на реальном экране: снимок экрана, затем клики. Мышью и клавиатурой я управляю
+> по-настоящему — разрешаете?
+
+Only two things remove the question:
+
+- The user already said so in this conversation — "проверь на экране", "можно двигать мышью". A standing
+  instruction given earlier in the same conversation still counts; one from an older conversation does
+  not, so ask again.
+- The adapter **explicitly** names these tools as this project's standard verification step **and says
+  the question is not needed** ("спрашивать не нужно", "без подтверждения"). Read the adapter's § Checks
+  (in this repo, under "Проверка на экране") and quote the sentence. Finding only that the tools are
+  *mentioned* is not the clause — a paragraph that lists the tools and still says to ask satisfies
+  nothing. When in doubt, ask.
+
+Two things that look like permission and are not:
+
+- **"Делай всё до архива" / no gates.** That authorises the *work*, not the desktop. The question stays.
+- **An unattended run** (`mb-autopilot`): it has no one to ask, so it does not use these tools at all —
+  the visual check is skipped with that reason.
+
+
+Once granted, the answer covers the rest of that run — the question is about driving the desktop, not
+about each individual click.
+
+What the yes buys, and what it does not:
+
+- A screenshot of the result is the substitute for a manual glance; it belongs in the evidence exactly
+  like a browser screenshot.
+- **Coordinates are native screen pixels, not image pixels.** A screenshot is downscaled and may be a
+  capture of a region; both are reported. The conversion is
+  `screen_xy = region_xy + image_xy * scale_xy`, and it is mandatory in that full form: dropping
+  `region_xy` is silently correct only for a full-screen capture, and wrong for the zoomed region a
+  small panel needs. Clicking image pixels lands somewhere else entirely.
+- Take a screenshot after the action, not only before: a click that returns success and moved the wrong
+  thing is the failure this step exists to catch.
+- **Never type secrets, and never confirm a destructive dialog** with these tools. A password field, a
+  "delete permanently?" prompt, a terminal running as root: stop and hand control back to the person.
+  This holds even inside an approved run.
+- **A permission dialog belongs to the person, not to the agent.** The desktop portal asks for consent
+  before input can be driven, and the request stays pending until a human answers. If the tool reports
+  that it is waiting for consent, or a dialog appears on screen during your actions, stop clicking and
+  say so — do not click "allow", and do not work around it by another route.
+
+If the tools are absent, the plugin is not installed, or the user says no, do not improvise a fallback
+with another automation: record the visual check as skipped with the reason, and let § Checks carry what
+it can.
 
 ## Step 5a: Acceptance test for every user-reachable flow (mandatory)
 

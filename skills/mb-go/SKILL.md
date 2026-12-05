@@ -104,6 +104,26 @@ mb-run.py done --stage checks
 **A red check goes back to BUILD, not forward to review.** Fix the cause; a test adjusted to match
 the bug is not a fix.
 
+## Step 4a: DESKTOP — only with a yes
+
+Visual verification belongs to implementation, not to acceptance: ask before the work goes to review, so
+a defect found on the screen is still a BUILD remark rather than a rejection handed to the user.
+
+If the Host exposes `computer_*` tools and the task needs the real screen (a native window, a desktop app,
+a plugin panel that a browser driver cannot reach), this is the point to use them — and **the point to
+ask**:
+
+> Проверить на реальном экране? Я сниму экран и поработаю мышью и клавиатурой по-настоящему.
+
+**The rules are BUILD Step 5 § "Desktop control" — read it there. Do not restate them from memory, and
+treat this paragraph as a pointer, not a summary.** The one thing to carry here: in this repo the answer is
+"ask", because the adapter does not grant the exception. If you believe an exception applies, prove it from
+BUILD's own wording, not from a half-remembered version of it.
+
+Asking is not a gate in the sense of Step 3 or Step 6 — do not open a run gate for it, and do not record a
+decision. It is one line of conversation, and the run simply continues when the answer arrives either way:
+a no means the visual check is recorded as skipped with its reason, and the route goes on.
+
 ## Step 5: REVIEW — someone else reads it
 
 Execute [mb-review](../mb-review/SKILL.md): spawn the separate reviewer, record the verdict with

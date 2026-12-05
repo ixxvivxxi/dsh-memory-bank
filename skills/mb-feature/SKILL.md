@@ -139,6 +139,13 @@ Fix all issues before Step 7. Take a screenshot to confirm.
 
 If no browser is available, state explicitly: **"Браузер недоступен — UI-проверка пропущена."**
 
+**If the screen cannot be reached by a browser driver** (a native window, a desktop app, a panel that
+lives inside the Host), the `computer_*` tools may stand in — under [mb-build](../mb-build/SKILL.md)
+Step 5 § "Desktop control": ask before the first action, convert coordinates as
+`region_xy + image_xy * scale_xy`, screenshot after the action, never type secrets or confirm a
+destructive dialog. A refusal or no answer means the UI check is **skipped with its reason**, exactly
+like the no-browser case.
+
 ## Step 7: Docs + Release History
 
 > **BLOCKING:** Both parts are mandatory even if browser verification was skipped. Do not end the feature until they are written.

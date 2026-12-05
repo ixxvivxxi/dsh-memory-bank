@@ -117,6 +117,12 @@ The comparison is an **artifact check** — two images at a known width — or i
 browser cannot be driven, say the visual comparison was skipped and why; do not describe the code as
 matching.
 
+**This job runs standalone and does not go through mb-build**, so it needs its own gate on the screen:
+if a browser cannot reach the page and you want a `computer_*` screenshot or any real input instead, the
+rule is [mb-build](../mb-build/SKILL.md) § Step 5 "Desktop control" — **ask first**, always, because this
+procedure grants no exception of its own. Without a yes, record the comparison as skipped with the
+reason.
+
 ### Job C — check the design itself
 
 ```bash

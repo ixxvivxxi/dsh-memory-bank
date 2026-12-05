@@ -4,6 +4,8 @@
 
 ## Recently Completed
 
+- **2026-12-04** — Проверка на экране через `computer_use`: шаг добавлен, спрашивать обязательно
+  (`task`, level 1). Рефлексия: [reflection-desktop-check.md](reflection/reflection-desktop-check.md).
 - **2026-12-04** — Панель не прокручивалась: обрезался низ (`bug`, level 1). Рефлексия:
   [reflection-panel-scroll.md](reflection/reflection-panel-scroll.md).
 - **2026-12-04** — Имя разговора при старте задачи; команда `mb-run.py check` (`bug`, level 2).
