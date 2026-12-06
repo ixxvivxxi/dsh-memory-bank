@@ -18,6 +18,10 @@ so procedures and the dsh-mb-run plugin read one answer instead of deriving it.
     scripts/mb-run.py lesson <project> --text "..." [merged...]
     scripts/mb-run.py finish <project> [--cancelled]
 
+The project may be written before or after the subcommand: the procedures, the README and
+the panel all write ``start <project> --title …``, and that form used to parse nothing and
+exit 0 — a silent success with no run file. ``--title`` is required for the same reason.
+
 State lives in <project>/memory-bank/.run/<id>.json, matching schemas/run.schema.json.
 One active run per project: `start` refuses to overwrite an unfinished one.
 
@@ -379,7 +383,8 @@ def cmd_done(project: Path, args: argparse.Namespace) -> int:
         return 0
     # A checks stage with no passing check cannot complete: the run would claim
     # green on evidence nobody produced.
-    if stage == "checks" and not (run.get("checks") or {}).get("passed"):
+    check_record = run.get("checks") if isinstance(run.get("checks"), dict) else None
+    if stage == "checks" and not (check_record or {}).get("passed"):
         save(path, run)
         raise Refused(
             "checks recorded as done, but the last check run is missing or failing. "
@@ -663,7 +668,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("start", help="begin a run for a project")
     p.add_argument("project", type=project_arg)
-    p.add_argument("--title")
+    p.add_argument("--title", required=True)
     p.add_argument("--mode", choices=sorted(MODES), default="task")
     p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
     p.add_argument("--id")
@@ -720,8 +725,41 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def split_project(argv: list[str]) -> tuple[list[str], list[str]] | None:
+    """Where the project directory stands in an argument list written in either order.
+
+    Every procedure and the README write `start <project> --title …`; the panel writes
+    `status <project>`; and some callers put the command first. argparse handles only the
+    second order — given the first it took `start` for the project, and the subcommand
+    parser reported a usage error the caller could not act on. So the split is explicit:
+    the token before the command is the project when it is not an option, and the rest
+    goes to the command parser unchanged. Returns None for anything this cannot read, and
+    the normal parser then reports it.
+    """
+    command_at = next((i for i, token in enumerate(argv) if not token.startswith("-") and token in COMMANDS), None)
+    if command_at is None:
+        return None
+    before, after = argv[:command_at], argv[command_at + 1:]
+    project = None
+    if before and not before[-1].startswith("-"):
+        project, before = before[-1], before[:-1]
+    if before:
+        return None
+    return [project] if project is not None else [], after
+
+
 def main(argv: list[str]) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    parts = split_project(argv)
+    if parts is None:
+        # Nothing this file can read: let argparse say what is missing, in its own words.
+        parser.parse_args(argv)
+        raise AssertionError("unreachable: the parser refuses unreadable arguments")
+    project, rest = parts
+    command = next(token for token in argv if not token.startswith("-") and token in COMMANDS)
+    # `project` is a required positional on every subcommand, so a missing one is the
+    # parser's error to report — there is no "no project" case left to guard here.
+    args = parser.parse_args([command, *project, *rest])
     handler = COMMANDS[args.command]
     try:
         return handler(args.project, args)

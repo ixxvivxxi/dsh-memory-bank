@@ -33,7 +33,7 @@ Run `scripts/mb-run.py status <project>` (the absolute project path). It prints 
 its stage and the open gate, if any.
 
 - The run must be at `review` for a normal round, or the human must have asked for a review of
-  an existing branch (`mb-run.py start --mode review`). Otherwise direct the user to
+  an existing branch (`mb-run.py start <project> --title "<what is reviewed>" --mode review`). Otherwise direct the user to
   `/mb-build` first — reviewing an unfinished change produces remarks about code that is still
   being written.
 - Read the task record and the plan from the task file (the adapter's **§ Memory files** names

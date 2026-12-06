@@ -2,91 +2,19 @@
 
 ## Active Task
 
-*(нет — следующую задачу начинать через `mb-van` / `mb-go`)*
+*(none — use `/mb-van` to start the next task)*
 
 ---
 
 ## Recently Completed
 
-- **2026-12-06** — Режим выбирается по изменению (`bug`, level 2). Архив:
-  [archive-td-003.md](archive/archive-td-003.md).
----
-
-### Implementation Plan
-
-**Файлы:**
-- `skills/mb-van/SKILL.md` § Step 4.5 — правило выбора режима: решающим становится то, что задача
-  **меняет**, уровень повторяет решение (level 3 больше не означает `task`); локальная правка идёт
-  через `bug`/`refactor`, а не через `task`.
-- `memory-bank/workflow.md` § Modes — строка «откуда берётся режим»: `mode_by_change`, чтобы правило
-  жило в правильном владельце.
-- `dsh-plugin/index.js` — запускающее звено передаёт режим явно (стартовое поле `--mode`/`--level`,
-  значение из записи бэклога или результата VAN), а не подставляет `task`/`2`; заголовок прогона
-  перестаёт обрезаться (сейчас `start <длинный текст>` теряет хвост).
-- `scripts/test-mb-run.py` — первые тесты на выбор режима из правил: правка плюс режим, который гейтов
-  не имеет, не заводит `gate1`; `task` заводит; `quick` стартует с `build`.
-
-**Фазы:**
-1. **Правило.** `mb-van` § Step 4.5 и `workflow.md` § Modes. Проверка: прочитать получившийся текст
-   и сверить с решением «2» из VAN-вопроса.
-2. **Запускающее звено и тесты.** Параметры режима в `start`-поле панели; тест на уровне
-   `test-mb-run.py`. Проверка: `python3 scripts/test-mb-run.py`.
-3. **Документы.** `README.md` (что показывает вкладка и как стартовать) при изменении порядка.
-
-**Narrow check:** `python3 scripts/test-mb-run.py` — единственное, что меняется в поведении,
-это машина состояний и её запускающее звено; тесты клиента не касаются этого.
-
-**Успех:**
-- [ ] Правило в `mb-van` § Step 4.5 больше не выводит `task` из одного уровня 3.
-- [ ] Панель передаёт режим, а не подставляет `task`/`2`.
-- [ ] `test-mb-run.py` покрывает связку «режим без гейтов → нет `gate1`».
-- [ ] `scripts/test-all.sh` зелёный.
-
-### Reflection
-
-[reflection-td-003.md](reflection/reflection-td-003.md). Ключевое наблюдение: правило «эффект, а не
-уровень» после первой правки осталось в `mb-autopilot` и `mb-build` — ловится поиском по носителям
-авторитета, а не по формуле. Живого щелчка по старту с флагами не было (пропуск назван в рефлексии).
-
-### Build Results
-
-- **Правило.** `mb-van` § Step 4.5: таблица «что задача меняет → режим» стала решающей, уровень
-  согласуется с ней, а не задаёт её; локальная правка вида — `quick`, локальная правка дефекта —
-  `bug`. `workflow.md` § Modes: строка `mode_by_change` (адаптер побеждает).
-- **Запускающее звено.** `start` в панели принимает `--mode`/`--level` и передаёт их в
-  `mb-run.py start`; без флагов остаётся `task`/`2`. Флаги вырезаются из заголовка до его обрезки —
-  попутно ушёл обрезанный title, который панель записывала в прогон.
-- **Тесты.** `test-mb-run.py` 35 → 38 (режимы и гейты), `host.test.mjs` 40 → 42 (флаги старта).
-  Мутации: игнорировать `--mode` → падают 1; оставить флаги в заголовке → 1; `quick` по маршруту
-  `task` → 2; `refactor` без `gate2` → 1.
-- **Документы.** `dsh-plugin/README.md` (старт с режимом), `dsh-plugin/test/COVERAGE.md`.
-- **Проверки:** `python3 scripts/test-mb-run.py` — 38 OK; `cd dsh-plugin && node --test test/*.test.mjs`
-  — 91/91 (включая незакоммиченные правки вида из предыдущей сессии, которые были зелёными и до этого).
-- **Deviations:** чужой WIP в `client.js`/`client.test.mjs`/`README`/`COVERAGE` (правки узкой панели из
-  предыдущей сессии) **не касался**; он остаётся в рабочем дереве, как был. Коммит его не захватывает
-  без вашего решения.
-
-### Review round 1 → fix
-
-Вердикт: `approved`, 0 блокирующих, 4 замечания. Два закрыты кодом:
-- остаточные упоминания «уровень → режим» убраны из `mb-autopilot` § Step 4 (переписан список маршрутов)
-  и из заголовков фаз `mb-build` (теперь нейтральны к режиму);
-- `start … --level 33` больше не заводит прогон: многоцифровой разбор плюс явный отказ вне 1–4
-  (`mb-run.py` уровни ограничивает схемой) — добавлен тест, мутация падает.
-Два остаются замечаниями: счётчик тестов в записи был устаревшим (исправлен в этой же правке —
-фактически 93 плагина: 42 host + 51 client) и «многоцифровой уровень» — закрыт кодом, а не записью.
-
-## Recently Completed
-
-- **2026-12-06** — Переработать UI панели Memory Bank (`task`, level 3). Архив:
-  [archive-ui-memory-bank.md](archive/archive-ui-memory-bank.md).
-- **2026-12-06** — Осознанный выбор инструмента проверки: трёхступенчатая триаза + живые данные
-  (`task`, level 2). Рефлексия: [reflection-instrument-choice.md](reflection/reflection-instrument-choice.md).
-- **2026-12-04** — Проверка на экране через `computer_use`: шаг добавлен, спрашивать обязательно
-  (`task`, level 1). Рефлексия: [reflection-desktop-check.md](reflection/reflection-desktop-check.md).
-- **2026-12-04** — Панель не прокручивалась: обрезался низ (`bug`, level 1). Рефлексия:
-  [reflection-panel-scroll.md](reflection/reflection-panel-scroll.md).
-- **2026-12-04** — Имя разговора при старте задачи; команда `mb-run.py check` (`bug`, level 2).
-  Рефлексия: [reflection-chat-title.md](reflection/reflection-chat-title.md).
-- **2026-12-04** — Таймлайн выполнения задачи в панели (`task`, level 3). Рефлексия:
-  [reflection-task.md](reflection/reflection-task.md).
+| Task ID | Completed | Archive |
+|---------|-----------|---------|
+| `gate-subject` | 2026-12-07 | [`archive/archive-gate-subject.md`](archive/archive-gate-subject.md) |
+| — | 2026-12-06 | Режим выбирается по изменению (`bug`, level 2) — [`archive/archive-td-003.md`](archive/archive-td-003.md) |
+| — | 2026-12-06 | Переработать UI панели Memory Bank (`task`, level 3) — [`archive/archive-ui-memory-bank.md`](archive/archive-ui-memory-bank.md) |
+| — | 2026-12-06 | Осознанный выбор инструмента проверки (`task`, level 2) — [`reflection/reflection-instrument-choice.md`](reflection/reflection-instrument-choice.md) |
+| — | 2026-12-04 | Проверка на экране через `computer_use` (`task`, level 1) — [`reflection/reflection-desktop-check.md`](reflection/reflection-desktop-check.md) |
+| — | 2026-12-04 | Панель не прокручивалась (`bug`, level 1) — [`reflection/reflection-panel-scroll.md`](reflection/reflection-panel-scroll.md) |
+| — | 2026-12-04 | Имя разговора при старте задачи (`bug`, level 2) — [`reflection/reflection-chat-title.md`](reflection/reflection-chat-title.md) |
+| — | 2026-12-04 | Таймлайн выполнения задачи в панели (`task`, level 3) — [`reflection/reflection-task.md`](reflection/reflection-task.md) |

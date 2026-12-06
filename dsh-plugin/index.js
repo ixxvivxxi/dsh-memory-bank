@@ -705,8 +705,15 @@ export function apply(ctx, config = {}) {
               }
             }
           }
-          const argv = ['start', project, '--mode', mode, '--level', String(level)]
-          if (title) argv.push('--title', title)
+          // `--title` is required by the script: a run with no name cannot be told apart in
+          // the panel's list, and its absence used to be accepted in silence. An empty
+          // `/start` therefore asks for a name instead of starting an unnamed run.
+          if (!title) return { kind: 'error', text: 'Назовите задачу: /start <название или ID из бэклога>' }
+          const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
+          // The script takes the project before or after the subcommand, but this is the
+          // form the README and the procedures write — and it was the form that parsed
+          // nothing and exited 0, so a refused start now surfaces here instead of as an
+          // empty panel after a "successful" click.
           const result = await runScript(argv)
           if (result.code !== 0) return { kind: 'error', text: result.stderr }
           // Name the chat only once the run exists: a refused start must not leave the

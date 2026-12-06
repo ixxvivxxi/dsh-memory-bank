@@ -400,6 +400,253 @@ describe('Client: an open gate', () => {
   })
 })
 
+describe('Client: what a command answered', () => {
+  it("keeps the answer's own lines instead of running them together", () => {
+    // Live: "gate2 → approve (user); now at reflect (running)Агент получил задачу и начинает
+    // стадию." — the runner's line and the wake notice are separate facts. The browser now
+    // gets the text with its breaks and a rule that honours them.
+    const { instance } = mountPanel({ project: '/p', data: gatedRun })
+    assert.match(instance.styles.STYLES, /\.mb-run__answer \{[^}]*white-space: pre-wrap/,
+      'the answer keeps its own line breaks')
+    const { captured } = mountPanel({
+      project: '/p',
+      data: {
+        ...gatedRun,
+        run: { ...gatedRun.run, openGate: null, status: 'running' },
+      },
+    })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(html, /mb-run__answer/, 'no stale answer is shown before one is given')
+  })
+})
+
+describe('Client: a run with no open gate', () => {
+  // The regression this guards: the decision block lost its `gate &&` guard in a rewrite,
+  // so a running, finished or cancelled run rendered an empty box with an approve button.
+  // The subject-line test stayed green because the line is null without a gate.
+  for (const status of ['running', 'finished', 'cancelled']) {
+    it(`offers no decision controls in the ${status} state`, () => {
+      const run = { ...finishedRun.run, status, stage: status === 'running' ? 'build' : 'done', position: 3, openGate: null }
+      const html = render(mountPanel({ project: '/p', data: { ...finishedRun, run } }).captured.tab, { mbSessionId: 's1' })
+      assert.doesNotMatch(html, /data-mb-run-gate/, 'no decision block without an open gate')
+      assert.doesNotMatch(html, /Утвердить план|Принять работу|На доработку/, 'and no buttons that decide nothing')
+      assert.doesNotMatch(html, /Комментарий к решению/, 'nor its comment field')
+    })
+  }
+})
+
+describe('Client: the stylesheet survives being served', () => {
+  // The live panel showed the state line as an empty outlined strip. The reason was not
+  // layout: `.mb-run__chip--done::before { content: '✓' }` put a backtick-quoted string
+  // holding a `'` inside the STYLES template literal, the whole client bundle failed to
+  // parse, and the browser kept the previous version. A string check cannot see that, so
+  // this test parses the bundle the way the browser does.
+  it('is a template literal that parses, with no stray interpolation', async () => {
+    const page = await readFile(bundle, 'utf8')
+    assert.doesNotThrow(() => new Function(page), 'the bundle parses the way the browser parses it')
+    const styles = /const STYLES = `([\s\S]*?)\n    `\n/.exec(page)
+    assert.ok(styles, 'the stylesheet literal is found')
+    // No separate "no backtick" assertion: the capture above stops at the first backtick,
+    // so such a check could never fail. `new Function` is what actually carries the guard.
+    assert.ok(styles[1].length > 1000, 'the captured sheet is the whole sheet, not a truncated stub')
+  })
+
+  it('keeps the stylesheet free of a quoted string that ends it early', () => {
+    // The mark used to be `content: '✓'` inside the literal: one glyph with an apostrophe
+    // in it broke the whole bundle. Markup carries the glyphs now; the sheet must still
+    // not close its own literal.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const css = instance.styles.STYLES
+    assert.ok(css.includes('.mb-run__gate'), 'the sheet is the real one')
+    assert.ok(css.length > 1000, 'the sheet is the whole sheet, not a stub cut at a stray backtick')
+  })
+
+  it('marks every stage in the route with its own glyph, so none is blank', () => {
+    // The live route read "✓ Уточнение ✓ План ✓ Утверждение плана ▸ Реализация ✓ Проверки …
+    // Приёмка": gate1 was shown as done, and the stage the run sits on had no mark at all.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const cases = { done: '✓', current: '▸', failed: '✕', todo: '○', future: '○', ahead: '○', skipped: '—' }
+    for (const [state, glyph] of Object.entries(cases)) {
+      const html = render(instance.components.RouteStep, {
+        stage: { stage: 'x', title: 'X', state }, first: true,
+      })
+      assert.equal((html.match(new RegExp(glyph)) || []).length, 1, `${state} draws ${glyph}`)
+    }
+    // A gate that was passed is a decision, and says so in the markup
+    const decided = render(instance.components.RouteStep, {
+      stage: { stage: 'gate1', title: 'Утверждение плана', state: 'done', kind: 'gate' }, first: false,
+    })
+    assert.match(decided, /mb-run__chip--mark-decision/)
+    assert.doesNotMatch(decided, /mb-run__chip--mark-done/, 'a decision is not reported as stage work')
+    // A class without a rule is the invisible-layout defect this repo has paid for before:
+    // the decision must differ from a finished stage in the stylesheet, not only in markup.
+    const css = instance.styles.STYLES
+    const rule = (name) => {
+      const m = new RegExp(`\\.${name} \\{[^}]*color: ([^;]+);`).exec(css)
+      return m ? m[1].trim() : null
+    }
+    assert.ok(rule('mb-run__chip--mark-decision'), 'the decision mark has a colour rule')
+    assert.notEqual(rule('mb-run__chip--mark-decision'), rule('mb-run__chip--done'),
+      'a decision is not painted like a finished stage')
+  })
+})
+
+describe('Client: what a decision is about', () => {
+  // The gate asks for a decision and, until this was added, said nothing about the thing
+  // being decided: at acceptance the evidence sat below the buttons, out of sight in the
+  // pane. These are the facts the run file already holds, in the block that asks.
+  const accepting = (overrides = {}) => ({
+    ...finishedRun,
+    run: {
+      ...finishedRun.run,
+      status: 'waiting', stage: 'gate2', stageTitle: 'Приёмка', position: 7,
+      openGate: { kind: 'gate2', question: 'Принять результат?' },
+      checks: { passed: true, command: 'scripts/test-all.sh', source: 'executed' },
+      review: { round: 1, verdict: 'approved', blocking: 0, notes: 6, by: 'reviewer' },
+      ...overrides,
+    },
+  })
+
+  it('puts the checks and the review inside the decision block, above the buttons', () => {
+    const { captured } = mountPanel({ project: '/p', data: accepting() })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    const gateAt = html.indexOf('data-mb-run-gate')
+    const subjectAt = html.indexOf('mb-run__subject')
+    const approveAt = html.indexOf('Принять работу')
+    assert.ok(gateAt >= 0 && subjectAt > gateAt, 'the subject is inside the block that asks')
+    assert.ok(subjectAt < approveAt, 'and above the buttons')
+    const subject = html.slice(subjectAt, approveAt)
+    assert.match(subject, /проверки пройдены/)
+    assert.match(subject, /ревью принято, замечаний 6/)
+  })
+
+  it('leads with the fact that answers the question when the review says no', () => {
+    // The state this run was in at review round 1: green checks, review refused. Leading
+    // with "проверки пройдены" under "Принять результат?" reads as the answer.
+    const data = accepting({
+      checks: { passed: true, command: 'scripts/test-all.sh', source: 'executed' },
+      review: { round: 1, verdict: 'changes', blocking: 3, notes: 10, by: 'reviewer' },
+    })
+    const html = render(mountPanel({ project: '/p', data }).captured.tab, { mbSessionId: 's1' })
+    const subject = /class="mb-run__subject">([^<]*)</.exec(html)
+    assert.ok(subject, 'the subject line is there')
+    assert.ok(subject[1].startsWith('ревью не принято'), subject[1])
+    assert.match(subject[1], /проверки пройдены/, 'the passing checks are still stated, second')
+  })
+
+  it('covers every combination of the two facts, not just the two all-bad and all-good cases', () => {
+    // A table, because the ordering is the whole point and a pair of hand-picked cases
+    // missed one: checks failing while the review approved led with the approval.
+    const cases = [
+      // checks, review, what the line must start with
+      [{ passed: true }, { verdict: 'approved', notes: 2 }, 'проверки пройдены'],
+      [{ passed: true }, { verdict: 'changes', blocking: 3 }, 'ревью не принято'],
+      [{ passed: false }, { verdict: 'approved', notes: 0 }, 'проверки упали'],
+      [{ passed: false }, { verdict: 'changes', blocking: 1 }, 'ревью не принято'],
+      [null, { verdict: 'approved', notes: 0 }, 'проверки не записаны'],
+      [{ passed: true }, null, 'ревью не проведено'],
+      [null, null, 'ревью не проведено'],
+    ]
+    for (const [checks, review, startsWith] of cases) {
+      const data = accepting({
+        checks: checks && { command: 'scripts/test-all.sh', source: 'executed', ...checks },
+        review: review && { round: 1, blocking: 0, by: 'reviewer', ...review },
+      })
+      const html = render(mountPanel({ project: '/p', data }).captured.tab, { mbSessionId: 's1' })
+      const subject = /class="mb-run__subject">([^<]*)</.exec(html)
+      assert.ok(subject, 'the subject is rendered')
+      assert.ok(subject[1].startsWith(startsWith),
+        `${JSON.stringify(checks)} / ${JSON.stringify(review)} → "${subject[1]}" should start with "${startsWith}"`)
+    }
+  })
+
+  it('leads with the failing side whichever side fails', () => {
+    const failedChecks = accepting({
+      checks: { passed: false, command: 'scripts/test-all.sh', source: 'executed' },
+      review: { round: 1, verdict: 'approved', blocking: 0, notes: 0, by: 'reviewer' },
+    })
+    const html = render(mountPanel({ project: '/p', data: failedChecks }).captured.tab, { mbSessionId: 's1' })
+    const subject = /class="mb-run__subject">([^<]*)</.exec(html)
+    assert.ok(subject[1].startsWith('проверки упали'), subject[1])
+  })
+
+  it('says a fact is missing rather than saying nothing', () => {
+    // At an acceptance gate, "no checks recorded" is itself the reason not to accept.
+    const { captured } = mountPanel({ project: '/p', data: accepting({ checks: null, review: null }) })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /проверки не записаны/)
+    assert.match(html, /ревью не проведено/)
+  })
+
+  it('separates a reported check from a measured one on that line too', () => {
+    const data = accepting({ checks: { passed: true, command: 'npx playwright test', source: 'reported' } })
+    const { captured } = mountPanel({ project: '/p', data })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /проверки заявлены/)
+  })
+
+  it("does not dress an agent's own review up as an independent one", () => {
+    const data = accepting({ review: { round: 1, verdict: 'approved', blocking: 0, notes: 0, by: 'self' } })
+    const { captured } = mountPanel({ project: '/p', data })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /самопроверка/)
+  })
+
+  it('tells the plan gate that the plan exists, and where to read it', () => {
+    const planDone = {
+      ...gatedRun,
+      run: {
+        ...gatedRun.run,
+        timeline: { createdAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:05:00Z',
+          spans: [{ stage: 'plan', status: 'done', at: '2026-12-06T10:01:00Z', ms: 60_000 }],
+          decisions: [], gateOpenedAt: null },
+      },
+    }
+    const { captured } = mountPanel({ project: '/p', data: planDone })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /План записан в файле задачи/)
+
+    const planMissing = { ...gatedRun, run: { ...gatedRun.run, timeline: { spans: [], createdAt: null, updatedAt: null } } }
+    const without = render(mountPanel({ project: '/p', data: planMissing }).captured.tab, { mbSessionId: 's1' })
+    assert.match(without, /План ещё не записан/)
+  })
+
+  it('names the button after what it does at every gate', () => {
+    const { captured } = mountPanel({ project: '/p', data: gatedRun })
+    const plan = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(plan, /Утвердить план/)
+
+    const acceptingHtml = render(mountPanel({ project: '/p', data: accepting() }).captured.tab, { mbSessionId: 's1' })
+    assert.match(acceptingHtml, /Принять работу/)
+
+    const atLimit = {
+      ...gatedRun,
+      run: { ...gatedRun.run, status: 'blocked', stage: 'build', position: 3,
+        openGate: { kind: 'limit', question: 'Дать ещё попытку?' } },
+    }
+    const limited = render(mountPanel({ project: '/p', data: atLimit }).captured.tab, { mbSessionId: 's1' })
+    assert.match(limited, /Дать ещё попытку/)
+    assert.match(limited, /Не надо, остановить/)
+    assert.doesNotMatch(limited, />Утвердить</, 'the attempt limit is never an approval')
+  })
+
+  it('keeps a free-text question as the subject, with no invented line', () => {
+    const asking = {
+      ...gatedRun,
+      run: { ...gatedRun.run, status: 'waiting', stage: 'build', position: 3,
+        openGate: { kind: 'question', question: 'Какую базу брать для проверки?' } },
+    }
+    const html = render(mountPanel({ project: '/p', data: asking }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Какую базу брать для проверки\?/)
+    assert.doesNotMatch(html, /mb-run__subject/, 'the question is already the subject')
+  })
+
+  it('draws no subject line when no gate is open', () => {
+    const html = render(mountPanel({ project: '/p', data: finishedRun }).captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(html, /mb-run__subject/)
+  })
+})
+
 describe('Client: the foot of the run', () => {
   /** A run still going, with no gate: the state the panel had no controls for. */
   const live = {
@@ -422,9 +669,9 @@ describe('Client: the foot of the run', () => {
     assert.match(html, /Перечитать/)
   })
 
-  it('leads a run stopped by the attempts to its decision', () => {
-    // A gated run longer than the pane put the gate out of sight; the foot of the card
-    // is always reachable, so it points at the decision instead of duplicating it.
+  it('keeps a run stopped by the attempts movable, and does not duplicate the decision', () => {
+    // The decision block is further up the card, so a second button in the foot that
+    // scrolled back to it only added an action nobody needed.
     const stopped = {
       ...gatedRun,
       run: { ...gatedRun.run, status: 'blocked', stage: 'build', stageTitle: 'Реализация', position: 3,
@@ -432,8 +679,8 @@ describe('Client: the foot of the run', () => {
     }
     const { captured } = mountPanel({ project: '/p', data: stopped })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /К решению/)
-    assert.match(html, /data-mb-run-gate="true"/, 'the action has somewhere to scroll to')
+    assert.doesNotMatch(html, /К решению/, 'the foot no longer repeats the decision block')
+    assert.match(html, /data-mb-run-gate="true"/)
     assert.match(html, /Возобновить стадию/)
   })
 

@@ -453,6 +453,58 @@ class GateTests(unittest.TestCase):
         self.assertEqual(state["status"], "cancelled")
 
 
+class PipelineIntegrityTests(unittest.TestCase):
+    """A false fact a run recorded while nothing had been implemented.
+
+    Found on a real task (`gate-subject`): the documented `start <project>` form wrote no
+    run at all and still exited 0, so the caller read success.
+    """
+
+    def setUp(self) -> None:
+        self.run = Run()
+
+    def tearDown(self) -> None:
+        self.run.close()
+
+    def _run_to_build(self) -> None:
+        self.run.ok("done")
+        self.run.ok("done")
+        self.run.ok("answer", "--choice", "approve")
+
+    def test_the_documented_start_form_actually_starts(self):
+        # The README, the procedures and the panel all write the project first. These
+        # tests use the other order, so only this one guards the documented form.
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "memory-bank").mkdir()
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "start", str(project),
+                 "--title", "Документированная форма", "--mode", "task", "--level", "2"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            files = list((project / "memory-bank" / ".run").glob("*.json"))
+            self.assertEqual(len(files), 1, "start must write the run it was asked for")
+
+    def test_start_is_refused_without_a_title(self):
+        # A run with no name is not what the caller asked for, and the old parse wrote
+        # nothing at all — indistinguishable from success. A refusal is the honest answer.
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "memory-bank").mkdir()
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "start", str(project), "--mode", "task", "--level", "2"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("--title", result.stderr)
+
+    def test_a_build_with_work_behind_it_closes_as_before(self):
+        self._run_to_build()
+        self.run.ok("done", "--note", "реализовано, 6 тестов")
+        self.assertEqual(self.run.state()["stage"], "checks")
+
+
 class QuickModeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.run = Run(mode="quick", level=1)

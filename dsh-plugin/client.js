@@ -93,16 +93,17 @@ window.__ModuleLoader__.load({
       .mb-run__step { display: inline-flex; align-items: center; gap: 4px; }
       .mb-run__chip { white-space: nowrap; }
       .mb-run__chip--done { color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__chip--done::before { content: '✓'; margin-right: 4px;
-        color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      /* A passed gate is a decision, not a stage of work: same tick, so the route reads as
+         one row, but a different ink — a decision was somebody's act, and the neutral grey
+         every finished stage uses is exactly what this has to be told apart from. */
+      .mb-run__chip--mark-decision { color: var(--dsw-alias-brand-primary, #2563eb); }
+      .mb-run__chip--mark-decision::before { color: var(--dsw-alias-brand-primary, #2563eb); }
       /* The stage being worked on right now: no tick, so "now" is the absence of a mark
          the eye already learned, plus weight and the primary colour. */
       .mb-run__chip--current { color: var(--dsw-alias-brand-primary, #2563eb); font-weight: 600; }
-      .mb-run__chip--current::before { content: '▸'; margin-right: 4px; }
       .mb-run__chip--ahead { color: var(--dsw-alias-label-primary, inherit); }
       .mb-run__chip--future { color: var(--dsw-alias-label-secondary, #5b636e); opacity: .6; }
       .mb-run__chip--failed { color: var(--dsw-alias-state-error-primary, #c0392b); }
-      .mb-run__chip--failed::before { content: '✕'; margin-right: 4px; }
       .mb-run__chip--skipped { opacity: .5; text-decoration: line-through; }
 
       /* The gate: the one thing asking for a decision, so it gets the accent edge. */
@@ -112,6 +113,12 @@ window.__ModuleLoader__.load({
         border-radius: var(--dsw-radius-md, 8px); padding: 16px;
         display: flex; flex-direction: column; gap: 12px; }
       .mb-run__gate-title { font-size: 14px; line-height: 22px; font-weight: 600; }
+      /* The subject of the decision: a caption over the question, one step below body text
+         because it is context, not the ask. Secondary ink, the same one every muted
+         statement on this panel uses: as primary text it read as a second heading and
+         pushed the question down. */
+      .mb-run__subject { font-size: 13px; line-height: 20px; overflow-wrap: anywhere;
+        color: var(--dsw-alias-label-secondary, #5b636e); }
 
       .mb-run__actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
       .mb-run__btn { font-family: inherit; font-size: 14px; padding: 0 16px; line-height: 32px;
@@ -130,6 +137,8 @@ window.__ModuleLoader__.load({
       .mb-run__input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2563eb); outline-offset: 1px; }
 
       /* Facts: label and value on one line, aligned, never a run-on sentence. */
+      /* Whatever an command answered is shown as written: its line breaks are part of it. */
+      .mb-run__answer { white-space: pre-wrap; overflow-wrap: anywhere; }
       .mb-run__facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; }
       .mb-run__fact-label { color: var(--dsw-alias-label-secondary, #5b636e); white-space: nowrap; }
       .mb-run__fact-value { overflow-wrap: anywhere; }
@@ -260,15 +269,20 @@ window.__ModuleLoader__.load({
 
     /** One stage on the route: the connector belongs to the step, so a wrap keeps it attached. */
     function RouteStep({ stage, first }) {
+      // Every stage carries its mark in the markup, not only half of them through CSS: a
+      // chip with no glyph read as a blank stage, and a decided gate in the "done" colour
+      // read as done work. A gate that was passed is still a decision someone made.
+      const mark = stage.kind === 'gate' && stage.state === 'done' ? 'decision' : stage.state
+      const MARK = { done: '✓', decision: '✓', current: '▸', failed: '✕', skipped: '—' }
       const stateClass = `mb-run__chip--${stage.state}`
       return h('span', {
         className: first ? 'mb-run__step mb-run__step--first' : 'mb-run__step',
         role: 'listitem', 'data-stage': stage.stage, 'data-state': stage.state,
       },
         h('span', {
-          className: `mb-run__chip ${stateClass}`,
+          className: `mb-run__chip ${stateClass} mb-run__chip--mark-${mark}`,
           title: stage.attempt && stage.attempt.note ? stage.attempt.note : stage.title,
-        }, stage.title))
+        }, MARK[mark] || '○', ' ', stage.title))
     }
 
     /** Where the run stands, as data. Re-read on demand; nothing here is derived by guesswork. */
@@ -325,7 +339,8 @@ window.__ModuleLoader__.load({
           if (attempt && attempt.status === 'skipped') state = 'skipped'
           if (attempt && attempt.status === 'failed') state = 'failed'
           if (s.stage === 'done') state = run.status === 'finished' ? 'done' : 'ahead'
-          return { ...s, state, attempt }
+          const kind = s.stage.startsWith('gate') || s.stage === 'question' ? 'gate' : 'stage'
+          return { ...s, state, attempt, kind }
         })
       }, [run])
 
@@ -380,13 +395,6 @@ window.__ModuleLoader__.load({
             : gate.kind === 'limit' ? 'Попытки исчерпаны'
               : 'Нужен ответ')
         : null
-
-      const revealGate = () => {
-        const found = typeof document !== 'undefined'
-          && document.querySelector('[data-mb-run-gate]')
-        if (found && typeof found.scrollIntoView === 'function') found.scrollIntoView({ block: 'start' })
-        else if (found && typeof found.focus === 'function') found.focus()
-      }
 
       // How long the whole run took, as the file recorded it: the sum of what the runner
       // measured, not the axis of the chart (which also spans the waiting).
@@ -444,13 +452,6 @@ window.__ModuleLoader__.load({
       // nothing to press. The labels stay neutral on purpose — "Продолжить" under a
       // stage in progress read as "start it", which the panel must not suggest.
       const footer = h('div', { className: 'mb-run__actions mb-run__actions--foot' },
-        // A gate can open between two reads of the file; this scrolls to it, so a
-        // decision is reachable even when the card is taller than the pane.
-        gate && h('button', {
-          className: 'mb-run__btn', type: 'button',
-          onClick: () => revealGate(),
-          title: 'Прокрутить карточку к блоку решения',
-        }, 'К решению'),
         canReplay && h('button', {
           className: 'mb-run__btn', type: 'button',
           disabled: Boolean(pending), onClick: () => decide('resume'),
@@ -538,6 +539,14 @@ window.__ModuleLoader__.load({
 
         gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle, 'data-mb-run-gate': 'true' },
           h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
+          // What is being decided, above the question. The question names the act
+          // ("the plan" — approve it); a person still has to remember what is in that
+          // plan or what the work proved. At an acceptance gate the evidence was the last
+          // thing below the card, so the screen asked for a decision it did not let
+          // anyone make informed. One line, and none for a question — there the question
+          // is the subject.
+          gate.kind !== 'question' && h('div', { className: 'mb-run__subject' },
+            gateSubject(run)),
           gate.question && h('div', { className: 'mb-run__muted' }, gate.question),
           gate.kind === 'question'
             ? h('div', { className: 'mb-run__faint' },
@@ -549,17 +558,24 @@ window.__ModuleLoader__.load({
                 onChange: (e) => setComment(e.target.value),
               }),
               h('div', { className: 'mb-run__actions' },
+                // The attempt limit is not an acceptance: "Утвердить" there asks a person
+                // to agree to something the label does not name.
                 h('button', {
                   className: 'mb-run__btn mb-run__btn--primary', type: 'button',
                   disabled: Boolean(pending), onClick: () => decide('approve'),
-                }, pending === 'approve' ? '…' : (gate.kind === 'gate2' ? 'Принять' : 'Утвердить')),
+                }, pending === 'approve' ? '…' : approveLabel(gate.kind)),
                 h('button', {
                   className: 'mb-run__btn', type: 'button',
                   disabled: Boolean(pending), onClick: () => decide('reject'),
-                }, pending === 'reject' ? '…' : 'На доработку')),
+                }, pending === 'reject' ? '…' : (gate.kind === 'limit' ? 'Не надо, остановить' : 'На доработку')),
               gate.kind === 'limit' && h('div', { className: 'mb-run__faint' },
-                'Продолжить — значит дать ещё одну попытку реализации.'))),
-        answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
+                'Продолжить — значит дать ещё одну попытку реализации.')))),
+        // The command's answer is raw runner output: one paragraph said gate2 → approve … and
+        // then, in the same run-on sentence, "Агент получил задачу и начинает стадию". It is
+        // two facts and it reads as two lines; pre-wrapped text keeps them apart.
+        answer && h('div', {
+          className: answer.kind === 'error' ? 'mb-run__err mb-run__answer' : 'mb-run__muted mb-run__answer',
+        }, answer.text),
 
         (run.checks || run.review) && h('div', { className: 'mb-run__facts' },
           run.checks && h(React.Fragment, null,
@@ -679,6 +695,61 @@ window.__ModuleLoader__.load({
       // rather than above them.
       out.sort((a, b) => (a.index < 0 ? order.length : a.index) - (b.index < 0 ? order.length : b.index))
       return out
+    }
+
+    /**
+     * The primary action's own name. One function, because the buttons and the sentence
+     * under them used to disagree: at the attempt limit the label said "Утвердить" while
+     * the line beneath explained that this grants another implementation attempt.
+     */
+    function approveLabel(kind) {
+      if (kind === 'gate1') return 'Утвердить план'
+      if (kind === 'gate2') return 'Принять работу'
+      if (kind === 'limit') return 'Дать ещё попытку'
+      return 'Утвердить'
+    }
+
+    /**
+     * What is being decided, in one line, from what the run file actually holds.
+     *
+     * The question above it names the act and no more, so a person had to remember the
+     * plan or scroll past the decision down to the evidence. This is not a summary of the
+     * work — the panel cannot judge the work — it is the facts a decision needs and the
+     * run already recorded: that the plan was written, and what the work proved. A
+     * missing fact says it is missing: at an acceptance gate that is itself the reason
+     * not to accept.
+     */
+    function gateSubject(run) {
+      const kind = run.openGate && run.openGate.kind
+      if (kind === 'gate2') {
+        const checks = run.checks
+        const review = run.review
+        // Checks first is the wrong order: a green check run followed by a review that
+        // says no reads as "passed" — the question is "accept the work?", and the fact
+        // that answers it must come first. So the disqualifying side leads.
+        const checkSays = !checks ? 'не записаны'
+          : !checks.passed ? 'упали'
+            : checks.source === 'reported' ? 'заявлены' : 'пройдены'
+        const reviewSays = !review ? 'не проведено'
+          : review.verdict === 'approved' ? `принято, замечаний ${review.notes || 0}`
+            : `не принято: ${review.blocking} блокирующих`
+        // An agent's own review is not an independent one, and the line never presents it
+        // as such.
+        const self = review && review.by === 'self' ? ', самопроверка' : ''
+        const reviewBad = !review || review.verdict !== 'approved'
+        const checkPhrase = `проверки ${checkSays}`
+        const reviewPhrase = `ревью ${reviewSays}${self}`
+        // Whichever side argues against approving leads; with both good, the checks do.
+        if (reviewBad) return `${reviewPhrase} · ${checkPhrase}`
+        return `${checkPhrase} · ${reviewPhrase}`
+      }
+      if (kind === 'gate1') {
+        const done = (run.timeline && run.timeline.spans) || []
+        return done.some((span) => span.stage === 'plan' && span.status === 'done')
+          ? 'План записан в файле задачи: фазы, файлы и критерии проверки.'
+          : 'План ещё не записан в файле задачи — его текст есть в чате.'
+      }
+      return null
     }
 
     /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
@@ -976,8 +1047,8 @@ window.__ModuleLoader__.load({
       name: 'mb-run',
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
-      components: { TaskCard, BacklogPicker, RunTimeline },
-      helpers: { stageIntervals, duration },
+      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.

@@ -469,6 +469,19 @@ describe('Host: starting work', () => {
     assert.equal(call.woken[0].source.kind, 'mb-run')
   })
 
+  it('asks for a name instead of starting an unnamed run', async () => {
+    // The script requires --title; a bare /start used to build the command without one.
+    // Asking is the honest answer, and nothing is created or woken.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start')
+    const result = await call.call()
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, /Назовите задачу/)
+    assert.equal(call.woken.length, 0)
+    assert.equal(existsSync(path.join(root, 'memory-bank', '.run')) ? (await readdir(path.join(root, 'memory-bank', '.run'))).length : 0, 0)
+  })
+
   it('refuses a second run and names the one that holds the project', async () => {
     const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n- **TD-8** — Другая.\n' })
     after(() => rm(root, { recursive: true, force: true }))
@@ -606,6 +619,26 @@ describe('Host: finish and the command grammar', () => {
 describe('Host: the tools the model calls', () => {
   let tools
   before(() => { ({ tools } = mount()) })
+
+  it('advances the run through the tool, in the argument order the script reads', async () => {
+    // The tool and the command line are two callers of the same script, and the script
+    // used to read only one of their two argument orders: `mb_run done` sent
+    // `done <project>` and a start sent `<project>` before the command. Both must work,
+    // and a start must actually produce the run rather than exiting 0 with nothing.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const exec = { agent: { session: { header: { cwd: root } }, followup() {} } }
+    const started = await tools.mb_run.execute({ action: 'start', title: 'Задача' }, exec)
+    assert.ok(started, 'start returned a run')
+
+    const dir = path.join(root, 'memory-bank', '.run')
+    const state = async () => JSON.parse(await readFile(path.join(dir, (await readdir(dir))[0]), 'utf8'))
+    assert.equal((await state()).stage, 'van')
+
+    const done = await tools.mb_run.execute({ action: 'done', note: 'разведка сделана' }, exec)
+    assert.ok(done)
+    assert.equal((await state()).stage, 'plan')
+  })
 
   it('declares the output the tool registry requires', () => {
     for (const name of ['mb_status', 'mb_run']) {

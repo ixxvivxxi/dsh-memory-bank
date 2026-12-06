@@ -49,7 +49,7 @@ mb-go <task> и сразу делай всё до архива   # see § If the
 Execute [mb-van](../mb-van/SKILL.md) with the task text: read the real code, read
 `memory-bank/lessons.md`, check the backlog for a matching item, resolve blocking ambiguity per
 VAN Step 2.6. Then choose the level (VAN Step 3) and the mode (VAN Step 4.5) and record them with
-`mb-run.py start --mode <mode> --level <n>`.
+`mb-run.py start <project> --title "<the task in a few words>" --mode <mode> --level <n>`.
 
 Do not skip VAN to "save time". The mode is the most consequential decision in the run, and it is
 only as good as the code you have read: a task that looks like a `quick` typo and turns out to
