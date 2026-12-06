@@ -667,12 +667,34 @@ export function apply(ctx, config = {}) {
                 + 'Закройте его в панели или завершите командой mb-run.py finish — и начните новый.',
             }
           }
+          // `start <ID> --mode bug --level 2`: the mode and the level belong to the
+          // decision VAN made, and the panel used to overwrite that decision with a
+          // fixed task/2. The words are stripped before the title is computed, so a
+          // long title is not silently truncated by its own flags.
+          let mode = 'task'
+          let level = 2
+          const modeFlag = /(?:^|\s)--mode[=\s]+(\w+)(?=\s|$)/.exec(rest)
+          if (modeFlag) mode = modeFlag[1]
+          const levelFlag = /(?:^|\s)--level[=\s]+(\d+)(?=\s|$)/.exec(rest)
+          // Levels are 1-4 by schema. A value outside that range is refused here rather
+          // than passed on and rejected by the runner, so the panel names the problem.
+          if (levelFlag) {
+            level = Number(levelFlag[1])
+            if (![1, 2, 3, 4].includes(level)) {
+              return { kind: 'error', text: `уровень сложности — 1, 2, 3 или 4, а не ${levelFlag[1]}` }
+            }
+          }
+          const bare = rest
+            .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
+            .replace(/(?:^|\s)--level[=\s]+\d+(?=\s|$)/, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
           // A bare id is enough: the record holds the name, so nobody has to retype it.
-          const idOnly = /^[A-Z]{1,6}-\d+$/i.test(rest)
-          let title = rest
+          const idOnly = /^[A-Z]{1,6}-\d+$/i.test(bare)
+          let title = bare
           if (idOnly) {
-            const found = (await readBacklog(project, 500)).items.find((entry) => entry.id === rest.toUpperCase())
-            title = found ? `${found.id} — ${found.title}` : rest
+            const found = (await readBacklog(project, 500)).items.find((entry) => entry.id === bare.toUpperCase())
+            title = found ? `${found.id} — ${found.title}` : bare
             // The backlog is the project's own record that this work is held. Starting
             // it anyway would contradict the file the panel is showing.
             if (found && found.blocked) {
@@ -683,7 +705,7 @@ export function apply(ctx, config = {}) {
               }
             }
           }
-          const argv = ['start', project, '--mode', 'task', '--level', '2']
+          const argv = ['start', project, '--mode', mode, '--level', String(level)]
           if (title) argv.push('--title', title)
           const result = await runScript(argv)
           if (result.code !== 0) return { kind: 'error', text: result.stderr }

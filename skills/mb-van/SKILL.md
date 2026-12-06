@@ -269,10 +269,25 @@ here, once, is what stops a one-line fix from paying for a plan, a gate and an a
 | `epic` | Multi-phase, cross-cutting, or touching shared state | van → plan → creative → **gate1** → build → checks → review → **gate2** → reflect → done |
 | `refactor` | Restructuring with behaviour unchanged | van → plan → build → checks → review → **gate2** → reflect → done. Tests stay green before *and* after; test files are not edited |
 
-Default mapping from the level: **1 → `quick`, 2 → `bug` or `task`, 3 → `task` or `epic`,
-4 → `epic`.** Use the explicit symptom/scope rules above to break a tie; when two modes are
-plausible, take the stricter one — an unnecessary gate costs one question, a missing one costs a
-review of code nobody approved.
+**What the task changes picks the mode; the level only repeats the answer.** Read the mode from the
+scope rules above, then check it against the level — never the other way round. A level rates how much
+work there is, and "level 3" says nothing about whether a person must approve the plan:
+
+| The task changes | Mode, whatever the level |
+|---|---|
+| A schema, a migration, a permission, another service, or public behaviour a person can see and use for the first time | `task`, or `epic` when it is cross-cutting **(its own approval)** |
+| A defect with a reproducible symptom | `bug` |
+| Restructuring with behaviour unchanged | `refactor` |
+| Look, copy, documents, tests or configuration, in one to three files, behaviour unchanged | `quick` |
+
+A level that disagrees with the change is a signal that one of the two was read wrong: a level-3 task
+that only restyles one screen is `quick` (or `bug` if it fixes something visible), and a level-2 task
+that adds a column to the database is `task`. When two modes are still plausible after that, take the
+stricter one — an unnecessary gate costs one question, a missing one costs a review of code nobody
+approved.
+
+The project's adapter **§ Modes** may settle the choice itself (`mode_by_change`); where it does, the
+adapter wins and this table only supplies the default.
 
 The user can override the mode in the invocation (`mb-van --quick <task>`, "small, don't bother me"):
 their word wins, recorded in the task file.
@@ -289,7 +304,7 @@ After analysis, state:
 >
 > - **`quick` / `bug`:** continue without asking — `/mb-go` drives the route, or run the stages in order.
 > - **`task` / `epic` / `refactor`:** you decide at the gate; `/mb-go` stops there for you.
-> - **Level 3 — new user-visible feature:** `/mb-feature` when the adapter enables it (assess → implement → tests → verify → docs).
+> - **A task that creates or significantly changes a user-visible screen:** `/mb-feature` when the adapter enables it (assess → implement → tests → verify → docs) — decided by what the task builds, not by its level.
 
 The next command is `/mb-go` unless the user wants to drive stage by stage: it runs the same route
 autonomously up to the first decision that is genuinely theirs.

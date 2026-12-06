@@ -309,6 +309,54 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("not part of mode", refusal.stderr)
 
 
+class ModeRouteTests(unittest.TestCase):
+    """The mode decides what a decision costs.
+
+    VAN used to read the mode off the level, so a level-3 restyle of one file paid a plan
+    gate and an acceptance gate it never needed. The mode is now chosen by what the task
+    changes, and these tests hold the state machine to the consequence: a mode without
+    gates must never open one.
+    """
+
+    def run_in(self, mode: str, level: int) -> Run:
+        run = Run(mode=mode, level=level)
+        self.addCleanup(run.close)
+        return run
+
+    def test_a_restyle_that_only_quick_mode_allows_never_waits_for_a_person(self):
+        run = self.run_in("quick", 3)
+        self.assertEqual(run.state()["stage"], "build", "quick starts at implementation")
+        run.ok("done")
+        run.pass_checks()
+        run.ok("done")
+        state = run.state()
+        self.assertEqual(state["stage"], "review", "no plan gate was opened on the way")
+        self.assertIsNone(state["gate"])
+
+    def test_a_plan_change_is_a_task_and_does_wait(self):
+        run = self.run_in("task", 2)
+        run.ok("done")
+        run.ok("done")
+        self.assertEqual(run.state()["stage"], "gate1")
+        self.assertEqual(run.state()["status"], "waiting")
+
+    def test_a_refactor_keeps_its_acceptance_gate(self):
+        run = self.run_in("refactor", 2)
+        self.assertEqual(run.state()["mode"], "refactor")
+        run.ok("done")
+        run.ok("done")
+        self.assertEqual(run.state()["stage"], "build", "refactor has no plan gate")
+        run.ok("done")
+        run.pass_checks()
+        run.ok("done")
+        run.ok("enter", "--stage", "review")
+        run.ok("review", "--file", str(run.verdict()))
+        run.ok("done")
+        state = run.state()
+        self.assertEqual(state["stage"], "gate2", "acceptance is still a person's decision")
+        self.assertEqual(state["status"], "waiting")
+
+
 class LimitTests(unittest.TestCase):
     def setUp(self) -> None:
         self.run = Run(mode="bug", level=2)

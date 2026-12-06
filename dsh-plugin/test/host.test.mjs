@@ -310,6 +310,43 @@ describe('Host: starting work', () => {
     assert.equal(call.woken.length, 1, 'the agent must be woken, or no work starts')
   })
 
+  it('starts in the mode the caller named, not in a fixed one', async () => {
+    // VAN decides the mode; the panel used to overwrite that decision with task/2, so
+    // a look-only correction paid an approval gate it never needed. The route in the run
+    // file is the evidence: `quick` starts at build, `task` at van with a plan gate.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Починить шапку.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await invocation(root, 'start TD-7 --mode quick --level 1').call()
+    assert.equal(result.kind, 'success')
+    const state = JSON.parse(await readFile(path.join(root, 'memory-bank', '.run', 'td-7.json'), 'utf8'))
+    assert.equal(state.mode, 'quick')
+    assert.equal(state.level, 1)
+    assert.equal(state.stage, 'build', 'a quick run has no plan and no gate to wait behind')
+    assert.equal(state.title, 'TD-7 — Починить шапку.', 'the flags are not part of the title')
+  })
+
+  it('refuses a level outside 1-4 instead of starting a malformed run', async () => {
+    // The first parser read one digit, so "--level 33" set 3 and left "--level 33" in
+    // the title. Levels are 1-4 by schema, so the panel must not start anything with a
+    // level the run file would refuse half a second later.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await invocation(root, 'start новая задача --level 33').call()
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, /1, 2, 3 или 4/)
+  })
+
+  it('keeps its documented default for a bare start', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await invocation(root, 'start новое название').call()
+    const files = await readdir(path.join(root, 'memory-bank', '.run'))
+    const state = JSON.parse(await readFile(path.join(root, 'memory-bank', '.run', files[0]), 'utf8'))
+    assert.equal(state.mode, 'task')
+    assert.equal(state.level, 2)
+    assert.equal(state.title, 'новое название')
+  })
+
   it('queues a message the session can replay: id, role and source', async () => {
     const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
     after(() => rm(root, { recursive: true, force: true }))

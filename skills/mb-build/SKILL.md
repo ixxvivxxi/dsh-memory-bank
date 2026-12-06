@@ -98,14 +98,14 @@ Exceptions, both stated in the response so the record shows them:
 
 Do not re-run a test repeatedly to "check it is stable". Flake handling is not BUILD's job.
 
-### Level 1 — Quick Fix
+### Level 1 — Small, one targeted change
 1. Complete Step 2.5 (root cause) and read the relevant code
 2. Implement the targeted fix at the cause Step 2.5 named
 3. Run the checks covering the changed area
 4. Verify the original symptom is gone — re-run its reproduction, not just the suite
 5. → Continue to Step 4
 
-### Level 2 — Simple Enhancement
+### Level 2 — Contained change, one area
 1. Review the build plan from the task file
 2. **Print a checklist** of all plan steps before starting — verify each is ticked off before moving to Step 4
 3. For each backend step: implement the change following the project's existing module pattern
@@ -115,7 +115,7 @@ Do not re-run a test repeatedly to "check it is stable". Flake handling is not B
 7. Update the task file with progress
 8. → Continue to Step 4
 
-### Level 3–4 — Feature / System
+### Level 3–4 — Multi-phase change
 
 Work phase by phase as defined in the plan. For **each phase**:
 
