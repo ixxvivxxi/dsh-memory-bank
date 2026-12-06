@@ -1,11 +1,11 @@
 ---
 name: mb-feature
-description: "Full-stack feature orchestrator: assess requirement vs existing code, implement backend then frontend, write checks, verify in a browser, update docs and release history."
+description: "Full-stack feature orchestrator: assess requirement vs existing code, implement backend then frontend, write checks, verify on screen, update docs and release history."
 ---
 
 # FEATURE — Full-Stack Feature Orchestrator
 
-Orchestrates end-to-end feature implementation: reads the requirement and the existing code, decides what to change, implements backend and frontend, writes checks, verifies in the browser, and updates documentation plus the release/changelog entry — in one command.
+Orchestrates end-to-end feature implementation: reads the requirement and the existing code, decides what to change, implements backend and frontend, writes checks, verifies on screen, and updates documentation plus the release/changelog entry — in one command.
 
 **Read `memory-bank/workflow.md` first.** This procedure is deliberately stack-agnostic; the adapter supplies everything concrete:
 
@@ -118,13 +118,14 @@ When a critical user journey changed, also add or extend an end-to-end scenario 
 
 All listed checks must pass before Step 6.
 
-## Step 6: Browser Verification
+## Step 6: Visual Verification
 
-**Not optional. Never claim "tested" without opening a browser.**
+**Not optional. Never claim "tested" without seeing the screen** — by browser driver, or on the desktop when
+the browser cannot see it. Which one applies is BUILD Step 5.0; this procedure does not restate it.
 
 Check whether the dev server is running per the adapter's **§ Environment**. If not, tell the user the exact start command from it.
 
-Walk the golden path in a real browser and record what you saw:
+Walk the golden path on the instrument BUILD Step 5.0 chose — a real browser, or the desktop when the browser cannot see the screen — and record what you saw:
 
 | Check | Pass |
 |-------|------|
@@ -137,14 +138,18 @@ Walk the golden path in a real browser and record what you saw:
 
 Fix all issues before Step 7. Take a screenshot to confirm.
 
-If no browser is available, state explicitly: **"Браузер недоступен — UI-проверка пропущена."**
+If no browser is available, this is **not** automatically a skipped check — run the triage below first;
+"Браузер недоступен — UI-проверка пропущена" is the outcome only when the triage itself lands on nothing
+that can see the screen.
 
-**If the screen cannot be reached by a browser driver** (a native window, a desktop app, a panel that
-lives inside the Host), the `computer_*` tools may stand in — under [mb-build](../mb-build/SKILL.md)
-Step 5 § "Desktop control": ask before the first action, convert coordinates as
-`region_xy + image_xy * scale_xy`, screenshot after the action, never type secrets or confirm a
-destructive dialog. A refusal or no answer means the UI check is **skipped with its reason**, exactly
-like the no-browser case.
+**Choose the instrument deliberately** — the triage is [mb-build](../mb-build/SKILL.md) Step 5.0, and it
+also says what a green Playwright run does **not** cover when the change touches interaction. Read it there;
+do not re-derive it here.
+
+When the instrument is the desktop, the rules are [mb-build](../mb-build/SKILL.md) Step 5 § "Desktop
+control" — including that it must be asked for. A refusal or no answer means the UI check is **skipped with
+its reason**, and that reason is recorded as what it is: the person declined, not that no instrument
+existed.
 
 ## Step 7: Docs + Release History
 
@@ -186,9 +191,10 @@ FEATURE — <Module> / <Screen>
   ✅ <test paths> (N тестов) · Запуск: <command>
   ✅ e2e (если добавлялся)
 
-Браузер:
-  ✅ <url> — [краткое описание проверок + скриншот]
-  (или: браузер недоступен — UI-проверка пропущена)
+Экран:
+  ✅ <инструмент: playwright | desktop> — [что проверено + скриншот]
+  (или: ни один инструмент не видит экран — визуальная проверка заменена приёмочным прогоном из § Checks, причина: <...>)
+  (или: проверка на экране была предложена, но пользователь отказался)
 
 Docs:
   ✅ <документ> — обновлён

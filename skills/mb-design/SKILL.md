@@ -117,11 +117,14 @@ The comparison is an **artifact check** — two images at a known width — or i
 browser cannot be driven, say the visual comparison was skipped and why; do not describe the code as
 matching.
 
-**This job runs standalone and does not go through mb-build**, so it needs its own gate on the screen:
-if a browser cannot reach the page and you want a `computer_*` screenshot or any real input instead, the
-rule is [mb-build](../mb-build/SKILL.md) § Step 5 "Desktop control" — **ask first**, always, because this
-procedure grants no exception of its own. Without a yes, record the comparison as skipped with the
-reason.
+**This job runs standalone and does not go through mb-build**, so **apply
+[mb-build](../mb-build/SKILL.md) Step 5.0 yourself** — read the triage there; this file does not restate it.
+The one thing particular to this job: a design file has no URL either way, so the `openpencil` export is
+always the comparison artifact, and the implementation side is the one whose instrument you are choosing.
+
+When the desktop is that instrument, the rule is [mb-build](../mb-build/SKILL.md) § Step 5 "Desktop
+control" — **ask first, always**, because this procedure grants no exception of its own. Without a yes,
+record the comparison as skipped with the reason.
 
 ### Job C — check the design itself
 

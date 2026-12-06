@@ -75,7 +75,11 @@ default. Two rules hold everywhere:
 
 Not every item applies to every change; the reviewer names, for each applicable one, *where in the
 code it is handled* and *what could break it*. This list exists because the expensive defects live
-at the seams, not in the happy path:
+at the seams, not in the happy path.
+
+Skipping an item needs a reason, and "it does not apply" is a judgement, not a formality — say why the
+change cannot reach it. Two rows may not be skipped silently: **Tests**, and **The verification itself**
+whenever the task changed anything a user can reach.
 
 | Risk | The question |
 |---|---|
@@ -87,6 +91,7 @@ at the seams, not in the happy path:
 | **Permissions and data** | Access to someone else's rows, input validation, compatibility with old data and migrations. |
 | **Specification drift** | Compared with the plan and success criteria: not done, done differently, or done beyond scope. |
 | **Tests** | Missing or fake tests for the new behaviour — a test that would pass with the change reverted proves nothing. |
+| **The verification itself** | Read what the task file records about *how* the screen was checked, not just that it was. Was the instrument the one BUILD Step 5.0's triage allows for that screen, or a convenient one? If the desktop was used, what was the stated reason, and does it survive one question — is the screen genuinely unreachable, or was the driver merely broken? Which interactive behaviours were named as unverified, and were any named at all? A task that says "проверено" without saying with what is not evidence. |
 | **Security** | Injection, secrets in logs, missing authorization on a new route. |
 | **Design parity** | When the plan named a design file and node IDs: does the implementation match that frame — layout, type, colour, copy? The evidence is two artifacts at the same width, not an impression ([mb-design](../mb-design/SKILL.md) Job B). A design difference the plan did not mention is `blocking` only if the adapter's **§ Дизайн / OpenPencil** says the design is the source of truth; otherwise it is a `note`. |
 

@@ -4,6 +4,8 @@
 
 ## Recently Completed
 
+- **2026-12-06** — Осознанный выбор инструмента проверки: трёхступенчатая триаза + живые данные
+  (`task`, level 2). Рефлексия: [reflection-instrument-choice.md](reflection/reflection-instrument-choice.md).
 - **2026-12-04** — Проверка на экране через `computer_use`: шаг добавлен, спрашивать обязательно
   (`task`, level 1). Рефлексия: [reflection-desktop-check.md](reflection/reflection-desktop-check.md).
 - **2026-12-04** — Панель не прокручивалась: обрезался низ (`bug`, level 1). Рефлексия:

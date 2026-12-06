@@ -168,11 +168,64 @@ Write to the target the adapter's **§ Policies** names. It may be a `CHANGELOG.
   - Checks: <N tests>
 ```
 
-## Step 5: Browser Verification (Level 2–4 with frontend changes)
+## Step 5: Visual Verification (Level 2–4 with frontend changes)
 
 **This step is mandatory, and "the dev server was not running" is not a reason to skip it — it is a reason
 to start it.** The adapter's § Environment names the start procedure; use it. Reporting "UI not verified,
 app was not running" leaves a defect that no test in this workflow catches.
+
+### Step 5.0: Choose the instrument — deliberately, and say which
+
+Verification is only worth what the instrument can see. Pick one **on purpose**, in this order, and write
+the choice and its reason into the task file before acting. An instrument chosen by drifting into it (the
+server was down, the selector broke, the page looked fine in a screenshot) is not a choice.
+
+**1 — Playwright (or the project's browser driver), whenever a browser can reach the screen.** It is
+repeatable, it leaves a runnable artifact, and it can assert rather than glance. A web screen with a URL is
+always this case. "Playwright is awkward here" is not "impossible" — see the rule below.
+
+**2 — Desktop (`computer_*`) when the browser cannot *see* this screen at all.** The test is about
+**reach**, not about difficulty, and not about quality:
+
+- there is no URL: a native window, a desktop app, a panel that lives inside a host process;
+- the screen exists only behind a real login, a native dialog, or a compositor surface the driver cannot
+  attach to (a portal consent prompt, an OS-level permission, a file picker owned by the desktop);
+- the input has to cross **out of the page** — a drag between two windows, a global hotkey, a system tray
+  interaction, an OS-level permission prompt.
+
+None of these is "Playwright is awkward": a browser driver does synthesize ordinary mouse, wheel, hover,
+drag and keyboard events, and it does resize and scroll. If it could in principle reach the screen and does
+not, the harness is broken — the server is down, the tool is not installed, the selector is wrong, the run
+is flaky. **Fix the harness; that is a defect to record, not a licence to switch instruments.** The only
+failure that moves the answer is the screen not being reachable in the first place.
+
+**3 — The adapter's acceptance filter**, only when neither instrument can see the screen at all.
+
+### Playwright has a blind spot: say so, and close it — without changing instruments
+
+A browser driver proves the *flow*. It does not feel the screen. Interactive defects slip through green
+Playwright runs constantly — hover and focus states that never fire, a click that lands on an overlay, a
+list that captures the wheel and leaves dead space, a panel clipped by its own container, a control that
+only works with a real double-click, a drag that drops the wrong row. This is why "Playwright is green" is
+not "the interaction works".
+
+**This blind spot is a coverage gap, not a reach exception.** It never by itself moves you to instrument 2:
+instrument 2 is decided solely by whether the browser can *see* the screen (§ above). What it obliges is
+different, and depends on which instrument you are on:
+
+- **On Playwright.** Before writing the test, try to make the interaction assertable — hover, focus and
+  drag are drivable, and a clip or a scroll-capture bug usually becomes an assertion on geometry
+  (`scrollHeight > clientHeight`, a bounding box, a wheel event the list swallows). Close what you can with
+  a test. Then state in the task file, by name, the interactive behaviours that remain **unverified** —
+  "hover state not asserted", "wheel over the list not checked" — and either ask for a desktop pass over
+  them, or carry them to § Checks as known gaps. Silence is the only real failure here.
+- **On the desktop** (because the screen was unreachable anyway): the interaction is checked as part of
+  that pass — it costs nothing extra.
+
+A standing yes ("проверь на экране", given earlier, possibly about another task) is a yes to *driving the
+desktop*; it is **not** a yes to leaving Playwright for a screen Playwright can see. For a web screen with a
+URL, moving instruments needs a **fresh** yes about that screen and those behaviours, asked here. An agent
+must never cite the blind spot — nor an old permission — as the reason.
 
 **A component test is not a flow test.** A component-level test renders the component directly and says
 nothing about whether the user can reach it: the route may not be registered, the menu entry may be
@@ -191,13 +244,56 @@ What "walk the golden path" means:
    finding even when the screen looks right.
 5. **Take a screenshot** of the working state as evidence.
 
-If the browser tooling genuinely cannot reach the screen (navigation is broken in the automation, not in
-the app), say so **and say what you tried**, then use the desktop-control route below when it is allowed.
-When neither is available, fall back to the adapter's § Checks acceptance filter for that route and record
-in the task file that the visual check was replaced by an acceptance run. That — or an authorised desktop
-check — is the only acceptable substitute. "Not verified" alone is not an outcome this step accepts.
+If the browser tooling does not reach the screen, that is the § 5.0 question, and it has only two answers
+there: the screen is unreachable (instrument 2, below, with permission), or the harness is broken and gets
+fixed. "Navigation is broken in the automation" is the second case, never the first — a broken selector does
+not make a screen unreachable.
+
+When neither instrument can see the screen at all, fall back to the adapter's § Checks acceptance filter for
+that route and record in the task file that the visual check was replaced by an acceptance run. That — or an
+authorised desktop check — is the only acceptable substitute. "Not verified" alone is not an outcome this
+step accepts.
+
+### Live data: what you point the instrument at
+
+This is independent of the instrument: **either** Playwright **or** the desktop can be pointed at live data,
+and a fixture-only run on a non-trivial screen is weak whichever way it was driven. Choose the instrument by
+reach (§ 5.0); choose the data by what the task's claim needs.
+
+A green test on an empty database and a screenshot of three rows prove the layout, not the product. The
+defects that matter — a column that overflows with a real name, a list that breaks at the 400th record, a
+timezone that only differs on real timestamps, a permission that only denies for a real role — are
+invisible on seed data. When the task's own claim is about behaviour on data the person will actually
+have, verifying on fixtures alone is not verification.
+
+Use live-shaped data in this order, and say which you used:
+
+1. **A local copy of real data — the default.** Restore a recent dump or a working copy into the local
+   stack (the adapter's § Environment says how). It is real enough to reproduce the defect, and it is
+   yours: a broken query or a stray `DELETE` costs nothing. Check the dump's age before trusting it, and
+   say how old it was — a stale copy reproduces stale bugs.
+2. **The shared dev/staging environment — only with a separate yes.** It answers what a copy cannot: the
+   defect that exists only there. But the data is not yours, so this is a distinct permission from the
+   desktop one, asked in the same breath and answered separately.
+
+On a shared environment these hold absolutely, approved or not:
+
+- **Read before you write.** Inspect and screenshot; do not create, edit, delete, send, publish or trigger
+  side effects on records that belong to someone else.
+- **Never type secrets**: no passwords, tokens or personal data belonging to other people.
+- **No destructive dialog, no bulk action, no "try it and see".** If reproducing needs a write, stop and
+  say what the write would be — the person decides, or the write happens on the local copy instead.
+- If you cannot tell whether an action is a read, treat it as a write.
 
 ### Desktop control (`computer_*` tools): ask before you reach for it
+
+This is **instrument 2 of Step 5.0** — the chosen, expected path when a browser driver cannot see the
+screen, not a last resort after everything else failed. Reaching for it is a decision to record, and a
+decision to ask permission for.
+
+Two ways to arrive here: the screen is unreachable for the browser (5.0, the only automatic case), or the
+person accepted a desktop pass over interaction Playwright could not assert (the blind spot above, which
+needs their yes **for that check** — the agent cannot decide it alone). Both end in the same question.
 
 When the Host exposes desktop-control tools — anything that reads the screen or drives input:
 `screenshot`, `click`, `move_mouse`, `drag`, `scroll`, `type`, `key`, `cursor`, `screen_info` (usually
@@ -208,8 +304,14 @@ whole family as one permission; a tool added tomorrow is covered by this rule, n
 **Those tools are never used without asking in this conversation.** Before the first action of a run,
 say what you want to do and why in one line, and wait for a yes:
 
-> Могу проверить это на реальном экране: снимок экрана, затем клики. Мышью и клавиатурой я управляю
-> по-настоящему — разрешаете?
+> Причина, по которой нужен экран: <этот экран браузеру недоступен — *что именно* | Playwright не
+> покрывает вот эти взаимодействия — *какие*>. Могу проверить на реальном экране: снимок, затем клики —
+> мышью и клавиатурой я управляю по-настоящему. Данные: <локальная копия | общий dev-стенд>.
+> Разрешаете?
+
+The asks are **separate**, and both must be answered: driving the desktop, and touching live data that is
+not yours. Say which data you will point at *before* the yes, never after — a person cannot consent to an
+unknown target.
 
 Only two things remove the question:
 

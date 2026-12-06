@@ -25,11 +25,11 @@ A new or unresolved required-gate failure blocks REFLECT completion. Record esta
 *can I show that a user reaches this and it does what the task said?*
 
 - **If the task changed anything a user can reach** (a screen, a route, a flow, a visible result), the
-  evidence is either a browser walk from Step 5 of `mb-build`, or a test that goes **through the entry
-  point** — navigates to the real URL, asserts where it landed, performs the action, asserts the visible
-  result. The adapter's **§ Checks** says which layer plays that role in this project. A component test is
-  not a substitute: it renders the component directly and cannot fail when the route is missing from the
-  build.
+  evidence is a walk from Step 5 of `mb-build` — by whichever instrument 5.0 chose, browser or desktop — or
+  a test that goes **through the entry point**: navigates to the real URL, asserts where it landed, performs
+  the action, asserts the visible result. The adapter's **§ Checks** says which layer plays that role in
+  this project. A component test is not a substitute: it renders the component directly and cannot fail when
+  the route is missing from the build.
 - **If neither exists, name it in the reflection's first line** and hand it to Step 5 as the follow-up the
   task needs. This is a recorded gap, not a gate: marking the reflection incomplete and stopping is not the
   required outcome, and a task whose only evidence is unit tests plus an API call has an unverified half

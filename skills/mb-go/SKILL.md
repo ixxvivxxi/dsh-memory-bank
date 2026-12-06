@@ -109,11 +109,22 @@ the bug is not a fix.
 Visual verification belongs to implementation, not to acceptance: ask before the work goes to review, so
 a defect found on the screen is still a BUILD remark rather than a rejection handed to the user.
 
-If the Host exposes `computer_*` tools and the task needs the real screen (a native window, a desktop app,
-a plugin panel that a browser driver cannot reach), this is the point to use them — and **the point to
-ask**:
+Verification needs an instrument chosen **on purpose**; the triage is BUILD Step 5.0 and this step does not
+restate it. It applies whenever the instrument is the desktop.
 
-> Проверить на реальном экране? Я сниму экран и поработаю мышью и клавиатурой по-настоящему.
+BUILD Step 5.0 also says what a green Playwright run does not cover and what that obliges. Do not summarise
+it here and do not decide it for yourself — read it.
+
+If the Host exposes `computer_*` tools and the task lands on the desktop — because the screen is unreachable
+for the browser, or because the person took up the offer of checking interaction Playwright could not
+assert — this is the point to use them, and **the point to ask**:
+
+> Причина, по которой нужен экран: <браузеру экран недоступен — *что именно* | Playwright не покрывает
+> вот эти взаимодействия — *какие*>. Проверить на реальном экране — снимок и клики мышью и клавиатурой?
+> Данные: <локальная копия | общий dev-стенд>. Разрешаете?
+
+Driving the desktop and touching data that is not yours are **separate yeses**, and the target data is
+named before the question, never after.
 
 **The rules are BUILD Step 5 § "Desktop control" — read it there. Do not restate them from memory, and
 treat this paragraph as a pointer, not a summary.** The one thing to carry here: in this repo the answer is
@@ -121,8 +132,9 @@ treat this paragraph as a pointer, not a summary.** The one thing to carry here:
 BUILD's own wording, not from a half-remembered version of it.
 
 Asking is not a gate in the sense of Step 3 or Step 6 — do not open a run gate for it, and do not record a
-decision. It is one line of conversation, and the run simply continues when the answer arrives either way:
-a no means the visual check is recorded as skipped with its reason, and the route goes on.
+decision. It is one line of conversation. A no does not vacate the check: record it **as a decision the
+person took** — what was proposed, that it was declined — and let the route continue with that on the
+record. "Skipped" is not a neutral outcome to reach for; it is what happens when the person said no.
 
 ## Step 5: REVIEW — someone else reads it
 
