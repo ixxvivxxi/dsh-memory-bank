@@ -400,6 +400,75 @@ describe('Client: an open gate', () => {
   })
 })
 
+describe('Client: the foot of the run', () => {
+  /** A run still going, with no gate: the state the panel had no controls for. */
+  const live = {
+    ...finishedRun,
+    run: {
+      ...finishedRun.run, status: 'running', stage: 'build', stageTitle: 'Реализация',
+      position: 3, openGate: null, checks: null,
+      stageSince: new Date(Date.now() - 20_000).toISOString(),
+    },
+  }
+
+  it('offers a way to move a live run from the panel, not only from the chat', () => {
+    // On a screenshot of a live run the panel held nothing but pills and a cross: the
+    // only control appeared after five idle minutes, so a stage that had actually
+    // finished looked like one still being worked on, with no button anywhere.
+    const { captured } = mountPanel({ project: '/p', data: live })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /mb-run__actions--foot/, 'the card ends with actions')
+    assert.match(html, /Возобновить стадию/)
+    assert.match(html, /Перечитать/)
+  })
+
+  it('leads a run stopped by the attempts to its decision', () => {
+    // A gated run longer than the pane put the gate out of sight; the foot of the card
+    // is always reachable, so it points at the decision instead of duplicating it.
+    const stopped = {
+      ...gatedRun,
+      run: { ...gatedRun.run, status: 'blocked', stage: 'build', stageTitle: 'Реализация', position: 3,
+        openGate: { kind: 'limit', question: 'Дать ещё попытку?' } },
+    }
+    const { captured } = mountPanel({ project: '/p', data: stopped })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /К решению/)
+    assert.match(html, /data-mb-run-gate="true"/, 'the action has somewhere to scroll to')
+    assert.match(html, /Возобновить стадию/)
+  })
+
+  it('does not offer a start of its own where the backlog already starts tasks', () => {
+    const { captured } = mountPanel({ project: '/p', data: finishedRun })
+    // The backlog's own "В работу" and the foot's button would be the same action twice,
+    // so both are present at once only by mistake: check where each one sits.
+    const markup = render(captured.tab, { mbSessionId: 's1' })
+    const foot = markup.slice(markup.indexOf('mb-run__actions--foot'))
+    assert.doesNotMatch(foot, /Начать новую задачу/)
+    // Without a backlog the title field is the only way to begin, so the button returns.
+    const noBacklog = { ...finishedRun, backlog: [] }
+    const bare = mountPanel({ project: '/p', data: noBacklog })
+    assert.match(render(bare.captured.tab, { mbSessionId: 's1' }), /Начать новую задачу/)
+  })
+})
+
+describe('Client: the panel is laid out for the column it gets', () => {
+  const styles = () => mountPanel({ project: '/p', data: finishedRun }).instance.styles.STYLES
+
+  it("asks the panel's own width, not the window's", () => {
+    // The right pane is resizable. A media query answers "how wide is the window", which
+    // is why a narrow pane kept the wide layout and its cards ran past the clipped edge.
+    const sheet = styles()
+    assert.match(sheet, /\.mb-run__picker \{[^}]*container-type: inline-size/, 'the picker is the container')
+    assert.match(sheet, /@container mb-run-picker/, 'the rules are container queries')
+  })
+
+  it('stacks the chart row instead of squeezing the track to nothing', () => {
+    // A fixed 56px time column beside a full-width track left ~100px of track in a
+    // 320px pane, where "where did the time go" cannot be read at all.
+    assert.match(styles(), /@container mb-run-picker \(max-width: 320px\) \{\s*\.mb-run__card \{[^}]*\}\s*\.mb-run__grow \{[^}]*grid-template-areas/)
+  })
+})
+
 describe('Client: a running stage', () => {
   const running = (minutesOpen) => ({
     ...finishedRun,

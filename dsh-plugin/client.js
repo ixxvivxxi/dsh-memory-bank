@@ -152,7 +152,10 @@ window.__ModuleLoader__.load({
         padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
       .mb-run__next-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-      .mb-run__picker { display: flex; flex-direction: column; gap: 12px; flex: none; }
+      /* The container the narrow-width rules query at the end of this sheet: a flex column
+         ignores container-type unless it is laid out as a block box, so this one is. */
+      .mb-run__picker { display: block; flex: none; container-type: inline-size; container-name: mb-run-picker; }
+      .mb-run__picker > * + * { margin-top: 12px; }
       /* One scroll for the whole panel, not one per region: a list with its own scrollbar
          inside a scrolling pane makes the wheel change target mid-drag and leaves a strip
          of dead space where the list ends. The list therefore keeps its natural height
@@ -181,7 +184,11 @@ window.__ModuleLoader__.load({
          seconds is eight rows of empty track and one visible bar. */
       .mb-run__gsummary { font-size: 13px; line-height: 20px;
         color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__grow { display: grid; grid-template-columns: minmax(0, 1fr) 56px 1fr; gap: 8px; align-items: center; }
+      /* The grid columns are set per width at the end of this sheet: a fixed 56px time
+         column plus a full-width track leaves the track ~100px in a 320px panel, where
+         "where did the time go" cannot be read at all. */
+      .mb-run__grow { display: grid; grid-template-columns: minmax(0, 1fr) 56px 1fr; gap: 8px;
+        align-items: center; }
       .mb-run__glabel { display: flex; align-items: baseline; gap: 4px; min-width: 0; grid-column: 1 / 2;
         font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary, #5b636e); }
       .mb-run__gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -219,6 +226,24 @@ window.__ModuleLoader__.load({
         letter-spacing: .01em; }
       .mb-run__card-detail { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 14px;
         line-height: 22px; max-height: 168px; overflow-y: auto; overflow-wrap: anywhere; }
+
+      /* Everything below is a function of the column the panel actually gets. The right
+         pane is resizable down to a narrow strip, and the media queries this file used
+         to carry asked the WINDOW — "is the window wide" — which says nothing about the
+         sidebar. In a 1400px window with the pane narrowed, the track was drawn at 12px
+         and the run card and the backlog card ran to the pane's clipped edge, so the
+         action buttons at their foot were simply off-screen. */
+      @container mb-run-picker (max-width: 380px) {
+        .mb-run__card { padding: 12px; }
+      }
+      @container mb-run-picker (max-width: 320px) {
+        .mb-run__card { padding: 12px 8px; }
+        .mb-run__grow { grid-template-columns: minmax(0, 1fr) 44px;
+          grid-template-areas: "label time" "track track"; row-gap: 4px; }
+        .mb-run__glabel { grid-area: label; }
+        .mb-run__gtime { grid-area: time; padding-right: 0; }
+        .mb-run__gtrack { grid-area: track; }
+      }
     `
 
     /** Attach the stylesheet to the document; returns the disposer that removes it. */
@@ -356,6 +381,13 @@ window.__ModuleLoader__.load({
               : 'Нужен ответ')
         : null
 
+      const revealGate = () => {
+        const found = typeof document !== 'undefined'
+          && document.querySelector('[data-mb-run-gate]')
+        if (found && typeof found.scrollIntoView === 'function') found.scrollIntoView({ block: 'start' })
+        else if (found && typeof found.focus === 'function') found.focus()
+      }
+
       // How long the whole run took, as the file recorded it: the sum of what the runner
       // measured, not the axis of the chart (which also spans the waiting).
       const totalText = duration(Math.max(0, Date.parse(run.timeline?.updatedAt || run.updatedAt || '')
@@ -383,6 +415,7 @@ window.__ModuleLoader__.load({
           : run.status === 'cancelled' ? 'cancelled'
             : run.status === 'blocked' ? 'blocked'
               : run.status === 'waiting' ? 'waiting' : 'running'
+      const over = run.status === 'finished' || run.status === 'cancelled'
       const STATE_GLYPH = {
         running: '●', waiting: '⏸', blocked: '✕', finished: '✓', cancelled: '✕',
         // silence: a cancelled run is over; its card says so without a state word
@@ -403,7 +436,33 @@ window.__ModuleLoader__.load({
         return `на стадии ${text}`
       })()
 
-      const over = run.status === 'finished' || run.status === 'cancelled'
+      const canReplay = ['running', 'blocked', 'cancelled'].includes(run.status)
+      // What the panel offers at the foot of the run, by state. One list, because the
+      // thing that must not happen is a run with no way to move it: while the agent was
+      // on a stage the only control was a nudge after five idle minutes, so a stage that
+      // had actually finished looked exactly like one still being worked on, with
+      // nothing to press. The labels stay neutral on purpose — "Продолжить" under a
+      // stage in progress read as "start it", which the panel must not suggest.
+      const footer = h('div', { className: 'mb-run__actions mb-run__actions--foot' },
+        // A gate can open between two reads of the file; this scrolls to it, so a
+        // decision is reachable even when the card is taller than the pane.
+        gate && h('button', {
+          className: 'mb-run__btn', type: 'button',
+          onClick: () => revealGate(),
+          title: 'Прокрутить карточку к блоку решения',
+        }, 'К решению'),
+        canReplay && h('button', {
+          className: 'mb-run__btn', type: 'button',
+          disabled: Boolean(pending), onClick: () => decide('resume'),
+          title: run.status === 'running'
+            ? 'Повторить текущую стадию — если агент в чате уже не отвечает'
+            : 'Продолжить прогон с того места, где он остановился',
+        }, pending === 'resume' ? '…' : 'Возобновить стадию'),
+        h('button', {
+          className: 'mb-run__btn', type: 'button',
+          onClick: () => reload(), disabled: phase === 'loading',
+        }, '⟳ Перечитать'))
+
       // A gate outranks the run's own status in the cross's label: hiding a card whose
       // gate is open must not read as "nothing to decide any more".
       const closeLabel = gate ? 'Скрыть карточку прогона — гейт останется открытым' : 'Скрыть карточку прогона'
@@ -418,11 +477,12 @@ window.__ModuleLoader__.load({
         h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
           view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
         }),
-        backlog.length === 0 && h('div', { className: 'mb-run__actions' },
+        h('div', { className: 'mb-run__actions' },
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button',
-            disabled: Boolean(pending), onClick: () => decide('start', comment),
-          }, pending === 'start' ? '…' : 'Начать задачу')))
+            disabled: Boolean(pending) || (backlog.length === 0 && !comment.trim()),
+            onClick: () => decide('start', comment),
+          }, pending === 'start' ? '…' : 'Начать новую задачу')))
       return h('div', { className: 'mb-run' },
         next,
         h('div', { className: over ? 'mb-run__run mb-run__run--over mb-run__card' : 'mb-run__run' },
@@ -476,7 +536,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mb-run__faint' },
               `стадия открыта ${stageIdleMinutes} мин; нажмите, только если ответа в чате нет`)),
 
-        gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle },
+        gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle, 'data-mb-run-gate': 'true' },
           h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
           gate.question && h('div', { className: 'mb-run__muted' }, gate.question),
           gate.kind === 'question'
@@ -531,8 +591,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mb-run__section-title' }, 'Уроки этой задачи'),
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
+        footer,
         ),
-
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
       )
     }
