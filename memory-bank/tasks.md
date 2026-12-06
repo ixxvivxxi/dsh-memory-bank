@@ -1,9 +1,15 @@
 # Задачи
 
-Активной задачи нет.
+## Active Task
+
+*(нет — следующую задачу начинать через `mb-van` / `mb-go`)*
+
+---
 
 ## Recently Completed
 
+- **2026-12-06** — Переработать UI панели Memory Bank (`task`, level 3). Архив:
+  [archive-ui-memory-bank.md](archive/archive-ui-memory-bank.md).
 - **2026-12-06** — Осознанный выбор инструмента проверки: трёхступенчатая триаза + живые данные
   (`task`, level 2). Рефлексия: [reflection-instrument-choice.md](reflection/reflection-instrument-choice.md).
 - **2026-12-04** — Проверка на экране через `computer_use`: шаг добавлен, спрашивать обязательно

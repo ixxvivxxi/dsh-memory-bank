@@ -126,7 +126,8 @@ const finishedRun = {
   ],
   run: {
     id: 'td-1', title: 'Свести дисклеймер', mode: 'refactor', level: 2, status: 'finished',
-    stage: 'done', stageTitle: 'Готово', route, position: route.length - 1, updatedAt: '',
+    stage: 'done', stageTitle: 'Готово', route, position: route.length - 1,
+    createdAt: '2026-12-06T10:00:00+00:00', updatedAt: '2026-12-06T10:03:00+00:00',
     openGate: null, checks: { passed: true, command: 'php artisan test' }, review: null,
     lessons: [], attempts: [], grants: 0,
   },
@@ -193,9 +194,134 @@ describe('Client: a finished run', () => {
   it('offers a cross that hides it, without starting work', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /aria-label="Скрыть завершённую задачу"/)
+    assert.match(html, /aria-label="Скрыть карточку прогона"/)
     // With a backlog, "В работу" belongs to the card, so a second start button is noise.
     assert.doesNotMatch(html, /Начать задачу/)
+  })
+
+  it('says it is over, and says so as a state rather than a pill among peers', () => {
+    // On the screenshot the finished run looked exactly like a running one: "готово" was
+    // a grey pill between "task" and "уровень 2", and everything below it stayed live.
+    const { captured } = mountPanel({ project: '/p', data: finishedRun })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="finished"/)
+    assert.match(html, /завершена за 3 мин/)
+    assert.match(html, /mb-run__run--over/, 'the card recedes once nothing is happening')
+  })
+
+  it('puts "what next" before the record it retires', () => {
+    // The decision the person came for sat under the timeline, the checks and three
+    // paragraphs of lessons — on a closed task, the longest stretch of text came first.
+    const { captured } = mountPanel({ project: '/p', data: finishedRun })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.ok(html.indexOf('Задача завершена') < html.indexOf('mb-run__title'), 'the next step leads')
+    // The heading exists only when the run left lessons behind; without them the
+    // assertion would compare against -1 and pass for the wrong reason.
+    const lessons = finishedRun.run.lessons.length > 0 ? html.indexOf('mb-run__section') : -1
+    if (finishedRun.run.lessons.length > 0) assert.notEqual(lessons, -1, 'the fixture carries lessons')
+    assert.ok(lessons === -1 || html.indexOf('Задача завершена') < lessons, 'not after the lessons')
+  })
+})
+
+describe('Client: the state line, and the cross beside it', () => {
+  /** Where a marker sits in the markup; -1 means it is absent. */
+  const at = (html, needle) => html.indexOf(needle)
+
+  it('keeps the cross in the title row whatever the state', () => {
+    // The class was used by the component and missing from the stylesheet, so the cross
+    // fell into the column under the title. Both halves are asserted: a rule the panel
+    // does not put on an element fixes nothing.
+    const { captured, styles } = (() => {
+      const mounted = mountPanel({ project: '/p', data: finishedRun })
+      return { captured: mounted.captured, styles: mounted.instance.styles.STYLES }
+    })()
+    for (const data of [finishedRun, gatedRun]) {
+      const html = render(captured.tab, { mbSessionId: 's1' })
+      const row = /<div class="mb-run__head-row">(.*?)<\/div><div class="mb-run__state/.exec(html)
+      assert.ok(row, 'the title row holds the title and the cross')
+      assert.match(row[1], /mb-run__title/)
+      assert.match(row[1], /aria-label="Скрыть карточку прогона/, `the cross sits with the title in ${data.run.status}`)
+    }
+    assert.match(styles, /\.mb-run__head-row \{[^}]*display: flex/, 'the row is a row')
+    assert.match(styles, /\.mb-run__head-row \.mb-run__icon \{[^}]*margin-left: auto/, 'the cross is pushed to the far edge')
+  })
+
+  it('names an open gate in the cross label, so hiding it is not a decision', () => {
+    const { captured } = mountPanel({ project: '/p', data: gatedRun })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /aria-label="Скрыть карточку прогона — гейт останется открытым"/)
+  })
+
+  it('marks a waiting run as waiting, with the decision in the same line', () => {
+    const { captured } = mountPanel({ project: '/p', data: gatedRun })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="waiting"/)
+    assert.match(html, /нужно ваше решение/)
+    assert.match(html, /Утверждение плана/, 'it says where the run stands')
+  })
+
+  it('takes the state from the gate, not from the status word', () => {
+    // The state has to follow the gate as well as the status word: `answer` sets the
+    // status back to running while a later gate is still open, and a panel that trusts
+    // the word alone would show "идёт" exactly while a person is the only thing that
+    // can move the run.
+    const liveGate = {
+      ...finishedRun,
+      run: {
+        ...finishedRun.run, status: 'running', stage: 'gate1', stageTitle: 'Утверждение плана',
+        position: 2, openGate: { kind: 'gate1', question: 'Утвердить план?' },
+      },
+    }
+    const html = render(mountPanel({ project: '/p', data: liveGate }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="waiting"/, 'an open gate outranks "running"')
+
+    const withoutGate = {
+      ...gatedRun,
+      run: { ...gatedRun.run, status: 'waiting', openGate: null, stage: 'plan', stageTitle: 'План' },
+    }
+    const bare = render(mountPanel({ project: '/p', data: withoutGate }).captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(bare, /нужно ваше решение/, 'no gate, no decision to ask for')
+  })
+
+  it('says a cancelled run is over, not that it is running', () => {
+    const cancelled = {
+      ...finishedRun,
+      run: { ...finishedRun.run, status: 'cancelled', stage: 'gate1', stageTitle: 'Утверждение плана' },
+    }
+    const html = render(mountPanel({ project: '/p', data: cancelled }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="cancelled"/)
+    assert.match(html, /отменена/)
+    assert.doesNotMatch(html, /data-state="running"/, 'a stopped run is not shown as work in progress')
+  })
+
+  it('marks a run stopped by the attempt limit as blocked', () => {
+    const limited = {
+      ...finishedRun,
+      run: {
+        ...finishedRun.run, status: 'blocked', stage: 'build', stageTitle: 'Реализация',
+        openGate: { kind: 'limit', question: 'Попытки исчерпаны. Дать ещё одну?' },
+      },
+    }
+    const html = render(mountPanel({ project: '/p', data: limited }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="blocked"/)
+    assert.match(html, /попытки исчерпаны/)
+  })
+
+  it('marks a running run as running and says what it is on', () => {
+    const running = {
+      ...finishedRun,
+      run: {
+        ...finishedRun.run, status: 'running', stage: 'build', stageTitle: 'Реализация',
+        position: 3, openGate: null, checks: null, stageSince: new Date().toISOString(),
+      },
+    }
+    const { captured } = mountPanel({ project: '/p', data: running })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /data-state="running"/)
+    assert.match(html, /идёт/)
+    assert.match(html, /Реализация/)
+    assert.doesNotMatch(html, /mb-run__run--over/, 'work in progress is not a retired record')
+    assert.ok(at(html, 'mb-run__head-row') < at(html, 'mb-run__state'), 'the cross precedes the state line')
   })
 })
 
@@ -462,6 +588,55 @@ describe('Client: the timeline intervals', () => {
     }
     const rows = rowsOf(odd)
     assert.equal(rows[rows.length - 1].stage, 'mystery')
+  })
+
+  it('draws nothing for a stage the runner never measured', () => {
+    // Eight rows of "0 с" with a 0.6 % tick read as an empty chart. A stage with no
+    // measured duration has nothing to say on a time axis, so the summary counts it.
+    const mostly = {
+      ...run,
+      timeline: {
+        ...run.timeline,
+        spans: [
+          { stage: 'van', status: 'done', at: at(0), ms: ms(1) },
+          { stage: 'plan', status: 'done', at: at(1) },
+          { stage: 'build', status: 'done', at: at(2) },
+        ],
+      },
+    }
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: mostly } })
+    const html = render(instance.components.RunTimeline, { run: mostly })
+    assert.equal([...html.matchAll(/mb-run__gbar /g)].length, 1, 'one bar for one measured stage')
+    assert.match(html, /2 без времени/)
+    assert.doesNotMatch(html, />—</, 'the row is not listed at all, rather than listed as a dash')
+  })
+
+  it('explains an almost empty chart instead of showing one', () => {
+    // The complaint on the screenshot: a finished run of a few seconds was a full chart
+    // of nothing. The summary states how much of it is real.
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
+    const html = render(instance.components.RunTimeline, { run })
+    assert.match(html, /с временем/)
+    assert.match(html, /mb-run__gsummary/)
+  })
+
+  it('names only the colours the chart actually uses', () => {
+    // A legend advertising "неудача" in red under a chart with no red on it is decoration.
+    const clean = {
+      ...run,
+      timeline: {
+        ...run.timeline,
+        spans: run.timeline.spans.filter((span) => span.status !== 'failed'),
+        decisions: [], gateOpenedAt: null,
+      },
+    }
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: clean } })
+    const html = render(instance.components.RunTimeline, { run: clean })
+    assert.doesNotMatch(html, /gkey--failed/, 'no failure colour is named without a failure')
+    assert.doesNotMatch(html, /gkey--wait/, 'nor a wait without a gate')
+
+    const withFailure = render(instance.components.RunTimeline, { run })
+    assert.match(withFailure, /gkey--failed/, 'and a real failure is named')
   })
 
   it('renders the bars, the axis and the legend together', () => {

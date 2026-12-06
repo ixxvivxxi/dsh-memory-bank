@@ -41,12 +41,41 @@ window.__ModuleLoader__.load({
 
       /* The run being worked on. */
       .mb-run__run { display: flex; flex-direction: column; gap: 16px; flex: none; }
+      /* A finished run is a record, not something happening: its card recedes so the
+         next task below it is what the eye lands on. Only the state line keeps colour. */
+      .mb-run__run--over { opacity: .72; }
+      .mb-run__run--over:hover, .mb-run__run--over:focus-within { opacity: 1; }
       .mb-run__head { display: flex; flex-direction: column; gap: 8px; }
+      /* The cross belongs to the title row, at the far edge, whatever the state. Without
+         this rule the title and the cross stacked in a column and the cross sat alone
+         under the title. */
+      .mb-run__head-row { display: flex; align-items: flex-start; gap: 8px; }
+      .mb-run__head-row .mb-run__title { flex: 1; min-width: 0; }
+      .mb-run__head-row .mb-run__icon { margin-left: auto; flex: none; }
       .mb-run__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+      /* The state line: the one thing that answers "is this running, or is it on me?".
+         Shape (glyph), verb (word) and colour agree, so the state survives a glance, a
+         screenshot and a colour-blind reader. */
+      .mb-run__state { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px;
+        border-radius: var(--dsw-radius-sm, 6px); font-size: 14px; line-height: 22px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
+        background: var(--dsw-alias-card-fill, #fafafa); }
+      .mb-run__state-text { min-width: 0; overflow-wrap: anywhere; }
+      .mb-run__state-where { font-weight: 600; }
+      .mb-run__state--running .mb-run__dot { background: var(--dsw-alias-brand-primary, #2563eb); }
+      .mb-run__state--waiting, .mb-run__state--blocked {
+        border-left: 3px solid var(--dsw-alias-brand-primary, #2563eb); }
+      .mb-run__state--waiting .mb-run__dot { color: var(--dsw-alias-brand-primary, #2563eb); }
+      .mb-run__state--finished .mb-run__dot { color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      .mb-run__state--failed .mb-run__dot,
+      .mb-run__state--blocked .mb-run__dot,
+      .mb-run__state--cancelled .mb-run__dot { color: var(--dsw-alias-state-error-primary, #c0392b); }
+      .mb-run__state--finished, .mb-run__state--cancelled { opacity: .72; }
+      .mb-run__dot { flex: none; width: 16px; text-align: center; font-size: 13px; line-height: 22px; }
       .mb-run__pill { border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
         border-radius: 999px; padding: 0 8px; font-size: 13px; line-height: 22px;
         white-space: nowrap; color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__pill--live { color: var(--dsw-alias-state-success-primary, #1a7f4b); border-color: currentColor; }
       .mb-run__pill--wait { color: var(--dsw-alias-brand-primary, #2563eb); border-color: currentColor; }
 
       .mb-run__icon { display: inline-flex; align-items: center; justify-content: center;
@@ -55,22 +84,26 @@ window.__ModuleLoader__.load({
       .mb-run__icon:hover:not(:disabled) { background: var(--dsw-alias-card-fill-hover, rgba(0,0,0,.06)); }
       .mb-run__icon:disabled { opacity: .45; cursor: default; }
 
-      /* The route: stages as a sequence, the current one the only filled mark. */
-      .mb-run__route { display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; }
-      .mb-run__step { display: inline-flex; align-items: center; }
-      .mb-run__step + .mb-run__step { margin-left: 8px; }
-      .mb-run__chip { border-radius: 999px; padding: 0 12px; white-space: nowrap;
-        font-size: 13px; line-height: 24px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1));
-        color: var(--dsw-alias-label-secondary, #5b636e); background: transparent; }
-      .mb-run__chip--done { border-color: transparent; }
-      .mb-run__chip--done::before { content: '✓ '; color: var(--dsw-alias-state-success-primary, #1a7f4b); }
-      .mb-run__chip--current { background: var(--dsw-alias-brand-primary, #2563eb);
-        border-color: transparent; color: #fff; font-weight: 600; }
-      .mb-run__chip--ahead { border-color: transparent; color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__chip--future { border-color: transparent; opacity: .5; }
-      .mb-run__chip--failed { border-color: var(--dsw-alias-state-error-primary, #c0392b);
-        color: var(--dsw-alias-state-error-primary, #c0392b); }
+      /* The route: stages as a sequence. It is a caption under the state line, not a
+         second status bar — eight identical pills competed with the one line that
+         matters, and the finish line the run is heading for is worth naming. */
+      .mb-run__route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+        font-size: 13px; line-height: 20px;
+        color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__step { display: inline-flex; align-items: center; gap: 4px; }
+      .mb-run__chip { white-space: nowrap; }
+      .mb-run__chip--done { color: var(--dsw-alias-label-secondary, #5b636e); }
+      .mb-run__chip--done::before { content: '✓'; margin-right: 4px;
+        color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      /* The stage being worked on right now: no tick, so "now" is the absence of a mark
+         the eye already learned, plus weight and the primary colour. */
+      .mb-run__chip--current { color: var(--dsw-alias-brand-primary, #2563eb); font-weight: 600; }
+      .mb-run__chip--current::before { content: '▸'; margin-right: 4px; }
+      .mb-run__chip--ahead { color: var(--dsw-alias-label-primary, inherit); }
+      .mb-run__chip--future { color: var(--dsw-alias-label-secondary, #5b636e); opacity: .6; }
+      .mb-run__chip--failed { color: var(--dsw-alias-state-error-primary, #c0392b); }
+      .mb-run__chip--failed::before { content: '✕'; margin-right: 4px; }
+      .mb-run__chip--skipped { opacity: .5; text-decoration: line-through; }
 
       /* The gate: the one thing asking for a decision, so it gets the accent edge. */
       .mb-run__gate { background: var(--dsw-alias-card-fill, #fafafa);
@@ -107,7 +140,10 @@ window.__ModuleLoader__.load({
       /* A section label is a caption, not a heading that competes with the task title. */
       .mb-run__section-title { font-size: 13px; line-height: 20px; text-transform: uppercase;
         letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__lesson { display: flex; gap: 8px; align-items: baseline; }
+      /* Lessons are prose, and the panel is narrow: a full paragraph of them dominated
+         the screen while half of it was empty to the right. */
+      .mb-run__lesson { display: flex; gap: 8px; align-items: baseline;
+        font-size: 13px; line-height: 20px; }
 
       /* What comes after the run: separated by space and a rule, then the list. */
       /* Natural height: the panel scrolls as one column, so a region that grows to fill
@@ -141,6 +177,10 @@ window.__ModuleLoader__.load({
       /* Gantt: one label column, one track column. The bars share an origin, which is
          what makes "where did the time go" readable at a glance. */
       .mb-run__gantt { display: flex; flex-direction: column; gap: 8px; }
+      /* What the chart holds, for the case where it holds almost nothing: a run of a few
+         seconds is eight rows of empty track and one visible bar. */
+      .mb-run__gsummary { font-size: 13px; line-height: 20px;
+        color: var(--dsw-alias-label-secondary, #5b636e); }
       .mb-run__grow { display: grid; grid-template-columns: minmax(0, 1fr) 56px 1fr; gap: 8px; align-items: center; }
       .mb-run__glabel { display: flex; align-items: baseline; gap: 4px; min-width: 0; grid-column: 1 / 2;
         font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary, #5b636e); }
@@ -150,23 +190,26 @@ window.__ModuleLoader__.load({
         background: var(--dsw-alias-card-fill, rgba(0,0,0,.04)); }
       /* The duration sits in its own column, not pushed by an auto margin: a fractional
          gap made the rhythm drift off the 4px grid. */
-      .mb-run__gtime { grid-column: 2 / 3; text-align: right; opacity: .85; }
+      .mb-run__gtime { grid-column: 2 / 3; text-align: right; opacity: .85; white-space: nowrap;
+        padding-right: 8px; }
       .mb-run__gbar { position: absolute; top: 0; height: 10px; border-radius: 999px;
         background: var(--dsw-alias-label-secondary, #5b636e); opacity: .45; }
       .mb-run__gbar--open { background: var(--dsw-alias-brand-primary, #2563eb); opacity: 1; }
       .mb-run__gbar--failed { background: var(--dsw-alias-state-error-primary, #c0392b); opacity: .9; }
       .mb-run__gbar--wait { background: repeating-linear-gradient(45deg,
         var(--dsw-alias-label-secondary, #5b636e) 0 4px, transparent 4px 8px); opacity: .55; }
-      .mb-run__glegend { display: flex; flex-wrap: wrap; gap: 12px; margin-left: 176px;
+      /* The legend sits under the whole chart, not under the track alone: a fixed
+         left margin pushed it 176px in and wrapped it onto three lines in the panel. */
+      .mb-run__glegend { display: flex; flex-wrap: wrap; gap: 4px 12px;
         font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #5b636e); }
-      .mb-run__gkey { display: inline-flex; align-items: center; gap: 8px; }
-      .mb-run__gkey::before { content: ''; width: 12px; height: 8px; border-radius: 999px;
+      .mb-run__gkey { display: inline-flex; align-items: center; gap: 4px; }
+      .mb-run__gkey::before { content: ''; width: 10px; height: 8px; border-radius: 999px;
         background: var(--dsw-alias-label-secondary, #5b636e); opacity: .45; }
       .mb-run__gkey--open::before { background: var(--dsw-alias-brand-primary, #2563eb); opacity: 1; }
       .mb-run__gkey--failed::before { background: var(--dsw-alias-state-error-primary, #c0392b); opacity: .9; }
       .mb-run__gkey--wait::before { background: repeating-linear-gradient(45deg,
         var(--dsw-alias-label-secondary, #5b636e) 0 2px, transparent 2px 4px); opacity: .8; }
-      .mb-run__gaxis { display: flex; justify-content: space-between; margin-left: 176px;
+      .mb-run__gaxis { display: flex; justify-content: space-between;
         font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #5b636e); }
 
       /* The card of a chosen record: the page recedes, the record is the object. */
@@ -313,14 +356,37 @@ window.__ModuleLoader__.load({
               : 'Нужен ответ')
         : null
 
-      const STATUS = {
-        running: { label: 'идёт', cls: 'mb-run__pill--live' },
-        waiting: { label: 'ждёт решения', cls: 'mb-run__pill--wait' },
-        blocked: { label: 'заблокирован', cls: 'mb-run__bad' },
-        finished: { label: 'готово', cls: '' },
-        cancelled: { label: 'отменён', cls: '' },
+      // How long the whole run took, as the file recorded it: the sum of what the runner
+      // measured, not the axis of the chart (which also spans the waiting).
+      const totalText = duration(Math.max(0, Date.parse(run.timeline?.updatedAt || run.updatedAt || '')
+        - Date.parse(run.timeline?.createdAt || run.createdAt || '')) || 0)
+      // One source of truth for "what is happening": the pill row said as much as this
+      // line, in the same grey as the mode and the level, and a finished run therefore
+      // looked like a running one. The glyph, the verb and the colour say it three ways.
+      const verb = gate
+        ? (gate.kind === 'limit' ? 'попытки исчерпаны' : 'нужно ваше решение')
+        : run.status === 'finished'
+          ? `завершена за ${totalText}`
+          : run.status === 'cancelled'
+            ? 'отменена'
+            : run.status === 'blocked'
+              ? 'остановлена'
+              : 'идёт'
+      // Where it stands: a stage that is done has no "now", so the line names the
+      // finished thing instead of a stage nobody is on any more.
+      const where = run.status === 'finished' || run.status === 'cancelled'
+        ? null
+        : run.stageTitle || run.stage
+      const stateKind = gate
+        ? (gate.kind === 'limit' ? 'blocked' : 'waiting')
+        : run.status === 'finished' ? 'finished'
+          : run.status === 'cancelled' ? 'cancelled'
+            : run.status === 'blocked' ? 'blocked'
+              : run.status === 'waiting' ? 'waiting' : 'running'
+      const STATE_GLYPH = {
+        running: '●', waiting: '⏸', blocked: '✕', finished: '✓', cancelled: '✕',
+        // silence: a cancelled run is over; its card says so without a state word
       }
-      const status = STATUS[run.status] || { label: run.status, cls: '' }
       // How long the stage has been open. Without it a run nobody is advancing looks
       // exactly like a run in progress.
       // Minutes since the current stage opened, by the clock: null when the run is not
@@ -338,21 +404,52 @@ window.__ModuleLoader__.load({
       })()
 
       const over = run.status === 'finished' || run.status === 'cancelled'
+      // A gate outranks the run's own status in the cross's label: hiding a card whose
+      // gate is open must not read as "nothing to decide any more".
+      const closeLabel = gate ? 'Скрыть карточку прогона — гейт останется открытым' : 'Скрыть карточку прогона'
+      // While a task is being worked on the list is noise: it appears only once the
+      // run is over. It also comes FIRST then — a finished run used to bury "what
+      // next" under the timeline, the checks and three paragraphs of lessons, so the
+      // screen asked for a decision after the longest stretch of text in the panel.
+      const next = over && h('div', { className: 'mb-run__next' },
+        h('div', { className: 'mb-run__next-head' },
+          h('div', { className: 'mb-run__muted' },
+            run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.')),
+        h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
+          view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
+        }),
+        backlog.length === 0 && h('div', { className: 'mb-run__actions' },
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+            disabled: Boolean(pending), onClick: () => decide('start', comment),
+          }, pending === 'start' ? '…' : 'Начать задачу')))
       return h('div', { className: 'mb-run' },
-        h('div', { className: over ? 'mb-run__run mb-run__card' : 'mb-run__run' },
+        next,
+        h('div', { className: over ? 'mb-run__run mb-run__run--over mb-run__card' : 'mb-run__run' },
         h('div', { className: 'mb-run__head' },
           h('div', { className: 'mb-run__head-row' },
             h('div', { className: 'mb-run__title' }, run.title),
-            over && h('button', {
+            h('button', {
               className: 'mb-run__icon',
               type: 'button',
-              'aria-label': 'Скрыть завершённую задачу',
-              title: 'Скрыть завершённую задачу',
+              'aria-label': closeLabel,
+              title: closeLabel,
               onClick: () => setHideFinished(true),
             }, '✕')),
+          h('div', {
+            className: `mb-run__state mb-run__state--${stateKind}`,
+            role: 'status',
+            'data-state': stateKind,
+          },
+          h('span', { className: 'mb-run__dot', 'aria-hidden': 'true' }, STATE_GLYPH[stateKind] || '●'),
+          h('span', { className: 'mb-run__state-text' },
+            verb,
+            where && h('span', { className: 'mb-run__state-where' }, ' · ', where),
+            // How long the stage has been open. Without it a run nobody is advancing
+            // looks exactly like a run in progress.
+            stageAge && h('span', { className: 'mb-run__muted' }, ' · ', stageAge),
+            gate && gate.question && h('div', { className: 'mb-run__muted' }, gate.question))),
           h('div', { className: 'mb-run__meta' },
-            h('span', { className: `mb-run__pill ${status.cls}` }, status.label),
-            stageAge && h('span', { className: 'mb-run__pill' }, stageAge),
             h('span', { className: 'mb-run__pill' }, run.mode),
             h('span', { className: 'mb-run__pill' }, `уровень ${run.level}`),
             h('button', {
@@ -407,12 +504,16 @@ window.__ModuleLoader__.load({
         (run.checks || run.review) && h('div', { className: 'mb-run__facts' },
           run.checks && h(React.Fragment, null,
             h('span', { className: 'mb-run__fact-label' }, 'Проверки'),
-            h('span', { className: `mb-run__fact-value ${run.checks.passed ? 'mb-run__ok' : 'mb-run__bad'}` },
-              run.checks.passed ? 'пройдены' : 'упали',
+            h('span', { className: 'mb-run__fact-value' },
+              h('span', { className: run.checks.passed ? 'mb-run__ok' : 'mb-run__bad' },
+                run.checks.passed ? 'пройдены' : 'упали'),
               // A stated result is not a measured one: name it, so nobody reads a reported
               // check as a run the runner watched.
-              run.checks.source === 'reported' ? ' · не запускались, результат заявлен' : '',
-              ' · ', h('span', { className: 'mb-run__code' }, run.checks.command))),
+              run.checks.source === 'reported' && h('span', { className: 'mb-run__faint' },
+                ' · не запускались, результат заявлен'),
+              // The command is a path, not a sentence: on its own line it stops breaking
+              // mid-token against the verdict in a narrow column.
+              h('div', { className: 'mb-run__code' }, run.checks.command))),
           run.review && h(React.Fragment, null,
             h('span', { className: 'mb-run__fact-label' }, 'Ревью'),
             h('span', { className: 'mb-run__fact-value' },
@@ -431,22 +532,6 @@ window.__ModuleLoader__.load({
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
         ),
-
-        // While a task is being worked on the list is noise: it appears only once the
-        // run is over. The region keeps its natural height — the panel scrolls as one
-        // column, so a long backlog pushes the actions down and the person scrolls.
-        over && h('div', { className: 'mb-run__next' },
-          h('div', { className: 'mb-run__next-head' },
-            h('div', { className: 'mb-run__muted' },
-              run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.')),
-          h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
-            view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
-          }),
-          backlog.length === 0 && h('div', { className: 'mb-run__actions' },
-            h('button', {
-              className: 'mb-run__btn mb-run__btn--primary', type: 'button',
-              disabled: Boolean(pending), onClick: () => decide('start', comment),
-            }, pending === 'start' ? '…' : 'Начать задачу'))),
 
         data.problems && data.problems.length > 0 && h('div', { className: 'mb-run__err' }, data.problems.join('; ')),
       )
@@ -502,6 +587,9 @@ window.__ModuleLoader__.load({
           if (typeof span.ms === 'number' && span.ms > 0) {
             segments.push({ start: span.at, end: span.at + span.ms, status: span.status })
           } else {
+            // A closed attempt whose duration the runner did not write. A bar here was
+            // the minimum-width sliver at 0.6 %: eight rows of "0 с" with a tick, which
+            // read as an empty chart. The row keeps its time column saying "—" instead.
             unmeasured++
           }
         }
@@ -579,7 +667,12 @@ window.__ModuleLoader__.load({
       // Each stage is a row: its label, how long it actually took, and a bar per
       // attempt at the attempt's own position. A failed attempt keeps its bar in the
       // error colour, so "three attempts, one red" is visible without reading.
-      const rows = intervals.map((row) => h('div', {
+      // A stage the runner never measured has nothing to say on a time axis. Listing it
+      // as "—" was five of eight rows on a short run, which is what made the chart look
+      // empty; the summary line below names them instead.
+      const drawn = intervals.filter((row) => row.segments.length > 0)
+      const unmeasuredStages = intervals.filter((row) => row.segments.length === 0)
+      const rows = drawn.map((row) => h('div', {
         key: row.stage, className: 'mb-run__grow', role: 'listitem',
       },
       h('div', { className: 'mb-run__glabel', title: title(row.stage) },
@@ -623,14 +716,26 @@ window.__ModuleLoader__.load({
         h('span', null, duration(span / 2)),
         h('span', null, `Всего ${duration(span)}`))
 
+      // A legend that names colours the chart does not use is decoration: on a clean run
+      // it advertised "неудача" in red under a chart with no red on it.
+      const used = new Set(drawn.flatMap((row) => row.segments.map((seg) => seg.status)))
       const legend = h('div', { className: 'mb-run__glegend' },
-        h('span', { className: 'mb-run__gkey mb-run__gkey--done' }, 'стадия'),
-        h('span', { className: 'mb-run__gkey mb-run__gkey--open' }, 'идёт сейчас'),
-        h('span', { className: 'mb-run__gkey mb-run__gkey--failed' }, 'неудача'),
-        h('span', { className: 'mb-run__gkey mb-run__gkey--wait' }, 'ожидание решения'))
+        used.has('done') && h('span', { className: 'mb-run__gkey mb-run__gkey--done' }, 'стадия'),
+        used.has('open') && h('span', { className: 'mb-run__gkey mb-run__gkey--open' }, 'идёт сейчас'),
+        used.has('failed') && h('span', { className: 'mb-run__gkey mb-run__gkey--failed' }, 'неудача'),
+        wait && h('span', { className: 'mb-run__gkey mb-run__gkey--wait' }, 'ожидание решения'))
+
+      // Said in a person's terms: "6 стадий · 5 без времени" is a chart that is mostly
+      // empty, and the line has to admit that rather than count rows.
+      const summary = h('div', { className: 'mb-run__gsummary' },
+        unmeasuredStages.length === 0
+          ? `Все ${intervals.length} стадии с временем · всего ${duration(span)}`
+          : `${drawn.length} из ${intervals.length} стадий с временем`
+            + (drawn.length === 0 ? '' : ` · всего ${duration(span)}`),
+        unmeasuredStages.length > 0 && ` · ${unmeasuredStages.length} без времени`)
 
       return h('div', { className: 'mb-run__gantt', role: 'list', 'aria-label': 'Таймлайн прогона' },
-        rows, waitRow, axis, legend)
+        summary, rows, waitRow, drawn.length > 0 && axis, drawn.length > 0 && legend)
     }
 
     /**
