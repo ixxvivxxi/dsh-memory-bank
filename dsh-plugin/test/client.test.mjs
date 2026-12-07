@@ -1050,6 +1050,16 @@ describe('Client: the timeline intervals', () => {
     assert.doesNotMatch(html, />—</, 'the row is not listed at all, rather than listed as a dash')
   })
 
+  it('counts stages in Russian for every number a run can have', () => {
+    // Seen live: «Все 6 стадии с временем» — the one-stage fix did not cover 5+.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const p = instance.helpers.plural
+    assert.deepEqual(
+      [1, 2, 5, 11, 21, 22].map((n) => `${n} ${p(n, 'стадия', 'стадии', 'стадий')}`),
+      ['1 стадия', '2 стадии', '5 стадий', '11 стадий', '21 стадия', '22 стадии'],
+    )
+  })
+
   it('does not say "Все 1 стадии" when there is one stage', () => {
     // Seen on the live panel: a run with one measured stage said «Все 1 стадии с временем».
     const single = {

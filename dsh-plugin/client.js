@@ -470,7 +470,12 @@ window.__ModuleLoader__.load({
         }, pending === 'resume' ? '…' : 'Возобновить стадию'),
         h('button', {
           className: 'mb-run__btn', type: 'button',
-          onClick: () => reload(), disabled: phase === 'loading',
+          // A click is an action and says so: silence read as "nothing happened".
+          onClick: async () => {
+            await reload(); onReload && onReload()
+            setAnswer({ kind: 'success', text: `Перечитано: ${new Date().toLocaleTimeString('ru-RU')}` })
+          },
+          disabled: phase === 'loading',
         }, '⟳ Перечитать'),
         // Looking at this very panel from the inside: one screenshot through the desktop
         // portal, kept in the project, so the person and the agent see the same screen.
@@ -797,6 +802,15 @@ window.__ModuleLoader__.load({
       return { kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error }
     }
 
+    /** Russian plural: 1 стадия, 2 стадии, 5 стадий. The summary counts stages with these. */
+    function plural(n, one, few, many) {
+      const mod10 = n % 10
+      const mod100 = n % 100
+      if (mod10 === 1 && mod100 !== 11) return one
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+      return many
+    }
+
     /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
     function duration(ms) {
       const seconds = Math.max(0, Math.round(ms / 1000))
@@ -906,7 +920,7 @@ window.__ModuleLoader__.load({
       const summary = h('div', { className: 'mb-run__gsummary' },
         unmeasuredStages.length === 0
           // A count takes the right form for one, two, five: "Все 1 стадии" read as a bug.
-          ? `${intervals.length === 1 ? 'Одна стадия' : `Все ${intervals.length} стадии`} с временем`
+          ? `${intervals.length === 1 ? 'Одна стадия' : `Все ${intervals.length} ${plural(intervals.length, 'стадия', 'стадии', 'стадий')}`} с временем`
             + ` · всего ${duration(span)}`
           : `${drawn.length} из ${intervals.length} стадий с временем`
             + (drawn.length === 0 ? '' : ` · всего ${duration(span)}`),
@@ -1085,7 +1099,11 @@ window.__ModuleLoader__.load({
             onClick: () => reload(),
             disabled: phase === 'loading',
           }, '⟳')),
-        !hasBacklog && answer && h('div', { className: answer.kind === 'error' ? 'mb-run__err' : 'mb-run__muted' }, answer.text),
+        // Always visible: with a backlog this line used to be hidden, so every action taken from
+        // the empty-run panel answered into silence (FI-005).
+        answer && h('div', {
+          className: answer.kind === 'error' ? 'mb-run__err mb-run__answer' : 'mb-run__muted mb-run__answer',
+        }, answer.text),
       )
     }
 
@@ -1109,7 +1127,7 @@ window.__ModuleLoader__.load({
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker, RunTimeline, RouteStep },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.
