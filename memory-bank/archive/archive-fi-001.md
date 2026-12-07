@@ -30,3 +30,10 @@
 
 ## References
 - Reflection: [`reflection/reflection-fi-001.md`](../reflection/reflection-fi-001.md)
+
+## Verification (2026-12-07, live DSH через CDP)
+
+Прочитано **из DOM**, а не с кадра: карточка завершённого прогона содержит
+`Рефлексия memory-bank/reflection/reflection-…md` и `Архив memory-bank/archive/archive-…md`.
+До этого было три неверных вывода по обрезанным снимкам — исправлено, когда появился
+`--remote-debugging-port`.
