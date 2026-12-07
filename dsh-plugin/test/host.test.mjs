@@ -469,6 +469,46 @@ describe('Host: starting work', () => {
     assert.equal(call.woken[0].source.kind, 'mb-run')
   })
 
+  it('refuses a negative level instead of swallowing the flag into the title', async () => {
+    // TD-004: `--level -1` was not matched by the flag pattern, so the level silently stayed
+    // 2 and "--level -1" stayed in the title — the run was even named after it (`level-1`).
+    // The schema allows 1-4, so a negative value has no meaning to fall back to.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    // All three spellings the panel can receive: the flag last, first, and with `=`.
+    for (const line of ['start Задача с минусом --level -1', 'start --level -1 Задача', 'start Задача --level=-1']) {
+      const call = invocation(root, line)
+      const result = await call.call()
+      assert.equal(result.kind, 'error', `${line}: a negative level is refused`)
+      assert.match(result.text, /1, 2, 3 или 4, а не -1/)
+      assert.equal(call.woken.length, 0, `${line}: nothing is started, so nothing is woken`)
+    }
+    const dir = path.join(root, 'memory-bank', '.run')
+    assert.equal(existsSync(dir) ? (await readdir(dir)).length : 0, 0, 'no run file is written')
+  })
+
+  it('still reads a normal level, and strips a flag written after it', async () => {
+    // The guard against over-correcting: a negative sign in the pattern must not start
+    // eating ordinary values. The second call puts `--level` LAST, so the stripper (not the
+    // reader, which leaves the match in `rest`) is what has to remove it from the title.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start Первая --level 3')
+    let dir = path.join(root, 'memory-bank', '.run')
+    let [file] = await readdir(dir)
+    let state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.level, 3)
+    assert.doesNotMatch(state.title, /--level/)
+    await rm(dir, { recursive: true, force: true })
+
+    await run(root, 'start --level 3 Вторая')
+    dir = path.join(root, 'memory-bank', '.run')
+    ;[file] = await readdir(dir)
+    state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.level, 3)
+    assert.equal(state.title, 'Вторая', `the trailing flag is stripped from the title: ${state.title}`)
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

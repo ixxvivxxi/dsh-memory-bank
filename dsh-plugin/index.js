@@ -675,7 +675,7 @@ export function apply(ctx, config = {}) {
           let level = 2
           const modeFlag = /(?:^|\s)--mode[=\s]+(\w+)(?=\s|$)/.exec(rest)
           if (modeFlag) mode = modeFlag[1]
-          const levelFlag = /(?:^|\s)--level[=\s]+(\d+)(?=\s|$)/.exec(rest)
+          const levelFlag = /(?:^|\s)--level[=\s]+(-?\d+)(?=\s|$)/.exec(rest)
           // Levels are 1-4 by schema. A value outside that range is refused here rather
           // than passed on and rejected by the runner, so the panel names the problem.
           if (levelFlag) {
@@ -686,7 +686,7 @@ export function apply(ctx, config = {}) {
           }
           const bare = rest
             .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
-            .replace(/(?:^|\s)--level[=\s]+\d+(?=\s|$)/, ' ')
+            .replace(/(?:^|\s)--level[=\s]+-?\d+(?=\s|$)/, ' ')
             .replace(/\s+/g, ' ')
             .trim()
           // A bare id is enough: the record holds the name, so nobody has to retype it.
