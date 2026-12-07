@@ -10,6 +10,7 @@
 
 | Task ID | Completed | Archive |
 |---------|-----------|---------|
+| `TD-001` | 2026-12-07 | [`tasks/td-001.md`](tasks/td-001.md) (проверка; код — TD-012) |
 | `TD-008` | 2026-12-07 | [`archive/archive-td-008.md`](archive/archive-td-008.md) |
 | `TD-004` | 2026-12-07 | [`archive/archive-td-004.md`](archive/archive-td-004.md) |
 | `gate-subject` | 2026-12-07 | [`archive/archive-gate-subject.md`](archive/archive-gate-subject.md) |

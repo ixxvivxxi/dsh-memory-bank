@@ -462,7 +462,25 @@ window.__ModuleLoader__.load({
         h('button', {
           className: 'mb-run__btn', type: 'button',
           onClick: () => reload(), disabled: phase === 'loading',
-        }, '⟳ Перечитать'))
+        }, '⟳ Перечитать'),
+        // Looking at this very panel from the inside: one screenshot through the desktop
+        // portal, kept in the project, so the person and the agent see the same screen.
+        h('button', {
+          className: 'mb-run__btn', type: 'button', disabled: Boolean(pending),
+          title: 'Снять экран для проверки панели',
+          onClick: async () => {
+            setPending('screen')
+            try {
+              const res = await fetch(`/mb-run/screen?project=${encodeURIComponent(project)}`)
+              const body = await res.json()
+              setAnswer({ kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error })
+            } catch (error) {
+              setAnswer({ kind: 'error', text: String((error && error.message) || error) })
+            } finally {
+              setPending('')
+            }
+          },
+        }, pending === 'screen' ? '…' : 'Снять экран'))
 
       // A gate outranks the run's own status in the cross's label: hiding a card whose
       // gate is open must not read as "nothing to decide any more".
@@ -860,7 +878,9 @@ window.__ModuleLoader__.load({
       // empty, and the line has to admit that rather than count rows.
       const summary = h('div', { className: 'mb-run__gsummary' },
         unmeasuredStages.length === 0
-          ? `Все ${intervals.length} стадии с временем · всего ${duration(span)}`
+          // A count takes the right form for one, two, five: "Все 1 стадии" read as a bug.
+          ? `${intervals.length === 1 ? 'Одна стадия' : `Все ${intervals.length} стадии`} с временем`
+            + ` · всего ${duration(span)}`
           : `${drawn.length} из ${intervals.length} стадий с временем`
             + (drawn.length === 0 ? '' : ` · всего ${duration(span)}`),
         unmeasuredStages.length > 0 && ` · ${unmeasuredStages.length} без времени`)

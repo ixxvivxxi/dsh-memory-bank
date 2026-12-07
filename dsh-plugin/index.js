@@ -505,6 +505,39 @@ export function apply(ctx, config = {}) {
       },
     }), 'mb-run: status route')
 
+    // One button, one honest job: take a screenshot of this machine through the desktop
+    // portal and keep it in the project, so a person can look at the panel and so can the
+    // agent. It never clicks anything — driving the desktop stays a separate permission.
+    ctx.effect(() => server.register({
+      kind: 'exact',
+      path: '/mb-run/screen',
+      resource: async (request) => {
+        const url = new URL(request.url, 'http://localhost')
+        const project = resolveProject(url.searchParams.get('project'))
+        const where = path.join(project, '.audit', 'screen')
+        try {
+          const out = await new Promise((resolve, reject) => {
+            const child = spawn('python3', [path.join(process.env.HOME ?? '', '.dsh', 'bin', 'mb-screen.py'), where],
+              { stdio: ['ignore', 'pipe', 'pipe'] })
+            let stdout = ''
+            child.stdout.setEncoding('utf8')
+            child.stdout.on('data', (c) => { stdout += c })
+            child.on('error', reject)
+            child.on('close', () => resolve(stdout.trim()))
+          })
+          const parsed = JSON.parse(out || '{}')
+          return new Response(JSON.stringify(parsed), {
+            status: parsed.ok ? 200 : 500,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+          })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return new Response(JSON.stringify({ ok: false, error: message }),
+            { status: 500, headers: { 'content-type': 'application/json; charset=utf-8' } })
+        }
+      },
+    }), 'mb-run: screen route')
+
     // The panel asks the agent to explain an item before anyone starts work on it:
     // a backlog line is often written for the person who filed it, not for whoever
     // picks it up next.

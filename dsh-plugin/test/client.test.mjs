@@ -400,6 +400,17 @@ describe('Client: an open gate', () => {
   })
 })
 
+describe('Client: the screen button', () => {
+  it('offers a screenshot of the panel next to the reload, and calls the host route', async () => {
+    // TD-001 asks for a live check of the panel. Driving the mouse needs a permission each
+    // time; looking does not — one button, one screenshot, kept in the project.
+    const { captured } = mountPanel({ project: '/p', data: gatedRun })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Снять экран/, 'the panel offers the screenshot')
+    assert.match(html, /⟳ Перечитать/, 'next to the reload it belongs with')
+  })
+})
+
 describe('Client: what a command answered', () => {
   it("keeps the answer's own lines instead of running them together", () => {
     // Live: "gate2 → approve (user); now at reflect (running)Агент получил задачу и начинает
@@ -967,6 +978,18 @@ describe('Client: the timeline intervals', () => {
     assert.equal([...html.matchAll(/mb-run__gbar /g)].length, 1, 'one bar for one measured stage')
     assert.match(html, /2 без времени/)
     assert.doesNotMatch(html, />—</, 'the row is not listed at all, rather than listed as a dash')
+  })
+
+  it('does not say "Все 1 стадии" when there is one stage', () => {
+    // Seen on the live panel: a run with one measured stage said «Все 1 стадии с временем».
+    const single = {
+      ...run,
+      timeline: { ...run.timeline, spans: [{ stage: 'van', status: 'done', at: at(0), ms: ms(5) }] },
+    }
+    const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: single } })
+    const html = render(instance.components.RunTimeline, { run: single })
+    assert.match(html, /Одна стадия с временем/, html.slice(0, 200))
+    assert.doesNotMatch(html, /Все 1 стадии/)
   })
 
   it('explains an almost empty chart instead of showing one', () => {
