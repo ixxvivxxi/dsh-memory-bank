@@ -800,6 +800,19 @@ describe('Client: a granted retry is not a missed stage', () => {
   })
 })
 
+describe('Client: lessons open on demand', () => {
+  // FI-002: three paragraphs of lessons were the longest text on a finished card, while the
+  // question at that moment is "what next".
+  const withLessons = { ...finishedRun, run: { ...finishedRun.run, lessons: ['Первое правило.', 'Второе правило.'] } }
+
+  it('keeps the lessons behind a collapsed header that counts them', () => {
+    const html = render(mountPanel({ project: '/p', data: withLessons }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /<details/, 'a details element wraps the lessons')
+    assert.match(html, /Уроки этой задачи · 2/, 'the header counts them')
+    assert.doesNotMatch(html, /open/, 'collapsed by default')
+  })
+})
+
 describe('Client: what a finished task left behind', () => {
   // FI-001: the card showed the route and the lessons but not the two files that are the
   // result of the work.

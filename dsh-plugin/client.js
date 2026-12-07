@@ -150,6 +150,14 @@ window.__ModuleLoader__.load({
       /* A section label is a caption, not a heading that competes with the task title. */
       .mb-run__section-title { font-size: 13px; line-height: 20px; text-transform: uppercase;
         letter-spacing: .04em; color: var(--dsw-alias-label-secondary, #5b636e); }
+      /* The collapsed header is a control, so it looks and behaves like one. */
+      .mb-run__lessons > summary { cursor: pointer; list-style: none; display: flex; gap: 6px;
+        align-items: center; }
+      .mb-run__lessons > summary::-webkit-details-marker { display: none; }
+      .mb-run__lessons > summary::before { content: '▸'; font-size: 11px; }
+      .mb-run__lessons[open] > summary::before { content: '▾'; }
+      .mb-run__lessons[open] > summary { margin-bottom: 8px; }
+      .mb-run__lessons > summary:hover { color: var(--dsw-alias-label-primary, inherit); }
       /* Lessons are prose, and the panel is narrow: a full paragraph of them dominated
          the screen while half of it was empty to the right. */
       .mb-run__lesson { display: flex; gap: 8px; align-items: baseline;
@@ -652,8 +660,12 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mb-run__fact-value' },
               h('span', { className: 'mb-run__code' }, run.artifacts.archive)))),
 
-        run.lessons.length > 0 && h('div', { className: 'mb-run__section' },
-          h('div', { className: 'mb-run__section-title' }, 'Уроки этой задачи'),
+        // Lessons are the longest text on a finished card, and the question a reader has at
+        // that point is "what next" — so they open on demand and say how many are behind the
+        // toggle.
+        run.lessons.length > 0 && h('details', { className: 'mb-run__section mb-run__lessons' },
+          h('summary', { className: 'mb-run__section-title' },
+            `Уроки этой задачи · ${run.lessons.length}`),
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
         footer,
