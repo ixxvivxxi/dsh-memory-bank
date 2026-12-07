@@ -744,6 +744,48 @@ describe('Client: a running stage', () => {
   })
 })
 
+describe('Client: running a backlog item again', () => {
+  // `TaskCard` is exported for the render tests, and the re-run action is a button on it: the
+  // card gets its `run` function from the picker, so a recording stub stands in for it.
+  const item = { id: 'TD-1', title: 'Пункт', detail: 'Полная запись.', section: 'Tech Debt', blocked: false }
+
+  const cardHtml = (calls) => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    return render(instance.components.TaskCard, {
+      item, busy: '', run: (verb, target, args) => calls.push({ verb, id: target.id, args }),
+      note: null, onClose: () => {},
+    })
+  }
+
+  it('offers a re-run beside the normal start', () => {
+    const calls = []
+    const html = cardHtml(calls)
+    assert.match(html, /В работу/, 'the normal start is still there')
+    assert.match(html, /Ещё раз/, 'and the re-run is offered')
+  })
+
+  it('asks for --reopen from the re-run action, so a finished record is kept', () => {
+    // The wiring itself: the card must pass the flag the script needs. Clicking through the DOM
+    // is not possible here, so the action is invoked the way React would.
+    const calls = []
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    let reRun = null
+    const Real = instance.components.TaskCard
+    const element = Real({ item, busy: '', run: (verb, target, args) => calls.push({ verb, args }), note: null, onClose: () => {} })
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return
+      if (node.props && node.props.children === 'Ещё раз') reRun = node.props.onClick
+      const kids = node.props && node.props.children
+      ;(Array.isArray(kids) ? kids : [kids]).forEach(walk)
+    }
+    walk(element)
+    assert.ok(reRun, 'the re-run button carries a handler')
+    reRun()
+    assert.deepEqual(calls, [{ verb: 'start', args: '--reopen' }])
+  })
+
+})
+
 describe('Client: no run yet', () => {
   const empty = { found: false, activeId: null, problems: [], run: null, backlog: finishedRun.backlog }
 

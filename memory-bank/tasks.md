@@ -10,6 +10,7 @@
 
 | Task ID | Completed | Archive |
 |---------|-----------|---------|
+| `TD-008` | 2026-12-07 | [`archive/archive-td-008.md`](archive/archive-td-008.md) |
 | `TD-004` | 2026-12-07 | [`archive/archive-td-004.md`](archive/archive-td-004.md) |
 | `gate-subject` | 2026-12-07 | [`archive/archive-gate-subject.md`](archive/archive-gate-subject.md) |
 | — | 2026-12-06 | Режим выбирается по изменению (`bug`, level 2) — [`archive/archive-td-003.md`](archive/archive-td-003.md) |

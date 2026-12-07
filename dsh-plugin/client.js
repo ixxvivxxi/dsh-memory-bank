@@ -884,11 +884,11 @@ window.__ModuleLoader__.load({
       const sections = [...new Set(shown.map((i) => i.section))]
       const selected = items.find((i) => i.id === selectedId) || null
 
-      const run = async (verb, item) => {
+      const run = async (verb, item, args) => {
         setBusy(`${verb}:${item.id}`)
         setNote(null)
         try {
-          const outcome = await view.executeCommand(`/mb-gate ${verb} ${item.id}`)
+          const outcome = await view.executeCommand(`/mb-gate ${verb} ${item.id}${args ? ` ${args}` : ''}`)
           setNote(outcome)
           if (verb === 'start' && outcome && outcome.kind === 'success') await reload()
         } catch (error) {
@@ -955,7 +955,14 @@ window.__ModuleLoader__.load({
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
             onClick: () => run('start', item),
-          }, busy === `start:${item.id}` ? '…' : 'В работу')),
+          }, busy === `start:${item.id}` ? '…' : 'В работу'),
+          // The same item can be run again: its previous run stays as a record, so this starts
+          // a new one beside it instead of replacing it.
+          h('button', {
+            className: 'mb-run__btn', type: 'button', disabled: working,
+            title: 'Начать заново, сохранив прежнюю запись прогона',
+            onClick: () => run('start', item, '--reopen'),
+          }, busy === `start:${item.id}` ? '…' : 'Ещё раз')),
         note && h('div', { className: note.kind === 'error' && !note.hint ? 'mb-run__err' : 'mb-run__muted' },
           note.text,
           note.busyWith && h('div', { className: 'mb-run__actions' },

@@ -562,6 +562,11 @@ export function apply(ctx, config = {}) {
       mode: { type: 'string', description: 'For start: quick | bug | task | epic | refactor | review.' },
       level: { type: 'integer', description: 'For start: complexity 1-4.' },
       title: { type: 'string', description: 'For start: short task title.' },
+      reopen: {
+        type: 'boolean',
+        description: 'For start: run the item again even though its run file exists; the previous '
+          + 'record is kept beside the new one as <id>.<n>.json.',
+      },
       kind: { type: 'string', description: 'For gate: gate1 | gate2 | question | limit.' },
       question: { type: 'string', description: 'For gate: the decision the user must make.' },
       choice: { type: 'string', description: 'For answer: approve | reject | continue | stop, or the answer text.' },
@@ -584,6 +589,7 @@ export function apply(ctx, config = {}) {
           if (args.title) argv.push('--title', String(args.title))
           if (args.mode) argv.push('--mode', String(args.mode))
           if (args.level) argv.push('--level', String(args.level))
+          if (args.reopen) argv.push('--reopen')
           break
         case 'enter':
           if (!args.stage) throw new Error('enter needs --stage')
@@ -673,6 +679,10 @@ export function apply(ctx, config = {}) {
           // long title is not silently truncated by its own flags.
           let mode = 'task'
           let level = 2
+          // A finished run keeps its file as the record of what happened, so the script refuses
+          // to start over it. `--reopen` is how the panel says "run this item again": the old
+          // record is kept beside the new one, so nothing is lost and nothing has to be renamed.
+          const reopen = /(?:^|\s)--reopen(?=\s|$)/.test(rest)
           const modeFlag = /(?:^|\s)--mode[=\s]+(\w+)(?=\s|$)/.exec(rest)
           if (modeFlag) mode = modeFlag[1]
           const levelFlag = /(?:^|\s)--level[=\s]+(-?\d+)(?=\s|$)/.exec(rest)
@@ -687,6 +697,7 @@ export function apply(ctx, config = {}) {
           const bare = rest
             .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
             .replace(/(?:^|\s)--level[=\s]+-?\d+(?=\s|$)/, ' ')
+            .replace(/(?:^|\s)--reopen(?=\s|$)/, ' ')
             .replace(/\s+/g, ' ')
             .trim()
           // A bare id is enough: the record holds the name, so nobody has to retype it.
@@ -710,6 +721,7 @@ export function apply(ctx, config = {}) {
           // `/start` therefore asks for a name instead of starting an unnamed run.
           if (!title) return { kind: 'error', text: 'Назовите задачу: /start <название или ID из бэклога>' }
           const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
+          if (reopen) argv.push('--reopen')
           // The script takes the project before or after the subcommand, but this is the
           // form the README and the procedures write — and it was the form that parsed
           // nothing and exited 0, so a refused start now surfaces here instead of as an

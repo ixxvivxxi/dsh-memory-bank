@@ -23,7 +23,8 @@ the panel all write ``start <project> --title …``, and that form used to parse
 exit 0 — a silent success with no run file. ``--title`` is required for the same reason.
 
 State lives in <project>/memory-bank/.run/<id>.json, matching schemas/run.schema.json.
-One active run per project: `start` refuses to overwrite an unfinished one.
+One active run per project: `start` refuses to overwrite an unfinished one — and it
+refuses to reuse the file name of a finished run too, because that file is its record.
 
 Exit 0 = ok, 1 = refused (a rule said no, with the reason on stderr), 2 = usage/IO.
 State on disk uses the same file the procedures and the plugin read — no second truth.
@@ -106,6 +107,14 @@ def run_dir(project: Path) -> Path:
 def runs(project: Path) -> list[Path]:
     d = project / "memory-bank" / ".run"
     return sorted(d.glob("*.json")) if d.is_dir() else []
+
+
+def next_free(directory: Path, slug: str) -> Path:
+    """The first `<slug>.<n>.json` that is not taken: where a reopened run keeps its predecessor."""
+    n = 2
+    while (directory / f"{slug}.{n}.json").exists():
+        n += 1
+    return directory / f"{slug}.{n}.json"
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -234,6 +243,26 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
     slug = args.id or re.sub(r"[^a-z0-9]+", "-", (args.title or "task").lower()).strip("-")[:60] or "task"
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
         raise Refused(f"run id {slug!r} must be lowercase letters, digits, dot, dash or underscore")
+    # A finished run is still the record of what happened: attempts, the gate decision, checks
+    # and the review. `active()` cannot see it, and `save` below writes by file name, so starting
+    # the same task again used to replace that record without a word — and `.run/` is not in git.
+    # A deliberate re-run is a new run under a new name.
+    # `--reopen`: the new run continues the same name, the old one is kept beside it
+    # (`<slug>.<n>.json`) — nothing is lost and no path is required of the user.
+    existing = run_dir(project) / f"{slug}.json"
+    if existing.exists() and not args.reopen:
+        previous = load(existing)
+        raise Refused(
+            f"run {slug!r} already exists ({previous['status']}, stage {previous['stage']!r}) in "
+            f"{existing}. A finished run is the record of what happened; to run the task again, "
+            "start it with --reopen: the previous record is kept alongside as "
+            f"{slug}.<n>.json. (A different title or --id works too.)"
+        )
+    if existing.exists():
+        kept = next_free(run_dir(project), slug)
+        existing.rename(kept)
+        print(f"kept the previous {slug!r} run as {kept.name}")
+    path = run_dir(project) / f"{slug}.json"
     order = MODES[args.mode]
     stage = order[0]
     stamp = now()
@@ -258,7 +287,6 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
     errors = validate_with_schema("run", run, RUN_SCHEMA)
     if errors:
         raise Refused("run state violates schemas/run.schema.json:\n  " + "\n  ".join(errors))
-    path = run_dir(project) / f"{slug}.json"
     save(path, run)
     print(f"started {slug}: {' → '.join(order)}")
     print(f"stage: {stage}   status: running   state: {path}")
@@ -672,6 +700,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=sorted(MODES), default="task")
     p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
     p.add_argument("--id")
+    p.add_argument("--reopen", action="store_true",
+                   help="start again under a name that is already used; the previous record is kept as <id>.<n>.json")
 
     p = sub.add_parser("status", help="where the active run is")
     p.add_argument("project", type=project_arg)

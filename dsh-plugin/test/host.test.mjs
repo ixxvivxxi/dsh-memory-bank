@@ -20,6 +20,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { after, before, describe, it } from 'node:test'
 
 import { apply } from '../index.js'
@@ -507,6 +508,31 @@ describe('Host: starting work', () => {
     state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
     assert.equal(state.level, 3)
     assert.equal(state.title, 'Вторая', `the trailing flag is stripped from the title: ${state.title}`)
+  })
+
+  it('runs a finished item again when the command says --reopen, keeping the old record', async () => {
+    // The panel always starts an item by its title, so the refusal's "use another name" is not
+    // something a panel user can act on. `--reopen` is the panel's way to say "again".
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const dir = path.join(root, 'memory-bank', '.run')
+    await run(root, 'start TD-7')
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'mb-run.py')
+    execSync(`python3 ${JSON.stringify(script)} finish ${JSON.stringify(root)} --cancelled`)
+    const refused = await run(root, 'start TD-7')
+    assert.equal(refused.kind, 'error', 'a plain re-run is still refused')
+
+    const reopened = await invocation(root, 'start TD-7 --reopen').call()
+    assert.equal(reopened.kind, 'success', reopened.text)
+    const files = await readdir(dir)
+    assert.equal(files.length, 2, `the previous record is kept beside the new one: ${files}`)
+    const kept = files.find((f) => f.startsWith('td-7.') && f !== 'td-7.json')
+    assert.ok(kept, `kept copy present: ${files}`)
+    const old = JSON.parse(await readFile(path.join(dir, kept), 'utf8'))
+    assert.equal(old.status, 'cancelled', 'the kept record is the finished one')
+    const fresh = JSON.parse(await readFile(path.join(dir, 'td-7.json'), 'utf8'))
+    assert.equal(fresh.status, 'running')
+    assert.doesNotMatch(fresh.title, /--reopen/, 'the flag is not part of the title')
   })
 
   it('asks for a name instead of starting an unnamed run', async () => {

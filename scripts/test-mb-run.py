@@ -300,6 +300,45 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(self.run.state()["review"]["round"], 2)
         self.assertEqual(self.run.state()["review"]["verdict"], "approved")
 
+    def test_a_finished_run_is_not_overwritten_by_a_later_start(self):
+        # TD-008: `start` wrote `<slug>.json` without looking, so starting the same task again
+        # replaced a finished run — attempts, gate decision and review gone, and `.run/` is not
+        # in git. The same id is now a refusal, and the file is left byte-for-byte.
+        run = Run(mode="quick", level=1)
+        try:
+            path = sorted((run.project / "memory-bank" / ".run").glob("*.json"))[0]
+            run.ok("finish", "--cancelled")
+            # Snapshot after closing: `finish` rewrites the file, which is expected — the point
+            # is that `start` must not.
+            before = path.read_bytes()
+            refused = run.refused("start", "--title", "Test task", "--mode", "quick", "--level", "1")
+            assert "already exists" in refused.stderr, refused.stderr
+            assert "cancelled" in refused.stderr, "the refusal names the state it found"
+            assert path.read_bytes() == before, "the existing run file is untouched"
+        finally:
+            run.close()
+
+    def test_a_reopened_run_keeps_the_previous_record_beside_it(self):
+        # The panel always starts an item by its title, so "a different title" is not advice a
+        # panel user can follow: the same item must be runnable again without losing the record.
+        run = Run(mode="quick", level=1)
+        try:
+            dir_ = run.project / "memory-bank" / ".run"
+            path = sorted(dir_.glob("*.json"))[0]
+            run.ok("finish", "--cancelled")
+            before = path.read_bytes()
+            run.ok("start", "--title", "Test task", "--mode", "quick", "--level", "1", "--reopen")
+            kept = sorted(p for p in dir_.glob("test-task.*.json"))
+            assert len(kept) == 1, [p.name for p in kept]
+            assert kept[0].read_bytes() == before, "the finished record is preserved byte-for-byte"
+            fresh = (dir_ / "test-task.json").read_bytes()
+            assert fresh != before, "and the same name now holds the new run"
+            # `state()` insists on a single run file; here there are deliberately two.
+            state = json.loads((dir_ / "test-task.json").read_text(encoding="utf-8"))
+            assert state["id"] == "test-task" and state["status"] == "running"
+        finally:
+            run.close()
+
     def test_a_second_run_cannot_start_over_an_active_one(self):
         refusal = self.run.refused("start", "--title", "other")
         self.assertIn("still active", refusal.stderr)
