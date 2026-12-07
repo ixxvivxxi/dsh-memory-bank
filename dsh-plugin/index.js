@@ -337,6 +337,33 @@ async function readBacklog(project, limit = 60) {
 }
 
 /** The active run (first unfinished one) plus enough context for a reader to render it. */
+/**
+ * The files a finished task leaves behind: its reflection and its archive.
+ *
+ * The run name is not the artefact name — a run started from a backlog title ends up as
+ * `td-001-memory-bank-dsh` while its reflection is `reflection-td-001.md` — so the search
+ * tries the backlog id first and then the longest prefix of the run name that exists.
+ * Returns paths relative to the project, or null: the panel shows what is really there.
+ */
+function artifactsOf(project, run) {
+  const dirs = { reflection: 'memory-bank/reflection', archive: 'memory-bank/archive' }
+  const ids = [run.id]
+  const first = /^([a-z]{1,6}-\d+)/i.exec(run.id)
+  if (first) ids.push(first[1].toLowerCase())
+  const found = {}
+  for (const [kind, dir] of Object.entries(dirs)) {
+    found[kind] = null
+    for (const id of ids) {
+      for (const ext of ['.md']) {
+        const rel = `${dir}/${kind}-${id}${ext}`
+        if (existsSync(path.join(project, rel))) { found[kind] = rel; break }
+      }
+      if (found[kind]) break
+    }
+  }
+  return found.reflection || found.archive ? found : null
+}
+
 async function describe(project, { activeOnly = false } = {}) {
   const { runs, problems } = await readRuns(project)
   const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
@@ -423,6 +450,8 @@ async function describe(project, { activeOnly = false } = {}) {
           by: run.review.by ?? null,
         }
         : null,
+      // What the finished task left behind: its reflection and its archive, when they exist.
+      artifacts: artifactsOf(project, run),
       lessons: Array.isArray(run.lessons) ? run.lessons.slice(-10) : [],
       attempts: Array.isArray(run.attempts)
         ? run.attempts.slice(-40).map((a) => ({

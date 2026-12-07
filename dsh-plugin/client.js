@@ -640,6 +640,18 @@ window.__ModuleLoader__.load({
                 ` · ${run.review.round === 1 ? 'круг 1' : `последний из ${run.review.round} кругов`}`),
               run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · самопроверка, не независимая')))),
 
+        // What the finished task left behind. Without it the only trace of the work is the
+        // run file itself; the reflection and the archive are the result a person can open.
+        run.artifacts && h('div', { className: 'mb-run__facts' },
+          run.artifacts.reflection && h(React.Fragment, null,
+            h('span', { className: 'mb-run__fact-label' }, 'Рефлексия'),
+            h('span', { className: 'mb-run__fact-value' },
+              h('span', { className: 'mb-run__code' }, run.artifacts.reflection))),
+          run.artifacts.archive && h(React.Fragment, null,
+            h('span', { className: 'mb-run__fact-label' }, 'Архив'),
+            h('span', { className: 'mb-run__fact-value' },
+              h('span', { className: 'mb-run__code' }, run.artifacts.archive)))),
+
         run.lessons.length > 0 && h('div', { className: 'mb-run__section' },
           h('div', { className: 'mb-run__section-title' }, 'Уроки этой задачи'),
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },

@@ -53,7 +53,9 @@ async function project(files = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'mb-run-'))
   await mkdir(path.join(root, 'memory-bank', '.run'), { recursive: true })
   for (const [name, content] of Object.entries(files)) {
-    await writeFile(path.join(root, 'memory-bank', name), content)
+    const target = path.join(root, 'memory-bank', name)
+    await mkdir(path.dirname(target), { recursive: true })
+    await writeFile(target, content)
   }
   return root
 }
@@ -595,6 +597,34 @@ describe('Host: starting work', () => {
     assert.equal(first.kind, 'success', first.text)
     const dir = path.join(root, 'memory-bank', '.run')
     assert.deepEqual(await readdir(dir), ['продолжить-работу.json'])
+  })
+
+  it('finds a finished task\'s reflection and archive even when the names differ', async () => {
+    // FI-001: the run is `td-7-some-long-title`, the reflection is `reflection-td-7.md`.
+    const root = await project({
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+      'reflection/reflection-td-7.md': '# Reflection\n',
+      'archive/archive-td-7.md': '# Archive\n',
+    })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    const mounted = mount()
+    const res = await mounted.routes['/mb-run/status'].resource(new Request(`http://x/mb-run/status?project=${root}`))
+    const body = await res.json()
+    assert.deepEqual(body.run.artifacts, {
+      reflection: 'memory-bank/reflection/reflection-td-7.md',
+      archive: 'memory-bank/archive/archive-td-7.md',
+    })
+  })
+
+  it('says nothing when a task left no artefacts', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-8** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-8')
+    const mounted = mount()
+    const res = await mounted.routes['/mb-run/status'].resource(new Request(`http://x/mb-run/status?project=${root}`))
+    const body = await res.json()
+    assert.equal(body.run.artifacts, null)
   })
 
   it('asks for a name instead of starting an unnamed run', async () => {

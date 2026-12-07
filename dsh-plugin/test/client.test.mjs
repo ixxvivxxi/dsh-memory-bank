@@ -800,6 +800,34 @@ describe('Client: a granted retry is not a missed stage', () => {
   })
 })
 
+describe('Client: what a finished task left behind', () => {
+  // FI-001: the card showed the route and the lessons but not the two files that are the
+  // result of the work.
+  const withArtifacts = {
+    ...finishedRun,
+    run: {
+      ...finishedRun.run,
+      artifacts: {
+        reflection: 'memory-bank/reflection/reflection-td-1.md',
+        archive: 'memory-bank/archive/archive-td-1.md',
+      },
+    },
+  }
+
+  it('shows the reflection and the archive of the task', () => {
+    const html = render(mountPanel({ project: '/p', data: withArtifacts }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Рефлексия/)
+    assert.match(html, /reflection-td-1\.md/)
+    assert.match(html, /Архив/)
+    assert.match(html, /archive-td-1\.md/)
+  })
+
+  it('says nothing for a run that left no files', () => {
+    const html = render(mountPanel({ project: '/p', data: finishedRun }).captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(html, /Рефлексия|Архив/)
+  })
+})
+
 describe('Client: the backlog rows a person actually clicks', () => {
   it('are tall enough to hit', () => {
     // FI-006: 32 px rows, and a miss opened the neighbour — seen live, twice.
