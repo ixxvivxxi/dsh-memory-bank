@@ -769,6 +769,19 @@ describe('Client: a running stage', () => {
   })
 })
 
+describe('Client: an item that already has a run says so', () => {
+  // Four times in a row a finished item was offered from a tab that had not reloaded, and the
+  // click either failed or looked like fresh work. The row now carries the state.
+  const item = (id, runState) => ({ id, title: 'Пункт', detail: '', section: 'Tech Debt', blocked: false, runState })
+
+  it('marks a finished and a running item differently from a fresh one', () => {
+    const data = { ...finishedRun, backlog: [item('TD-1', 'done'), item('TD-2', 'active'), item('TD-3', undefined)], run: null, found: false }
+    const html = render(mountPanel({ project: '/p', data }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /пройден/, 'a finished item says it was run')
+    assert.match(html, /идёт/, 'a running item says it is running')
+  })
+})
+
 describe('Client: the backlog rows a person actually clicks', () => {
   it('are tall enough to hit', () => {
     // FI-006: 32 px rows, and a miss opened the neighbour — seen live, twice.

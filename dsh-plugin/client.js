@@ -954,6 +954,13 @@ window.__ModuleLoader__.load({
       },
       h('span', { className: 'mb-run__item-id' }, item.id),
       h('span', { className: 'mb-run__item-title' }, item.title),
+      // An item whose run already exists cannot start again — saying so on the row saves a
+      // trip through the refusal, and stops a tab that has not reloaded from offering
+      // finished work as if it were new.
+      item.runState && h('span', {
+        className: `mb-run__pill${item.runState === 'active' ? ' mb-run__pill--wait' : ''}`,
+        title: `Прогон ${item.runState === 'active' ? 'идёт' : 'завершён'} — «Ещё раз» начнёт новый`,
+      }, item.runState === 'active' ? 'идёт' : 'пройден'),
       item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'))
 
       return h('div', { className: 'mb-run__picker' },

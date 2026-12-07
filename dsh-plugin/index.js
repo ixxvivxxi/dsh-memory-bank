@@ -342,8 +342,18 @@ async function describe(project, { activeOnly = false } = {}) {
   const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
   const run = active ?? (activeOnly ? null : runs[0] ?? null)
   const backlog = await readBacklog(project)
+  // Which items already have a run file: a finished run cannot be started again (the script
+  // refuses), and an active one is already being worked on. The panel says so on the row.
+  const bySlug = new Map(runs.map((entry) => [entry.id, entry]))
+  const withRunState = backlog.items.map((item) => {
+    const slug = item.id.toLowerCase()
+    const held = bySlug.get(slug)
+    if (!held) return item
+    const active = held.status !== 'finished' && held.status !== 'cancelled'
+    return { ...item, runState: active ? 'active' : 'done' }
+  })
   if (!run) {
-    return { project, found: false, activeId: null, run: null, problems, backlog: backlog.items }
+    return { project, found: false, activeId: null, run: null, problems, backlog: withRunState }
   }
   const route = MODE_ROUTES[run.mode] ?? []
   const openGate = run.gate && !run.gate.decision ? run.gate : null
@@ -352,7 +362,7 @@ async function describe(project, { activeOnly = false } = {}) {
     found: true,
     activeId: active?.id ?? null,
     problems,
-    backlog: backlog.items,
+    backlog: withRunState,
     run: {
       id: run.id,
       title: run.title ?? run.id,
