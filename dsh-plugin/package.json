@@ -34,6 +34,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
+    "jsdom": "^31.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }

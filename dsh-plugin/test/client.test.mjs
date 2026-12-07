@@ -801,17 +801,62 @@ describe('Client: a granted retry is not a missed stage', () => {
 })
 
 describe('Client: the panel notices a change by itself', () => {
-  // The refresh loop is an effect. Driving the real one from the render harness was attempted and
-  // abandoned: the captured tick made no request under the stand-in hooks, and five probes did not
-  // explain why. What is left here is the decision the loop makes, which is checked; the loop's
-  // own wiring is recorded as debt in `backlog.md` (TD-013), not claimed as covered.
-  it('reloads when the fingerprint moves, waits when it does not, reloads when blind', () => {
-    const { instance } = mountPanel({ project: '/p', data: finishedRun })
-    const tick = instance.helpers.tickAction
-    assert.equal(tick(null, 'a', false), 'remember', 'the first tick only remembers')
-    assert.equal(tick('a', 'a', false), 'wait', 'nothing moved, nothing to do')
-    assert.equal(tick('a', 'b', false), 'reload', 'a moved fingerprint reloads')
-    assert.equal(tick('a', 'a', true), 'reload', 'a failed request must not freeze the panel')
+  // TD-013: the loop is an effect, and the render harness never runs effects — five attempts to
+  // fake React's hooks failed for reasons nobody could explain. jsdom (a dev dependency) runs the
+  // real reconciler instead, so this drives the component the panel actually mounts.
+  it('polls a fingerprint and reloads only when it moves', async () => {
+    const { JSDOM } = await import('jsdom')
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true })
+    const win = dom.window
+    const saved = {
+      window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement,
+      Node: globalThis.Node, Event: globalThis.Event, MessageChannel: globalThis.MessageChannel,
+      fetch: globalThis.fetch, IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT,
+    }
+    globalThis.window = win
+    globalThis.document = win.document
+    globalThis.HTMLElement = win.HTMLElement
+    globalThis.Node = win.Node
+    globalThis.Event = win.Event
+    globalThis.MessageChannel = win.MessageChannel
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false
+    const calls = []
+    win.fetch = async (url) => {
+      const isVersion = String(url).includes('version=1')
+      calls.push(isVersion ? 'V' : 'L')
+      if (isVersion) {
+        const polls = calls.filter((c) => c === 'V').length
+        return { ok: true, json: async () => ({ version: polls > 1 ? 'b' : 'a' }) }
+      }
+      return { ok: true, json: async () => ({ found: false, backlog: [] }) }
+    }
+    globalThis.fetch = win.fetch
+    const source = await readFile(bundle, 'utf8')
+    const registered = []
+    win.__ModuleLoader__ = { load: (d) => registered.push(d) }
+    new Function(source)()
+    const ReactDom = await import('react-dom/client')
+    const ReactLib = await import('react')
+    const mod = registered[0].factory(() => ReactLib)
+    const holder = win.document.createElement('div')
+    win.document.body.appendChild(holder)
+    const root = ReactDom.createRoot(holder)
+    function Probe() { mod.helpers.useRun('/p', false); return ReactLib.createElement('div', null) }
+    try {
+      root.render(ReactLib.createElement(Probe))
+      await new Promise((r) => setTimeout(r, 150))
+      // Mounted: one full load, one fingerprint. Nothing else until the interval fires.
+      assert.deepEqual(calls, ['L', 'V'], `mount: ${calls.join(',')}`)
+      await new Promise((r) => setTimeout(r, 2300))
+      // The interval fired, the version moved, so the panel reloaded and then polled again.
+      assert.ok(calls.length >= 4, `after one interval: ${calls.join(',')}`)
+      assert.equal(calls[2], 'V', `the poll comes before the reload: ${calls.join(',')}`)
+      assert.equal(calls[3], 'L', `a moved version reloads: ${calls.join(',')}`)
+    } finally {
+      root.unmount()
+      dom.window.close()
+      for (const [k, v] of Object.entries(saved)) globalThis[k] = v
+    }
   })
 })
 
