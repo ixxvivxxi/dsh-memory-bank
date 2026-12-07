@@ -648,6 +648,15 @@ window.__ModuleLoader__.load({
                 ` · ${run.review.round === 1 ? 'круг 1' : `последний из ${run.review.round} кругов`}`),
               run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · самопроверка, не независимая')))),
 
+        // The decision a gate asked for: who took it, when, and what they chose. Without it the
+        // card says "принято" and nothing about the person who decided (FI-003).
+        run.timeline?.decisions?.[0] && h('div', { className: 'mb-run__facts' },
+          h('span', { className: 'mb-run__fact-label' }, 'Решение'),
+          h('span', { className: 'mb-run__fact-value' },
+            h('span', null, decisionLabel(run.timeline.decisions[0].choice)),
+            h('span', { className: 'mb-run__faint' },
+              ` · ${byLabel(run.timeline.decisions[0].by)}, ${when(run.timeline.decisions[0].at)}`))),
+
         // What the finished task left behind. Without it the only trace of the work is the
         // run file itself; the reflection and the archive are the result a person can open.
         run.artifacts && h('div', { className: 'mb-run__facts' },
@@ -824,6 +833,29 @@ window.__ModuleLoader__.load({
       }
       const body = await res.json()
       return { kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error }
+    }
+
+    /** The choice a gate recorded, in the words the buttons use. */
+    function decisionLabel(choice) {
+      return { approve: 'утверждено', reject: 'на доработку', continue: 'продолжено',
+        stop: 'остановлено' }[choice] || String(choice)
+    }
+
+    /** Who took the decision: a person, an agent speaking for one, or an unattended run. */
+    function byLabel(by) {
+      return { user: 'решение человека', agent: 'решение агента', autopilot: 'автопилот'
+      }[by] || (by ? String(by) : 'кто решил — не записано')
+    }
+
+    /** A stored timestamp as a person reads it: today shows only the time. */
+    function when(iso) {
+      const at = Date.parse(iso)
+      if (!Number.isFinite(at)) return String(iso || '')
+      const d = new Date(at)
+      const today = new Date()
+      const sameDay = d.toDateString() === today.toDateString()
+      return sameDay ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     }
 
     /** Russian plural: 1 стадия, 2 стадии, 5 стадий. The summary counts stages with these. */
@@ -1151,7 +1183,7 @@ window.__ModuleLoader__.load({
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker, RunTimeline, RouteStep },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.

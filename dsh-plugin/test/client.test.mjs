@@ -800,6 +800,42 @@ describe('Client: a granted retry is not a missed stage', () => {
   })
 })
 
+describe('Client: the decision a gate recorded', () => {
+  // FI-003: after approving, the card said "принято" and nothing about who decided or when.
+  const decided = {
+    ...finishedRun,
+    run: {
+      ...finishedRun.run,
+      timeline: {
+        ...finishedRun.run.timeline,
+        createdAt: '2026-12-07T10:00:00Z',
+        updatedAt: '2026-12-07T10:30:00Z',
+        gateOpenedAt: '2026-12-07T10:20:00Z',
+        decisions: [{ at: '2026-12-07T10:25:00Z', by: 'user', choice: 'approve' }],
+      },
+    },
+  }
+
+  it('names the choice, the person and the time', () => {
+    const html = render(mountPanel({ project: '/p', data: decided }).captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Решение/)
+    assert.match(html, /утверждено/)
+    assert.match(html, /решение человека/)
+    assert.match(html, /\d{2}:\d{2}/, 'the time is shown')
+  })
+
+  it('says nothing when no gate was answered', () => {
+    const html = render(mountPanel({ project: '/p', data: finishedRun }).captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(html, /Решение/)
+  })
+
+  it('does not dress an agent decision up as the person\'s', () => {
+    const { instance } = mountPanel({ project: '/p', data: decided })
+    assert.equal(instance.helpers.byLabel('agent'), 'решение агента')
+    assert.equal(instance.helpers.byLabel('user'), 'решение человека')
+  })
+})
+
 describe('Client: lessons open on demand', () => {
   // FI-002: three paragraphs of lessons were the longest text on a finished card, while the
   // question at that moment is "what next".
