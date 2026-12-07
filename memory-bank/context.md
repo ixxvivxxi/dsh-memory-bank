@@ -8,7 +8,7 @@
 - Правка Host-части (`dsh-plugin/index.js`) требует перезапуска DSH; Client (`client.js`) — F5.
 - `dsh-plugin` подключён симлинком (`~/.dsh/local-bundles/dsh-mb-run -> dsh-plugin`), поэтому правки
   клиента уходят в живой DSH после перезагрузки страницы; в том числе при работе через субагента.
-- Тесты — единственный гейт: `scripts/test-all.sh` (41 Python + 114 плагина на конец `gate-subject`).
+- Тесты — единственный гейт: `scripts/test-all.sh` (43 Python + 119 плагина на конец `TD-008`).
 - **Проверка на экране.** У вкладки Memory Bank нет URL, но снять её можно хелпером плагина
   `dsh-computer-use`: `python3 ~/.dsh/profiles/web/node_modules/dsh-computer-use/xw.py screenshot <path>`
   (KDE Wayland portal), а двигать — `xw.py click <x> <y>`, `key <combo>`. Перед «экран недоступен»
