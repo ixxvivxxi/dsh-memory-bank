@@ -554,6 +554,27 @@ describe('Host: starting work', () => {
       'plan closes straight into build instead of opening gate1')
   })
 
+  it('reads every --level, and refuses two that disagree', async () => {
+    // TD-007: `--level 4 --level -1` took 4, left the second flag in the title and named the run
+    // after it. Every occurrence is read now, and disagreement is a refusal, not a coin toss.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start Задача --level 4 --level -1')
+    const result = await call.call()
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, /1, 2, 3 или 4, а не -1/)
+    const mixed = await invocation(root, 'start Задача --level 1 --level 3').call()
+    assert.equal(mixed.kind, 'error', 'two different levels are refused')
+    assert.match(mixed.text, /дважды/)
+    const same = await invocation(root, 'start Задача --level 3 --level 3').call()
+    assert.equal(same.kind, 'success', 'the same level twice is harmless')
+    const dir = path.join(root, 'memory-bank', '.run')
+    const names = await readdir(dir)
+    const state = JSON.parse(await readFile(path.join(dir, names[0]), 'utf8'))
+    assert.equal(state.level, 3)
+    assert.doesNotMatch(state.title, /--level/)
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

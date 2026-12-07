@@ -736,18 +736,21 @@ export function apply(ctx, config = {}) {
           const reopen = /(?:^|\s)--reopen(?=\s|$)/.test(rest)
           const modeFlag = /(?:^|\s)--mode[=\s]+(\w+)(?=\s|$)/.exec(rest)
           if (modeFlag) mode = modeFlag[1]
-          const levelFlag = /(?:^|\s)--level[=\s]+(-?\d+)(?=\s|$)/.exec(rest)
-          // Levels are 1-4 by schema. A value outside that range is refused here rather
-          // than passed on and rejected by the runner, so the panel names the problem.
-          if (levelFlag) {
-            level = Number(levelFlag[1])
+          // Every occurrence, not the first: `--level 4 --level -1` used to take 4 and leave
+          // the second flag in the title, which then became the run's id.
+          const levelFlags = [...rest.matchAll(/(?:^|\s)--level[=\s]+(-?\d+)(?=\s|$)/g)].map((m) => m[1])
+          for (const raw of levelFlags) {
+            level = Number(raw)
             if (![1, 2, 3, 4].includes(level)) {
-              return { kind: 'error', text: `уровень сложности — 1, 2, 3 или 4, а не ${levelFlag[1]}` }
+              return { kind: 'error', text: `уровень сложности — 1, 2, 3 или 4, а не ${raw}` }
             }
+          }
+          if (new Set(levelFlags).size > 1) {
+            return { kind: 'error', text: `уровень указан дважды и по-разному: ${levelFlags.join(', ')}` }
           }
           const bare = rest
             .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
-            .replace(/(?:^|\s)--level[=\s]+-?\d+(?=\s|$)/, ' ')
+            .replace(/(?:^|\s)--level[=\s]+-?\d+(?=\s|$)/g, ' ')
             .replace(/(?:^|\s)--reopen(?=\s|$)/, ' ')
             .replace(/\s+/g, ' ')
             .trim()
