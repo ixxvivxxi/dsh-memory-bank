@@ -830,6 +830,8 @@ export function apply(ctx, config = {}) {
           if (argvId) argv.push('--id', argvId.toLowerCase())
           if (projectRunsAutonomously(project)) argv.push('--autonomous')
           if (reopen) argv.push('--reopen')
+          // The request as typed, next to the title that gets shortened for a list.
+          argv.push('--request', rest.trim() || title)
           // The script takes the project before or after the subcommand, but this is the
           // form the README and the procedures write — and it was the form that parsed
           // nothing and exited 0, so a refused start now surfaces here instead of as an
@@ -842,6 +844,7 @@ export function apply(ctx, config = {}) {
           const boot = wake(
             agent,
             `Задача ${title} взята в работу из панели Memory Bank (файл прогона создан, стадия van).\n\n`
+            + (rest.trim() && rest.trim() !== title ? `Что просили дословно: «${rest.trim()}»\n\n` : '')
             + 'Продолжай по процедуре этапа: прочти memory-bank/workflow.md и lessons.md, посмотри реальный код '
             + 'и выполни VAN (mb-van), затем переходи к следующей стадии по маршруту. '
             + 'Состояние прогона веди через scripts/mb-run.py, остановись на первом гейте, который требует человека.',

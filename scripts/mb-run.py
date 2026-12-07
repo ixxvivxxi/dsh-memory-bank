@@ -325,6 +325,9 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
         "id": slug,
         "project": str(project),
         "title": args.title or slug,
+        # What was actually asked: a title is shortened for a list, the request is what the
+        # agent has to read when the chat it was started from is not the one it runs in.
+        "request": getattr(args, "request", None) or args.title or slug,
         "mode": args.mode,
         "level": args.level,
         "autonomous": bool(getattr(args, "autonomous", False)),
@@ -755,6 +758,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=sorted(MODES), default="task")
     p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
     p.add_argument("--id")
+    p.add_argument("--request", default=None,
+                   help="the task as the person wrote it; defaults to --title")
     p.add_argument("--autonomous", action="store_true",
                    help="do not stop at the plan and acceptance gates: the agent decides and records why")
     p.add_argument("--reopen", action="store_true",

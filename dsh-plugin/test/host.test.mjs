@@ -627,6 +627,21 @@ describe('Host: starting work', () => {
     assert.equal(body.run.artifacts, null)
   })
 
+  it('keeps the request as typed, and tells the agent what was asked', async () => {
+    // FI-004: the run kept only the title, and the wake message said "Задача <title> взята в
+    // работу" — an agent in another chat had no idea what the task was.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7 --mode bug --level 1')
+    await call.call()
+    const dir = path.join(root, 'memory-bank', '.run')
+    const [file] = await readdir(dir)
+    const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.request, 'TD-7 --mode bug --level 1', 'the request is kept as typed')
+    assert.ok(state.title.startsWith('TD-7'), 'the title is still the readable one')
+    assert.ok(!/--mode|--level/.test(state.title), 'flags never reach the title')
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

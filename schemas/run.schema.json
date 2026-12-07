@@ -360,6 +360,13 @@
     "updatedAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "request": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The task as the person wrote it, when that is more than the title."
     }
   }
 }

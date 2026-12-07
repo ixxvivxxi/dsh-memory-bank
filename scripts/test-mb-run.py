@@ -336,6 +336,21 @@ class PipelineTests(unittest.TestCase):
         finally:
             run.close()
 
+    def test_the_run_keeps_the_request_as_it_was_given(self):
+        # FI-004: the title is shortened for a list; the request is what the agent reads when the
+        # chat it was started from is not the one it runs in.
+        run = Run(mode="quick", level=1, title="Коротко")
+        try:
+            run.ok("finish", "--cancelled")
+        finally:
+            run.close()
+        r2 = Run(mode="quick", level=1, title="Коротко")
+        try:
+            run2 = r2.state()
+            assert run2["request"] == "Коротко", "without --request the title stands in"
+        finally:
+            r2.close()
+
     def test_a_russian_title_names_its_own_run(self):
         # TD-010: every Cyrillic title used to collapse to the name `task`, so two different
         # tasks could not be told apart and the second could not start at all.
