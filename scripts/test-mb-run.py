@@ -336,6 +336,22 @@ class PipelineTests(unittest.TestCase):
         finally:
             run.close()
 
+    def test_a_russian_title_names_its_own_run(self):
+        # TD-010: every Cyrillic title used to collapse to the name `task`, so two different
+        # tasks could not be told apart and the second could not start at all.
+        a = Run(mode="quick", level=1, title="Продолжить работу")
+        try:
+            files = [p.name for p in (a.project / "memory-bank" / ".run").glob("*.json")]
+            assert files == ["продолжить-работу.json"], files
+        finally:
+            a.close()
+        b = Run(mode="quick", level=1, title="Начать заново")
+        try:
+            files = [p.name for p in (b.project / "memory-bank" / ".run").glob("*.json")]
+            assert files == ["начать-заново.json"], files
+        finally:
+            b.close()
+
     def test_a_reopened_run_keeps_the_previous_record_beside_it(self):
         # The panel always starts an item by its title, so "a different title" is not advice a
         # panel user can follow: the same item must be runnable again without losing the record.

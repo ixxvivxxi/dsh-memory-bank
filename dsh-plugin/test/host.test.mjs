@@ -587,6 +587,16 @@ describe('Host: starting work', () => {
     assert.equal(call.woken.length, 0)
   })
 
+  it('names a free-text run after its own title, in any alphabet', async () => {
+    // TD-010: two Russian titles shared the run name `task`, so the second could not start.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const first = await run(root, 'start Продолжить работу')
+    assert.equal(first.kind, 'success', first.text)
+    const dir = path.join(root, 'memory-bank', '.run')
+    assert.deepEqual(await readdir(dir), ['продолжить-работу.json'])
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

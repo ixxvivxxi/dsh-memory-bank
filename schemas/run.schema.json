@@ -5,7 +5,18 @@
   "description": "One task's progress through the mb-* pipeline. Written by scripts/mb-run.py, read by the mb-* procedures and by the dsh-mb-run plugin. Memory files (tasks.md, context) stay the source for WHAT the task is; this file is the source for WHERE the task is.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "id", "project", "mode", "level", "status", "stage", "attempts", "createdAt", "updatedAt"],
+  "required": [
+    "version",
+    "id",
+    "project",
+    "mode",
+    "level",
+    "status",
+    "stage",
+    "attempts",
+    "createdAt",
+    "updatedAt"
+  ],
   "properties": {
     "version": {
       "type": "integer",
@@ -16,8 +27,8 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 120,
-      "pattern": "^[a-z0-9][a-z0-9._-]*$",
-      "description": "Task id, the same kebab-case id the task file uses."
+      "pattern": "^[\\w][\\w.-]*$",
+      "description": "Task id, the same kebab-case id the task file uses. Letters from any alphabet are allowed: run names come from titles, and this project's titles are Russian."
     },
     "project": {
       "type": "string",
@@ -30,7 +41,14 @@
     },
     "mode": {
       "type": "string",
-      "enum": ["quick", "bug", "task", "epic", "refactor", "review"],
+      "enum": [
+        "quick",
+        "bug",
+        "task",
+        "epic",
+        "refactor",
+        "review"
+      ],
       "description": "How strict this run is. Set once at VAN; only 'task' and 'epic' pass a plan gate."
     },
     "level": {
@@ -45,17 +63,51 @@
     },
     "status": {
       "type": "string",
-      "enum": ["running", "waiting", "blocked", "finished", "cancelled"],
+      "enum": [
+        "running",
+        "waiting",
+        "blocked",
+        "finished",
+        "cancelled"
+      ],
       "description": "waiting means a human gate or question is open; blocked means the attempt limit was hit and a person must decide."
     },
     "stage": {
       "type": "string",
-      "enum": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "archive", "done"],
+      "enum": [
+        "van",
+        "plan",
+        "creative",
+        "gate1",
+        "build",
+        "checks",
+        "review",
+        "gate2",
+        "reflect",
+        "archive",
+        "done"
+      ],
       "description": "Current stage. The plugin and the procedures both route from this value."
     },
     "next": {
-      "type": ["string", "null"],
-      "enum": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "archive", "done", null],
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "van",
+        "plan",
+        "creative",
+        "gate1",
+        "build",
+        "checks",
+        "review",
+        "gate2",
+        "reflect",
+        "archive",
+        "done",
+        null
+      ],
       "description": "Stage to run after the current one, kept explicit so a resumed run does not re-derive it. null once finished."
     },
     "attempts": {
@@ -64,49 +116,115 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["stage", "status", "at"],
+        "required": [
+          "stage",
+          "status",
+          "at"
+        ],
         "properties": {
-          "stage": { "type": "string" },
+          "stage": {
+            "type": "string"
+          },
           "status": {
             "type": "string",
-            "enum": ["started", "done", "failed", "skipped", "asked"]
+            "enum": [
+              "started",
+              "done",
+              "failed",
+              "skipped",
+              "asked"
+            ]
           },
-          "at": { "type": "string", "format": "date-time" },
-          "note": { "type": ["string", "null"] },
-          "ms": { "type": ["integer", "null"], "minimum": 0 },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
           "agent": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Who executed the stage: the session agent or a reviewer subagent name."
           }
         }
       }
     },
     "gate": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "The open human decision, if any. Present exactly when status is waiting.",
       "additionalProperties": false,
-      "required": ["kind", "openedAt"],
+      "required": [
+        "kind",
+        "openedAt"
+      ],
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["gate1", "gate2", "question", "limit"]
+          "enum": [
+            "gate1",
+            "gate2",
+            "question",
+            "limit"
+          ]
         },
-        "question": { "type": ["string", "null"] },
-        "openedAt": { "type": "string", "format": "date-time" },
+        "question": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "openedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
         "decision": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
-          "required": ["choice", "at"],
+          "required": [
+            "choice",
+            "at"
+          ],
           "properties": {
             "choice": {
               "type": "string",
               "description": "approve | reject | continue | stop, or a free-form answer to a question."
             },
-            "note": { "type": ["string", "null"] },
-            "at": { "type": "string", "format": "date-time" },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
             "by": {
               "type": "string",
-              "enum": ["user", "agent", "autopilot"],
+              "enum": [
+                "user",
+                "agent",
+                "autopilot"
+              ],
               "description": "auto/autopilot decisions are visible as such and are never shown as the user's approval."
             }
           }
@@ -114,45 +232,113 @@
       }
     },
     "checks": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "The last real check run, as executed — not as claimed.",
       "additionalProperties": false,
-      "required": ["at", "command", "passed"],
+      "required": [
+        "at",
+        "command",
+        "passed"
+      ],
       "properties": {
-        "at": { "type": "string", "format": "date-time" },
-        "command": { "type": "string" },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "command": {
+          "type": "string"
+        },
         "narrow": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The scoped command the plan named for this task."
         },
         "full": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The full suite command, run once before acceptance when the adapter requires it."
         },
-        "passed": { "type": "boolean" },
+        "passed": {
+          "type": "boolean"
+        },
         "source": {
           "type": "string",
-          "enum": ["executed", "reported"],
+          "enum": [
+            "executed",
+            "reported"
+          ],
           "description": "How the result was obtained. 'executed' means the runner ran the command and recorded its own exit code. 'reported' means the exit code was stated by the caller for a check it could not wrap (a browser watch, another tool): the stage may complete on it, but nothing proves it was run."
         },
-        "exitCode": { "type": ["integer", "null"] },
-        "durationMs": { "type": ["integer", "null"], "minimum": 0 },
+        "exitCode": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "durationMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
         "outputTail": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Bounded tail of the output, enough for a person to see what failed."
         }
       }
     },
     "review": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "Last reviewer verdict, matching schemas/review.schema.json plus bookkeeping.",
       "properties": {
-        "at": { "type": "string", "format": "date-time" },
-        "round": { "type": "integer", "minimum": 1 },
-        "by": { "type": ["string", "null"], "description": "Subagent name or 'self' when no separate reviewer was available." },
-        "verdict": { "type": ["string", "null"], "enum": ["approved", "changes", null] },
-        "blocking": { "type": "integer", "minimum": 0 },
-        "notes": { "type": "integer", "minimum": 0 }
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Subagent name or 'self' when no separate reviewer was available."
+        },
+        "verdict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "approved",
+            "changes",
+            null
+          ]
+        },
+        "blocking": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "grants": {
@@ -163,9 +349,17 @@
     "lessons": {
       "type": "array",
       "description": "Lessons captured by REFLECT for this run; REFLECT appends the durable ones to memory-bank/lessons.md.",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
-    "createdAt": { "type": "string", "format": "date-time" },
-    "updatedAt": { "type": "string", "format": "date-time" }
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
   }
 }

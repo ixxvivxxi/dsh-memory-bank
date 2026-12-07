@@ -33,10 +33,12 @@ State on disk uses the same file the procedures and the plugin read — no secon
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -267,6 +269,23 @@ def fallback_check(kind: str, payload: Any) -> list[str]:
 # --- commands ---------------------------------------------------------------
 
 
+def slugify(title: str) -> str:
+    """A run file name from a title, whatever alphabet the title is in.
+
+    A Latin title was transliterated to `a-z0-9`, so a Cyrillic one — which this project's
+    backlog is full of — collapsed to the single name `task`, and two different tasks could
+    not be told apart. Cyrillic (and the rest of what `str.isalnum` accepts) survives; a
+    title with no usable characters still falls back to a number rather than to `task`.
+    """
+    text = unicodedata.normalize("NFKC", title).lower()
+    slug = re.sub(r"[^\w\-]+", "-", text, flags=re.UNICODE).strip("-")[:60].strip("-")
+    if not re.search(r"\w", slug, flags=re.UNICODE):
+        # Nothing but separators (or nothing at all): name it after its digest, so two such
+        # tasks still get two different runs instead of sharing one.
+        slug = f"run-{hashlib.sha1(title.encode('utf-8')).hexdigest()[:8]}"
+    return slug or "run"
+
+
 def cmd_start(project: Path, args: argparse.Namespace) -> int:
     current = active(project)
     if current is not None:
@@ -275,8 +294,8 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
             f"run {run['id']!r} is still active at stage {run['stage']!r} (status {run['status']}). "
             "Finish it, or cancel it with `mb-run.py finish --cancelled`, before starting another."
         )
-    slug = args.id or re.sub(r"[^a-z0-9]+", "-", (args.title or "task").lower()).strip("-")[:60] or "task"
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
+    slug = args.id or slugify(args.title or "")
+    if not re.fullmatch(r"[\w][\w.-]*", slug, flags=re.UNICODE):
         raise Refused(f"run id {slug!r} must be lowercase letters, digits, dot, dash or underscore")
     # A finished run is still the record of what happened: attempts, the gate decision, checks
     # and the review. `active()` cannot see it, and `save` below writes by file name, so starting

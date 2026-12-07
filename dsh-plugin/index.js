@@ -761,12 +761,16 @@ export function apply(ctx, config = {}) {
           const idMatch = /^([A-Z]{1,6}-\d+)(?:\s*[+/]\s*[A-Z]{1,6}-\d+)*$/i.exec(bare)
           const idOnly = Boolean(idMatch)
           let title = bare
+          // Starting by a backlog id names the run after that id alone: the title is for a
+          // person, the id is what the run is. A free-text title is slugified instead.
+          let argvId = null
           if (idOnly) {
             const wanted = bare.toLowerCase().replace(/\s+/g, '')
             const found = (await readBacklog(project, 500)).items.find(
               (entry) => entry.id.toLowerCase().replace(/\s+/g, '') === wanted,
             )
             title = found ? `${found.id} — ${found.title}` : bare
+            if (found) argvId = found.id
             // The backlog is the project's own record that this work is held. Starting
             // it anyway would contradict the file the panel is showing.
             if (found && found.blocked) {
@@ -784,6 +788,7 @@ export function apply(ctx, config = {}) {
           // This project runs autonomously (workflow.md § Modes): a run started from the panel must
           // not stop at a gate the person has already said the agent should decide itself.
           const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
+          if (argvId) argv.push('--id', argvId.toLowerCase())
           if (projectRunsAutonomously(project)) argv.push('--autonomous')
           if (reopen) argv.push('--reopen')
           // The script takes the project before or after the subcommand, but this is the
