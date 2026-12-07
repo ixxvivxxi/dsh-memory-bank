@@ -105,6 +105,7 @@ window.__ModuleLoader__.load({
       .mb-run__chip--future { color: var(--dsw-alias-label-secondary, #5b636e); opacity: .6; }
       .mb-run__chip--failed { color: var(--dsw-alias-state-error-primary, #c0392b); }
       .mb-run__chip--skipped { opacity: .5; text-decoration: line-through; }
+      .mb-run__chip--ahead .mb-run__chip--granted, .mb-run__chip--granted { opacity: .8; }
 
       /* The gate: the one thing asking for a decision, so it gets the accent edge. */
       .mb-run__gate { background: var(--dsw-alias-card-fill, #fafafa);
@@ -342,7 +343,9 @@ window.__ModuleLoader__.load({
           // `ahead` marks the next stage; everything past it fades, so the eye finds the
           // present without counting chips.
           let state = i < run.position ? 'done' : i === run.position ? 'current' : i === run.position + 1 ? 'ahead' : 'future'
-          if (attempt && attempt.status === 'skipped') state = 'skipped'
+          // `skipped` on build is the runner's own note that the budget was raised by a person —
+          // not "this stage was not needed". Crossing it out read as a missed stage.
+          if (attempt && attempt.status === 'skipped' && attempt.stage !== 'build') state = 'skipped'
           if (attempt && attempt.status === 'failed') state = 'failed'
           if (s.stage === 'done') state = run.status === 'finished' ? 'done' : 'ahead'
           const kind = s.stage.startsWith('gate') || s.stage === 'question' ? 'gate' : 'stage'

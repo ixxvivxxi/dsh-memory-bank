@@ -782,6 +782,24 @@ describe('Client: an item that already has a run says so', () => {
   })
 })
 
+describe('Client: a granted retry is not a missed stage', () => {
+  // TD-006: raising the attempt budget appends `build | skipped | attempt budget raised by …`,
+  // and the route crossed "Реализация" out — reading as a stage that was skipped, not as a
+  // person granting one more try.
+  const run = {
+    ...finishedRun.run,
+    status: 'running', stage: 'build', position: 3,
+    route: [{ stage: 'van', title: 'van' }, { stage: 'plan', title: 'plan' },
+      { stage: 'build', title: 'Реализация' }, { stage: 'checks', title: 'checks' }],
+    attempts: [{ stage: 'build', status: 'skipped', at: '2026-12-06T10:00:00Z', note: 'attempt budget raised by user' }],
+  }
+
+  it('does not cross the stage out', () => {
+    const html = render(mountPanel({ project: '/p', data: { ...finishedRun, run } }).captured.tab, { mbSessionId: 's1' })
+    assert.doesNotMatch(html, /data-state="skipped"/, 'the build stage is not marked skipped')
+  })
+})
+
 describe('Client: the backlog rows a person actually clicks', () => {
   it('are tall enough to hit', () => {
     // FI-006: 32 px rows, and a miss opened the neighbour — seen live, twice.
