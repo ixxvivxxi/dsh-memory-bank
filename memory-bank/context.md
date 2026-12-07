@@ -19,7 +19,6 @@
   (`TD-005`).
 - **Имя файла прогона теперь несущее:** `start` отказывает, если файл занят, а `--reopen` сохраняет
   предыдущую запись как `<slug>.<n>.json`. Панель передаёт `--reopen` в обоих путях старта.
-- **Экран видно через плагин `dsh-computer-use`:** `python3 ~/.dsh/profiles/web/node_modules/dsh-computer-use/xw.py screenshot /tmp/s.png` (+ `convert -crop`), клик/клавиши — `xw.py click <x> <y>`, `xw.py key F5`. Перед «экран недоступен» — попробовать это. Правило записано в глобальном `~/.dsh/AGENTS.md`.
 - Записывать проверки в прогон — только через `mb-run.py check`, иначе `done --stage checks` откажет.
 - `mb-run.py done` переводит прогон сразу в `done`, поэтому ARCHIVE идёт после закрытия прогона.
 - Многострочные правки файлов делать по индексам строк с проверкой (`grep` + `node --check`): `str.replace`
