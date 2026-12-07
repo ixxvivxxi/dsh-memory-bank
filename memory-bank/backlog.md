@@ -5,14 +5,6 @@
 
 ## Tech Debt
 
-- **TD-005** — Посторонний JSON в `memory-bank/.run/` валит статус всего прогона: панель и
-  `status` отказывают целиком, пока файл там. Воспроизведение: `echo '{"not":"a run"}' >
-  memory-bank/.run/probe-bad.json && python3 scripts/mb-run.py status .` →
-  `refused: …probe-bad.json: run format version None`. Обход сейчас — соглашение писать вердикт
-  ревьюера вне `.run/`. Ожидаемо: файлы без `version` и без `id` пропускаются как чужие, а не
-  опознаются как прогон неизвестного формата.
-  _Discovered: gate-subject · 2026-12-07_
-  _Candidate command: `/mb-van TD-005`_
 - **TD-006** — После `mb-run.py answer --choice continue` (снятие лимита попыток) прогон получает
   попытку `build | skipped | attempt budget raised by user`, и панель рисует маршрут буквально:
   «Реализация» показана зачёркнутой. Наблюдение на живом экране после приёмки `gate-subject`
@@ -62,6 +54,17 @@
   _Discovered: TD-004 · 2026-12-07_ (вопрос VAN, вынесен из рефлексии)
 
 ## Closed
+
+- **TD-005** — Посторонний JSON в `memory-bank/.run/` валит статус всего прогона: панель и
+  `status` отказывают целиком, пока файл там. Воспроизведение: `echo '{"not":"a run"}' >
+  memory-bank/.run/probe-bad.json && python3 scripts/mb-run.py status .` →
+  `refused: …probe-bad.json: run format version None`. Обход сейчас — соглашение писать вердикт
+  ревьюера вне `.run/`. Ожидаемо: файлы без `version` и без `id` пропускаются как чужие, а не
+  опознаются как прогон неизвестного формата.
+  _Discovered: gate-subject · 2026-12-07_
+  _Candidate command: `/mb-van TD-005`_
+  _Закрыт 2026-12-07: `is_run_file` + `runs()` пропускают чужой JSON; битый прогон по-прежнему
+  отказывает громко. Тест 44→45, мутация падает._
 
 - **TD-011** — Кнопка «Ещё раз» в панели упирается в тот же отказ, что и «В работу»: живой Host старше
   кода. `dsh web` загрузил `index.js` в 02:22, а передача `--reopen` появилась в 09:50, поэтому карточка

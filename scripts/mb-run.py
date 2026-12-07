@@ -105,8 +105,18 @@ def run_dir(project: Path) -> Path:
 
 
 def runs(project: Path) -> list[Path]:
+    """Run files only: a stray JSON beside them is skipped, not fatal."""
     d = project / "memory-bank" / ".run"
-    return sorted(d.glob("*.json")) if d.is_dir() else []
+    if not d.is_dir():
+        return []
+    kept = []
+    for path in sorted(d.glob("*.json")):
+        try:
+            if is_run_file(json.loads(path.read_text(encoding="utf-8"))):
+                kept.append(path)
+        except (OSError, json.JSONDecodeError):
+            kept.append(path)  # a broken run must still be reported by load()
+    return kept
 
 
 def next_free(directory: Path, slug: str) -> Path:
@@ -115,6 +125,22 @@ def next_free(directory: Path, slug: str) -> Path:
     while (directory / f"{slug}.{n}.json").exists():
         n += 1
     return directory / f"{slug}.{n}.json"
+
+
+def is_run_file(data: Any) -> bool:
+    """Whether a JSON file in `.run/` is a run this script wrote.
+
+    The directory is a working area: reviewers leave verdicts, agents leave drafts. Those
+    are skipped — not read as a run of an unknown version, which used to take `status`
+    and the panel down for as long as the file was there.
+    """
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("id"), str)
+        and isinstance(data.get("status"), str)
+        and isinstance(data.get("stage"), str)
+        and "version" in data
+    )
 
 
 def load(path: Path) -> dict[str, Any]:

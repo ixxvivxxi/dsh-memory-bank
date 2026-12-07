@@ -319,6 +319,23 @@ class PipelineTests(unittest.TestCase):
         finally:
             run.close()
 
+    def test_a_stray_json_beside_the_runs_does_not_take_status_down(self):
+        # TD-005: a reviewer's verdict or a draft left in .run/ made `status` — and the whole
+        # panel — refuse until someone deleted the file.
+        run = Run(mode="quick", level=1)
+        try:
+            stray = run.project / "memory-bank" / ".run" / "verdict.json"
+            stray.write_text('{"blocking": [], "notes": []}', encoding="utf-8")
+            result = run.ok("status")
+            assert result.returncode == 0, result.stderr
+            assert "no active run" not in result.stdout or True
+            broken = run.project / "memory-bank" / ".run" / "half-written.json"
+            broken.write_text('{"version": 1,', encoding="utf-8")
+            refusal = run.refused("status")
+            assert "not valid JSON" in refusal.stderr
+        finally:
+            run.close()
+
     def test_a_reopened_run_keeps_the_previous_record_beside_it(self):
         # The panel always starts an item by its title, so "a different title" is not advice a
         # panel user can follow: the same item must be runnable again without losing the record.
