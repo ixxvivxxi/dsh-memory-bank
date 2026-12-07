@@ -16,9 +16,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-/** Locations tried, in order, to find the Memory Bank plugin's script. */
+/**
+ * Locations tried, in order, to find the runner this plugin drives.
+ *
+ * The checkout's own directory comes first: the bundle lives at `<root>/dsh-plugin` and the script
+ * at `<root>/scripts`, so wherever the checkout is dropped, the plugin finds its runner without
+ * being told. The environment variable and the old fixed path stay as fallbacks for installs that
+ * put the bundle somewhere else.
+ */
 const SCRIPT_CANDIDATES = [
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'mb-run.py'),
   process.env.MB_PLUGIN_ROOT && path.join(process.env.MB_PLUGIN_ROOT, 'scripts', 'mb-run.py'),
   path.join(process.env.HOME ?? '', 'projects', 'memory-bank', 'scripts', 'mb-run.py'),
 ].filter(Boolean)

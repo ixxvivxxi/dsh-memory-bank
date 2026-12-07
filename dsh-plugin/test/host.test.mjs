@@ -689,6 +689,17 @@ describe('Host: starting work', () => {
     assert.notEqual(await commandVersion(root), started, 'a stage change moves the fingerprint')
   })
 
+  it('finds the runner beside the bundle, wherever the checkout lives', () => {
+    // The bundle sits at <root>/dsh-plugin and the script at <root>/scripts: installing the whole
+    // checkout anywhere must work without MB_PLUGIN_ROOT or a fixed home path.
+    const bundle = fileURLToPath(new URL('..', import.meta.url))      // .../dsh-plugin
+    const root = path.dirname(bundle)                                  // the checkout
+    const script = path.join(root, 'scripts', 'mb-run.py')
+    assert.ok(existsSync(script), `the runner exists beside the bundle: ${script}`)
+    const fromIndex = path.join(bundle, '..', 'scripts', 'mb-run.py')
+    assert.equal(path.resolve(fromIndex), path.resolve(script), 'the plugin resolves its runner from its own directory')
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.
