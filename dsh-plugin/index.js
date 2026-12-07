@@ -755,10 +755,17 @@ export function apply(ctx, config = {}) {
             .replace(/\s+/g, ' ')
             .trim()
           // A bare id is enough: the record holds the name, so nobody has to retype it.
-          const idOnly = /^[A-Z]{1,6}-\d+$/i.test(bare)
+          // A paired id (`TD-3 / TD-4`) is one backlog entry too: the record is looked up by
+          // its first id, so the hold check below runs for it as well. Before, the id was
+          // rejected as "not an id", the record was never found, and the held item started.
+          const idMatch = /^([A-Z]{1,6}-\d+)(?:\s*[+/]\s*[A-Z]{1,6}-\d+)*$/i.exec(bare)
+          const idOnly = Boolean(idMatch)
           let title = bare
           if (idOnly) {
-            const found = (await readBacklog(project, 500)).items.find((entry) => entry.id === bare.toUpperCase())
+            const wanted = bare.toLowerCase().replace(/\s+/g, '')
+            const found = (await readBacklog(project, 500)).items.find(
+              (entry) => entry.id.toLowerCase().replace(/\s+/g, '') === wanted,
+            )
             title = found ? `${found.id} — ${found.title}` : bare
             // The backlog is the project's own record that this work is held. Starting
             // it anyway would contradict the file the panel is showing.

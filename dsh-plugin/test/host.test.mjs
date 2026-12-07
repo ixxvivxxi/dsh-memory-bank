@@ -575,6 +575,18 @@ describe('Host: starting work', () => {
     assert.doesNotMatch(state.title, /--level/)
   })
 
+  it('refuses a held item whose id is a pair', async () => {
+    // TD-009: `TD-3 / TD-4` was not accepted as an id, the record was never found, and the
+    // hold marker was skipped. Reproduced live from the panel.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-3 / TD-4** — 🟡 Отложено, ждёт решения.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-3 / TD-4')
+    const result = await call.call()
+    assert.equal(result.kind, 'error', result.text)
+    assert.match(result.text, /отложенный/)
+    assert.equal(call.woken.length, 0)
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.
