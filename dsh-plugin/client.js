@@ -316,10 +316,38 @@ window.__ModuleLoader__.load({
       // The file is the source of truth and other people and agents write it: the chat
       // agent finishes a stage, another window answers a gate. Poll slowly so the panel
       // is never showing a state that no longer exists.
+      // A fingerprint first, a full reload only when it moved: the panel used to poll every 4 s
+      // and still showed a finished run long after it ended, because a reload that changed
+      // nothing looked exactly like one that was never made.
       useEffect(() => {
-        const timer = setInterval(() => { void load() }, 4000)
-        return () => clearInterval(timer)
-      }, [load])
+        let seen = null
+        let wasBlind = false
+        let cancelled = false
+        const tick = async () => {
+          try {
+            const res = await fetch('/mb-run/status?project=' + encodeURIComponent(project) + '&version=1')
+            if (!res.ok) { void load(); return }
+            const { version } = await res.json()
+            if (cancelled) return
+            // After an outage `seen` is null and the panel may have missed a change while it
+            // was blind: reload once to catch up, then remember the version it just fetched.
+            const catchingUp = seen === null && wasBlind
+            const action = tickAction(seen, version, false)
+            if (action === 'reload' || catchingUp) void load()
+            seen = version
+            wasBlind = false
+          } catch {
+            // A failed fingerprint must not freeze the panel: forget what it saw, so the next
+            // good tick reloads whether or not the version moved during the outage.
+            wasBlind = true
+            seen = null
+            void load()
+          }
+        }
+        void tick()
+        const timer = setInterval(tick, 2000)
+        return () => { cancelled = true; clearInterval(timer) }
+      }, [load, project])
       return { ...state, reload: load }
     }
 
@@ -527,7 +555,9 @@ window.__ModuleLoader__.load({
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button',
             disabled: Boolean(pending) || (backlog.length === 0 && !comment.trim()),
-            onClick: () => decide('start', comment),
+            onClick: async () => {
+              await decide('start', comment)
+            },
           }, pending === 'start' ? '…' : 'Начать новую задачу')))
       return h('div', { className: 'mb-run' },
         next,
@@ -561,7 +591,11 @@ window.__ModuleLoader__.load({
             h('button', {
               className: 'mb-run__icon', type: 'button', title: 'Перечитать состояние',
               'aria-label': 'Перечитать состояние',
-              onClick: () => reload(), disabled: phase === 'loading',
+              onClick: async () => {
+                await reload()
+                setAnswer({ kind: 'success', text: `Перечитано: ${new Date().toLocaleTimeString('ru-RU')}` })
+              },
+              disabled: phase === 'loading',
             }, '⟳'))),
 
         // The timeline needs intervals; a run created moments ago has none worth drawing.
@@ -856,6 +890,18 @@ window.__ModuleLoader__.load({
       const sameDay = d.toDateString() === today.toDateString()
       return sameDay ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
         : d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    }
+
+    /**
+     * What one fingerprint tick should do: `reload`, `wait`, or forget what was seen.
+     *
+     * Extracted from the effect so it can be tested — an effect never runs under server
+     * rendering, and the panel's own refresh had no test at all until review asked for one.
+     */
+    function tickAction(previous, current, failed) {
+      if (failed) return 'reload'          // a blind panel is worse than a busy one
+      if (previous === null) return 'remember'
+      return previous === current ? 'wait' : 'reload'
     }
 
     /** Russian plural: 1 стадия, 2 стадии, 5 стадий. The summary counts stages with these. */
@@ -1182,8 +1228,8 @@ window.__ModuleLoader__.load({
       name: 'mb-run',
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
-      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when },
+      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.

@@ -800,6 +800,21 @@ describe('Client: a granted retry is not a missed stage', () => {
   })
 })
 
+describe('Client: the panel notices a change by itself', () => {
+  // The refresh loop is an effect. Driving the real one from the render harness was attempted and
+  // abandoned: the captured tick made no request under the stand-in hooks, and five probes did not
+  // explain why. What is left here is the decision the loop makes, which is checked; the loop's
+  // own wiring is recorded as debt in `backlog.md` (TD-013), not claimed as covered.
+  it('reloads when the fingerprint moves, waits when it does not, reloads when blind', () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const tick = instance.helpers.tickAction
+    assert.equal(tick(null, 'a', false), 'remember', 'the first tick only remembers')
+    assert.equal(tick('a', 'a', false), 'wait', 'nothing moved, nothing to do')
+    assert.equal(tick('a', 'b', false), 'reload', 'a moved fingerprint reloads')
+    assert.equal(tick('a', 'a', true), 'reload', 'a failed request must not freeze the panel')
+  })
+})
+
 describe('Client: the decision a gate recorded', () => {
   // FI-003: after approving, the card said "принято" and nothing about who decided or when.
   const decided = {

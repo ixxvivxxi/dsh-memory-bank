@@ -528,8 +528,20 @@ export function apply(ctx, config = {}) {
         const url = new URL(request.url, 'http://localhost')
         const project = url.searchParams.get('project') || process.cwd()
         const activeOnly = url.searchParams.get('active') === '1'
+        const versionOnly = url.searchParams.get('version') === '1'
         try {
-          const body = JSON.stringify(await describe(resolveProject(project), { activeOnly }))
+          const resolved = resolveProject(project)
+          if (versionOnly) {
+            // A fingerprint a panel can poll cheaply: it changes exactly when a run file does.
+            const { runs } = await readRuns(resolved)
+            const shown = runs.find((entry) => entry.status !== 'finished' && entry.status !== 'cancelled') ?? runs[0]
+            const version = shown ? `${shown.id}:${shown.updatedAt}:${shown.status}:${shown.stage}` : 'none'
+            return new Response(JSON.stringify({ version }), {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+            })
+          }
+          const body = JSON.stringify(await describe(resolved, { activeOnly }))
           return new Response(body, {
             status: 200,
             headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -642,7 +654,7 @@ export function apply(ctx, config = {}) {
       action: {
         type: 'string',
         required: true,
-        description: 'start | enter | done | gate | answer | finish',
+        description: 'start | enter | done | gate | answer | finish | list | version',
       },
       project: {
         type: 'string',
@@ -674,6 +686,14 @@ export function apply(ctx, config = {}) {
       switch (action) {
         case 'list':
           return await describeAll(project)
+        case 'version': {
+          // The panel cannot watch files; it asks for a cheap fingerprint instead and only
+          // reloads when it moves. Without this the card could show a finished run for a long
+          // time after the run ended, and the list offered work that was already done.
+          const { runs } = await readRuns(project)
+          const shown = runs.find((entry) => entry.status !== 'finished' && entry.status !== 'cancelled') ?? runs[0]
+          return { version: shown ? `${shown.id}:${shown.updatedAt}:${shown.status}:${shown.stage}` : 'none' }
+        }
         case 'start':
           argv.push('start', project)
           if (args.title) argv.push('--title', String(args.title))

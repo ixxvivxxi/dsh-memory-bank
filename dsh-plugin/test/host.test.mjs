@@ -132,6 +132,14 @@ function invocation(sessionCwd, rawInput, extra = {}) {
   return { call: (input = rawInput) => commands['mb-gate'].handler({ agent, rawInput: input }), woken, agent, renamed }
 }
 
+
+/** The fingerprint the panel polls, through the real tool. */
+async function commandVersion(root) {
+  const tool = mount().tools.mb_run
+  const state = await tool.execute({ action: 'version' }, { agent: { session: { header: { cwd: root } } } })
+  return state && state.version
+}
+
 const { commands, sessionTitle } = mount()
 const run = (cwd, input, extra) => invocation(cwd, input, extra).call()
 
@@ -640,6 +648,45 @@ describe('Host: starting work', () => {
     assert.equal(state.request, 'TD-7 --mode bug --level 1', 'the request is kept as typed')
     assert.ok(state.title.startsWith('TD-7'), 'the title is still the readable one')
     assert.ok(!/--mode|--level/.test(state.title), 'flags never reach the title')
+  })
+
+  it('fingerprints the run the panel shows, not merely the newest file', async () => {
+    // The panel shows the ACTIVE run; `readRuns` sorts by `updatedAt`. Here the active run is
+    // given an older timestamp than a finished one, so a `runs[0]` fingerprint would track the
+    // wrong file and the visible stage change would move nothing.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    const dir = path.join(root, 'memory-bank', '.run')
+    const file = path.join(dir, 'td-7.json')
+    const parked = JSON.parse(await readFile(file, 'utf8'))
+    parked.updatedAt = '2026-01-01T00:00:00+00:00'
+    await writeFile(file, JSON.stringify(parked))
+    await writeFile(path.join(dir, 'zz-older.json'), JSON.stringify({
+      ...parked, id: 'zz-older', status: 'finished', stage: 'done', title: 'старый прогон',
+      updatedAt: '2030-01-01T00:00:00+00:00',
+    }))
+    const before = await commandVersion(root)
+    assert.ok(before.startsWith('td-7'), `the fingerprint follows the active run: ${before}`)
+    parked.stage = 'checks'
+    parked.updatedAt = '2026-01-01T00:00:05+00:00'
+    await writeFile(file, JSON.stringify(parked))
+    assert.notEqual(await commandVersion(root), before, 'a visible change moves the fingerprint')
+  })
+
+  it('offers a cheap fingerprint that moves exactly when a run file does', async () => {
+    // The panel polls this instead of reloading: a reload that changed nothing looked the same
+    // as one never made, so a finished run stayed on screen.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const before = await commandVersion(root)
+    assert.equal(before, 'none')
+    await run(root, 'start TD-7')
+    const started = await commandVersion(root)
+    assert.notEqual(started, 'none')
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await run(root, 'done')
+    assert.notEqual(await commandVersion(root), started, 'a stage change moves the fingerprint')
   })
 
   it('asks for a name instead of starting an unnamed run', async () => {
