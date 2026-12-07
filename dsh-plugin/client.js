@@ -172,8 +172,10 @@ window.__ModuleLoader__.load({
       .mb-run__backlog { display: flex; flex-direction: column; gap: 16px; flex: none; }
       .mb-run__group { display: flex; flex-direction: column; gap: 2px; }
       .mb-run__group-list { display: flex; flex-direction: column; gap: 2px; }
+      /* 40 px tall: a 32 px row was easy to miss, and a miss opened the neighbour. */
       .mb-run__item { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
-        padding: 8px; border: 1px solid transparent; border-radius: var(--dsw-radius-sm, 6px);
+        padding: 9px 8px; min-height: 40px; border: 1px solid transparent;
+        border-radius: var(--dsw-radius-sm, 6px);
         background: transparent; color: inherit; font-family: inherit; font-size: 14px;
         line-height: 22px; cursor: pointer; }
       .mb-run__item:hover:not(:disabled) { background: var(--dsw-alias-card-fill, rgba(0,0,0,.04)); }
@@ -318,6 +320,10 @@ window.__ModuleLoader__.load({
       const { data, phase, reload } = useRun(project, hideFinished)
       const [pending, setPending] = useState('')
       const [answer, setAnswer] = useState(null)
+      // An answer belongs to the run it was given for. When the card moves to another run — or a
+      // reload lands on one — a stale "Экран снят: …" line must not follow it.
+      const shownRunId = data && data.run ? data.run.id : null
+      useEffect(() => { setAnswer(null) }, [shownRunId])
       const [comment, setComment] = useState('')
 
       const run = data && data.found ? data.run : null

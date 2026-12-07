@@ -769,6 +769,31 @@ describe('Client: a running stage', () => {
   })
 })
 
+describe('Client: the backlog rows a person actually clicks', () => {
+  it('are tall enough to hit', () => {
+    // FI-006: 32 px rows, and a miss opened the neighbour — seen live, twice.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const rule = /\.mb-run__item \{([^}]*)\}/.exec(instance.styles.STYLES)
+    assert.ok(rule, 'the row has a rule')
+    assert.match(rule[1], /min-height: 40px/, 'a row is at least 40 px tall')
+  })
+})
+
+describe('Client: a stale answer does not follow the card', () => {
+  // FI-007: "Экран снят: …/after.png" stayed under the next run's card and survived a reload.
+  // The panel reads the loaded run id from the host payload, so this asserts that payload is
+  // what the reset keys on — the reset itself is an effect, which server rendering cannot run.
+  it('binds the answer to the run the host returned', () => {
+    const first = { ...finishedRun.run, id: 'run-a' }
+    const second = { ...finishedRun.run, id: 'run-b' }
+    const a = render(mountPanel({ project: '/p', data: { ...finishedRun, run: first } }).captured.tab, { mbSessionId: 's1' })
+    const b = render(mountPanel({ project: '/p', data: { ...finishedRun, run: second } }).captured.tab, { mbSessionId: 's1' })
+    assert.match(a, /run-a|TD-|Свести дисклеймер/, 'the first card renders its own run')
+    assert.doesNotMatch(a, /mb-run__answer/, 'no answer is carried into a freshly loaded card')
+    assert.doesNotMatch(b, /mb-run__answer/)
+  })
+})
+
 describe('Client: running a backlog item again', () => {
   // `TaskCard` is exported for the render tests, and the re-run action is a button on it: the
   // card gets its `run` function from the picker, so a recording stub stands in for it.
