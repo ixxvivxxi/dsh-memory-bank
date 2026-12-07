@@ -46,15 +46,39 @@
 
 Править `.run/*.json` напрямую нельзя: схемы и правила живут в скрипте, а не в плагине.
 
-## Установка
+## Установка на другом компьютере
+
+Плагин — часть репозитория `dsh-memory-bank`, отдельного пакета ставить не нужно. На чистой машине:
 
 ```bash
-# из корня memory-bank
-ln -s "$PWD/dsh-plugin" ~/.dsh/local-bundles/dsh-mb-run
+git clone git@github.com:ixxvivxxi/memory-bank.git ~/projects/dsh-memory-bank
+cd ~/projects/dsh-memory-bank/dsh-plugin && npm install     # тесты: jsdom + react; сам бандл без зависимостей
+ln -s "$HOME/projects/dsh-memory-bank/dsh-plugin" ~/.dsh/local-bundles/dsh-mb-run
 ```
 
-Затем в DSH: **Plugins → Add plugin** → путь `~/.dsh/local-bundles/dsh-mb-run` (или любой другой
-каталог с этим бандлом). Скрипт ищется по `MB_PLUGIN_ROOT`, затем `~/projects/memory-bank/scripts/mb-run.py`.
+Затем в DSH: **Plugins → Add plugin** → путь `~/.dsh/local-bundles/dsh-mb-run` (или любой каталог с
+этим бандлом).
+
+**Что нужно:** Node ≥ 20 и Python 3 (раннер — `scripts/mb-run.py`). Сам бандл зависимостей не имеет:
+`npm install` нужен только для тестов (`jsdom`, `react`, `react-dom`).
+
+**Где ищется раннер**, по порядку:
+
+1. `../scripts/mb-run.py` от каталога бандла — то есть `<корень репозитория>/scripts/mb-run.py`,
+   где бы репозиторий ни лежал;
+2. `$MB_PLUGIN_ROOT/scripts/mb-run.py`;
+3. `~/projects/dsh-memory-bank/scripts/mb-run.py` (страховка для старой раскладки).
+
+**Проверка после установки** (в каталоге репозитория):
+
+```bash
+scripts/test-all.sh        # 47 Python + 145 плагина
+```
+
+Проверено на чистом клоне: `npm install` — 1 с, оба набора зелёные.
+
+**Один плагин на все проекты.** Плагин подключается к профилю DSH, а не к каждому проекту: он читает
+`memory-bank/.run/` того разговора, в котором открыт. Копию в проект класть не нужно.
 
 ## Ограничения
 
