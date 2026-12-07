@@ -472,8 +472,13 @@ window.__ModuleLoader__.load({
             setPending('screen')
             try {
               const res = await fetch(`/mb-run/screen?project=${encodeURIComponent(project)}`)
-              const body = await res.json()
-              setAnswer({ kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error })
+              // A route this panel knows and the host does not means the two halves are from
+              // different versions: say that, instead of a JSON parse failure on an empty 404.
+              if (res.status === 404) {
+                setAnswer({ kind: 'error', text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы кнопка заработала.' })
+                return
+              }
+              setAnswer(await readAnswer(res))
             } catch (error) {
               setAnswer({ kind: 'error', text: String((error && error.message) || error) })
             } finally {
@@ -768,6 +773,19 @@ window.__ModuleLoader__.load({
           : 'План ещё не записан в файле задачи — его текст есть в чате.'
       }
       return null
+    }
+
+    /**
+     * Turn a host answer into what the panel says. A 404 for a route this panel knows means
+     * the two halves are from different versions — the host started before the route existed.
+     * Saying that is the whole point: the raw alternative was a JSON parse error.
+     */
+    async function readAnswer(res) {
+      if (res.status === 404) {
+        return { kind: 'error', text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы кнопка заработала.' }
+      }
+      const body = await res.json()
+      return { kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error }
     }
 
     /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
@@ -1075,7 +1093,7 @@ window.__ModuleLoader__.load({
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker, RunTimeline, RouteStep },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.

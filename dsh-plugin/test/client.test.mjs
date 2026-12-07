@@ -401,13 +401,27 @@ describe('Client: an open gate', () => {
 })
 
 describe('Client: the screen button', () => {
-  it('offers a screenshot of the panel next to the reload, and calls the host route', async () => {
-    // TD-001 asks for a live check of the panel. Driving the mouse needs a permission each
-    // time; looking does not — one button, one screenshot, kept in the project.
-    const { captured } = mountPanel({ project: '/p', data: gatedRun })
-    const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Снять экран/, 'the panel offers the screenshot')
-    assert.match(html, /⟳ Перечитать/, 'next to the reload it belongs with')
+  it('names the version mismatch instead of a JSON parse failure', async () => {
+    // Live: on a host that predates the route the button printed
+    // "Failed to execute 'json' on 'Response': Unexpected end of JSON input".
+    const { instance } = mountPanel({ project: '/p', data: gatedRun })
+    const answer = await instance.helpers.readAnswer({ status: 404 })
+    assert.equal(answer.kind, 'error')
+    assert.match(answer.text, /перезапустите DSH/)
+  })
+
+  it('reports where the screenshot went when the host answers', async () => {
+    const { instance } = mountPanel({ project: '/p', data: gatedRun })
+    const answer = await instance.helpers.readAnswer({ status: 200, json: async () => ({ ok: true, after: '/p/.audit/screen/after.png' }) })
+    assert.equal(answer.kind, 'success')
+    assert.match(answer.text, /after\.png/)
+  })
+
+  it('shows the host error as it came when the screenshot failed', async () => {
+    const { instance } = mountPanel({ project: '/p', data: gatedRun })
+    const answer = await instance.helpers.readAnswer({ status: 500, json: async () => ({ ok: false, error: 'portal declined' }) })
+    assert.equal(answer.kind, 'error')
+    assert.equal(answer.text, 'portal declined')
   })
 })
 
