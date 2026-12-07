@@ -39,6 +39,10 @@
       "maximum": 4,
       "description": "Complexity from mb-van Step 3."
     },
+    "autonomous": {
+      "type": "boolean",
+      "description": "The run does not stop at the plan and acceptance gates: the agent decides and records why in the gate decision (by: agent). For projects whose adapter says the person wants the task carried through. It never removes a question the agent genuinely cannot answer, such as access to a screen someone else is using."
+    },
     "status": {
       "type": "string",
       "enum": ["running", "waiting", "blocked", "finished", "cancelled"],

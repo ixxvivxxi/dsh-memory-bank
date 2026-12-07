@@ -289,6 +289,21 @@ approved.
 The project's adapter **§ Modes** may settle the choice itself (`mode_by_change`); where it does, the
 adapter wins and this table only supplies the default.
 
+If the adapter's **§ Modes** sets `autonomous: да`, start the run with `--autonomous`: the run has no
+plan or acceptance gate and the agent carries it to the archive itself. Autonomy is about the *gates*, not
+about silence — the questions move to the front:
+
+- **Ask at VAN/PLAN, in one list.** Ambiguity that changes scope, a choice between two reasonable targets,
+  a product decision with no default: ask while the person is still in the conversation. Do not carry it
+  into implementation and ask again there.
+- **During implementation, work it out yourself.** Anything that can be settled by reading the code,
+  picking the established pattern or deferring is settled that way; a discovered but unnecessary piece of
+  work goes to the backlog as its own entry instead of interrupting.
+- **Ask mid-implementation only when you cannot move** — an ambiguity that changes what gets built, an
+  irreversible action, someone else's data. Say what is blocked in one line.
+- **Always ask for the screen.** Driving the person's desktop needs their yes every run; it is their
+  machine and they are using it.
+
 The user can override the mode in the invocation (`mb-van --quick <task>`, "small, don't bother me"):
 their word wins, recorded in the task file.
 

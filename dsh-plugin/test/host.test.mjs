@@ -535,6 +535,25 @@ describe('Host: starting work', () => {
     assert.doesNotMatch(fresh.title, /--reopen/, 'the flag is not part of the title')
   })
 
+  it('follows the project policy: a run started from the panel has no gates', async () => {
+    // workflow.md § Modes `autonomous: да` — the person asked to be stopped only for what the
+    // agent cannot do itself, so a click on "В работу" must not create a gated run.
+    const root = await project({
+      'workflow.md': '## Modes\n\n| `autonomous` | `да` | no gates |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    const dir = path.join(root, 'memory-bank', '.run')
+    const [file] = await readdir(dir)
+    const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.autonomous, true)
+    await run(root, 'done')
+    await run(root, 'done')
+    assert.equal(JSON.parse(await readFile(path.join(dir, file), 'utf8')).status, 'running',
+      'plan closes straight into build instead of opening gate1')
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

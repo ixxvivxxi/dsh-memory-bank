@@ -12,7 +12,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -267,6 +267,24 @@ function summarize(text) {
   const first = plain.replace(/^[—·-]\s*/, '').replace(/^[🟡🔴🟢⏸️\u{1F7E0}-\u{1F7EB}\u{FE0F}]\s*/u, '')
   const cut = first.split(/(?<=[.!?])\s/)[0] || first
   return cut.length > 180 ? `${cut.slice(0, 177).trimEnd()}…` : cut
+}
+
+/**
+ * Whether this project's runs go autonomously — the adapter's § Modes row `autonomous`.
+ *
+ * A project that declares it wants the agent to carry a task through without stopping at the plan
+ * and acceptance gates. Read from `memory-bank/workflow.md`, so the policy lives in one place per
+ * project instead of being hard-coded in the panel.
+ */
+function projectRunsAutonomously(project) {
+  const file = path.join(project, 'memory-bank', 'workflow.md')
+  try {
+    const text = readFileSync(file, 'utf8')
+    const row = /^\|\s*`autonomous`\s*\|\s*([^|]*)\|/m.exec(text)
+    return Boolean(row) && /да|yes|true/i.test(row[1])
+  } catch {
+    return false
+  }
 }
 
 async function readBacklog(project, limit = 60) {
@@ -720,7 +738,10 @@ export function apply(ctx, config = {}) {
           // the panel's list, and its absence used to be accepted in silence. An empty
           // `/start` therefore asks for a name instead of starting an unnamed run.
           if (!title) return { kind: 'error', text: 'Назовите задачу: /start <название или ID из бэклога>' }
+          // This project runs autonomously (workflow.md § Modes): a run started from the panel must
+          // not stop at a gate the person has already said the agent should decide itself.
           const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
+          if (projectRunsAutonomously(project)) argv.push('--autonomous')
           if (reopen) argv.push('--reopen')
           // The script takes the project before or after the subcommand, but this is the
           // form the README and the procedures write — and it was the form that parsed

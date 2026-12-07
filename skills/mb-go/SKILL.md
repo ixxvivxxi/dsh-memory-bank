@@ -18,8 +18,12 @@ GO is the same pipeline as running `/mb-van`, `/mb-plan`, `/mb-build`, `/mb-revi
 `/mb-reflect`, `/mb-archive` by hand — with two differences:
 
 1. **It picks the mode itself** and does not ask which commands to type next.
-2. **It stops at gates, not between stages.** Between stages it continues without a prompt; at a
-   gate it stops and asks.
+2. **It stops at gates, not between stages** — and only where the run has them. When the project's
+   adapter sets `autonomous: да` ([workflow.md](../../memory-bank/workflow.md) § Modes is an example of
+   one), the run was started with `--autonomous`, its route has no plan or acceptance gate, and the
+   questions belong at VAN: ask them once, before implementation, in one list. During implementation,
+   settle what can be settled and file the rest to the backlog; ask only when you cannot move, and
+   always ask before driving the person's screen.
 
 It is **not** `/mb-autopilot`. Autopilot works a queue of backlog items and never asks anything —
 it decides or skips. GO works the one task the user just gave you and **does** ask, at the two (or

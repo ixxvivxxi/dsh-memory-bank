@@ -39,11 +39,12 @@ def validate_checks(checks: dict) -> list[str]:
 class Run:
     """One temporary project and the script calls made against it."""
 
-    def __init__(self, mode: str = "task", level: int = 3, title: str = "Test task"):
+    def __init__(self, mode: str = "task", level: int = 3, title: str = "Test task", autonomous: bool = False):
         self.tmp = tempfile.TemporaryDirectory()
         self.project = Path(self.tmp.name)
         (self.project / "memory-bank").mkdir()
-        assert self.ok("start", "--title", title, "--mode", mode, "--level", str(level)).returncode == 0
+        extra = ["--autonomous"] if autonomous else []
+        assert self.ok("start", "--title", title, "--mode", mode, "--level", str(level), *extra).returncode == 0
 
     def call(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -361,6 +362,30 @@ class ModeRouteTests(unittest.TestCase):
         run = Run(mode=mode, level=level)
         self.addCleanup(run.close)
         return run
+
+    def test_an_autonomous_run_never_waits_for_a_person(self):
+        # The person asked for a tool that carries a task through and is asked only for what the
+        # agent cannot do itself. An autonomous run keeps the same stages minus the plan and
+        # acceptance gates — the route is derived, so neither can appear later.
+        run = Run(mode="task", level=2, autonomous=True)
+        try:
+            assert run.state()["autonomous"] is True
+            for _ in range(12):
+                if run.state()["stage"] == "done":
+                    break
+                stage = run.state()["stage"]
+                if stage == "checks":
+                    run.pass_checks()
+                if stage == "review":
+                    run.ok("review", "--file", str(run.verdict()), "--by", "r")
+                run.ok("done")
+            state = run.state()
+            assert state["stage"] == "done", state["stage"]
+            assert state["status"] == "finished"
+            stages = [a["stage"] for a in state["attempts"]]
+            assert "gate1" not in stages and "gate2" not in stages, stages
+        finally:
+            run.close()
 
     def test_a_restyle_that_only_quick_mode_allows_never_waits_for_a_person(self):
         run = self.run_in("quick", 3)

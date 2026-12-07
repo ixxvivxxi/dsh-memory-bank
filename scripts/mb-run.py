@@ -161,11 +161,20 @@ def require_active(project: Path) -> tuple[Path, dict[str, Any]]:
     return current
 
 
+# A gate a person must answer. The run can be told not to stop at them: the Memory Bank adapter
+# declares `autonomous: да` where the person wants the agent to carry the task through and be asked
+# only for something it cannot do on its own — access to a screen someone else is using.
+PERSON_GATES = {"gate1", "gate2"}
+
+
 def route(run: dict[str, Any]) -> list[str]:
     mode = run["mode"]
     if mode not in MODES:
         raise Refused(f"unknown mode {mode!r}; expected one of {', '.join(MODES)}")
-    return MODES[mode]
+    stages = MODES[mode]
+    if run.get("autonomous"):
+        return [stage for stage in stages if stage not in PERSON_GATES]
+    return stages
 
 
 def next_stage(run: dict[str, Any], stage: str) -> str | None:
@@ -273,6 +282,7 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
         "title": args.title or slug,
         "mode": args.mode,
         "level": args.level,
+        "autonomous": bool(getattr(args, "autonomous", False)),
         "status": "running",
         "stage": stage,
         "next": order[1] if len(order) > 1 else None,
@@ -700,6 +710,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=sorted(MODES), default="task")
     p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
     p.add_argument("--id")
+    p.add_argument("--autonomous", action="store_true",
+                   help="do not stop at the plan and acceptance gates: the agent decides and records why")
     p.add_argument("--reopen", action="store_true",
                    help="start again under a name that is already used; the previous record is kept as <id>.<n>.json")
 
