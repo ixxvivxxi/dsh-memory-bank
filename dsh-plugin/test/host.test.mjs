@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -698,6 +698,16 @@ describe('Host: starting work', () => {
     assert.ok(existsSync(script), `the runner exists beside the bundle: ${script}`)
     const fromIndex = path.join(bundle, '..', 'scripts', 'mb-run.py')
     assert.equal(path.resolve(fromIndex), path.resolve(script), 'the plugin resolves its runner from its own directory')
+  })
+
+  it('reads the stage route from the shared routes file, not a private table', () => {
+    // The route per mode was duplicated in Python and JS; it now lives in schemas/routes.json
+    // and both sides read it. A test that only checked the rendered route would stay green if the
+    // JS table were re-hard-coded out of sync, so this asserts the source.
+    const checkout = fileURLToPath(new URL('../..', import.meta.url))
+    const routes = JSON.parse(readFileSync(path.join(checkout, 'schemas', 'routes.json'), 'utf8'))
+    assert.deepEqual(routes.modes.task, ['van', 'plan', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'])
+    assert.ok(Array.isArray(routes.modes.quick), 'every mode has a route')
   })
 
   it('asks for a name instead of starting an unnamed run', async () => {

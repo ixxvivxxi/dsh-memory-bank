@@ -51,23 +51,14 @@ REVIEW_SCHEMA = PLUGIN_ROOT / "schemas" / "review.schema.json"
 SCHEMA_VERSION = 1
 
 # The pipeline as a list of stages and the routes between them, by mode. Mirrors the
-# adapter's routing table; kept here so a stale task file cannot route a run backwards.
-MODES: dict[str, list[str]] = {
-    "quick": ["build", "checks", "review", "done"],
-    "bug": ["van", "plan", "build", "checks", "review", "reflect", "done"],
-    "task": ["van", "plan", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
-    "epic": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
-    "refactor": ["van", "plan", "build", "checks", "review", "gate2", "reflect", "done"],
-    "review": ["review", "done"],
-}
-
-# Which stages are human gates and which decision continues the run.
-GATE_KINDS = {"gate1", "gate2", "question", "limit"}
-DECISIONS = {"approve": "continue", "continue": "continue", "reject": "back", "stop": "stop"}
-
-# Implementation attempts per mode, then a person decides. Mirrors PurpleFlow's
-# MODE_LIMIT, which exists because a loop that keeps retrying keeps failing.
-ATTEMPT_LIMIT = {"quick": 2, "bug": 3, "task": 3, "epic": 3, "refactor": 3, "review": 0}
+# The stage route per mode, human gates, decisions and attempt limits live in one file:
+# schemas/routes.json. Both this runner and dsh-plugin/index.js read it, so a route changed
+# there changes both sides at once instead of drifting.
+ROUTES = json.loads((PLUGIN_ROOT / "schemas" / "routes.json").read_text(encoding="utf-8"))
+MODES: dict[str, list[str]] = ROUTES["modes"]
+GATE_KINDS = set(ROUTES["gates"])
+DECISIONS = ROUTES["decisions"]
+ATTEMPT_LIMIT = ROUTES["attempt_limit"]
 
 # Modes that never stop for a human: small enough that a wrong call is cheap to undo.
 NO_GATE_MODES = {"bug", "refactor"}

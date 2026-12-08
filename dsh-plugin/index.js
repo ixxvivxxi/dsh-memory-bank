@@ -34,6 +34,23 @@ const SCRIPT_CANDIDATES = [
 
 const MAX_RUN_BYTES = 256 * 1024
 
+/** Stage route per mode, gates, decisions and attempt limits — one source shared with the runner. */
+function readRoutes() {
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas', 'routes.json')
+  const parsed = JSON.parse(readFileSync(file, 'utf8'))
+  const modes = { ...parsed.modes }
+  // The panel only needs the route; the other tables are the runner's own policy.
+  Object.keys(modes).forEach((mode) => {
+    if (!Array.isArray(modes[mode]) || modes[mode].length === 0) {
+      throw new Error(`routes.json: mode ${JSON.stringify(mode)} has no stage route`)
+    }
+  })
+  return parsed
+}
+
+// Read once at load: the file changes only with a release, so a live re-read buys nothing.
+const MODE_ROUTES = readRoutes().modes
+
 function scriptPath() {
   for (const candidate of SCRIPT_CANDIDATES) {
     if (existsSync(candidate)) return candidate
@@ -242,14 +259,6 @@ const STAGE_TITLES = {
   done: 'Готово',
 }
 
-const MODE_ROUTES = {
-  quick: ['build', 'checks', 'review', 'done'],
-  bug: ['van', 'plan', 'build', 'checks', 'review', 'reflect', 'done'],
-  task: ['van', 'plan', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
-  epic: ['van', 'plan', 'creative', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
-  refactor: ['van', 'plan', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'],
-  review: ['review', 'done'],
-}
 
 /**
  * Open backlog entries, read from `memory-bank/backlog.md`.
