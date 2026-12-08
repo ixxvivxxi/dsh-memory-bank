@@ -58,7 +58,7 @@ and the watcher picks up changes without a restart.
 **Stay on our own flow, consolidate the packaging.** Rationale:
 
 1. The problem was not the methodology, but that one procedure lived in 18 places and the versions drifted
-   in time (hotels updated today, desk — 24 November, profmed — 17 November, with different autonomy
+   in time (three adapters updated on different days, with different autonomy
    rules).
 2. The format already matches the ecosystem one (Agent Skills), so portability comes for free.
 3. Moving to BMAD gives an active maintainer, but requires throwing away working wording and relearning.

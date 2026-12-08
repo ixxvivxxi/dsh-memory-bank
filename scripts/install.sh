@@ -4,9 +4,9 @@
 # Symlinks, not copies: one edit here is live in every linked project and in every
 # harness that scans .agents/skills (DSH, Claude Code, Cursor, Codex, ...).
 #
-#   scripts/install.sh ~/projects/ster-hotels ~/projects/profmed
-#   scripts/install.sh --check ~/projects/ster-hotels     # report drift, change nothing
-#   scripts/install.sh --unlink ~/projects/ster-hotels    # remove only our own symlinks
+#   scripts/install.sh ~/projects/acme-web ~/projects/acme-api
+#   scripts/install.sh --check ~/projects/acme-web     # report drift, change nothing
+#   scripts/install.sh --unlink ~/projects/acme-web    # remove only our own symlinks
 #
 # A real directory at the target is never overwritten: it is reported so you can
 # diff it against the plugin and remove it deliberately.

@@ -7,8 +7,8 @@ section with no twin under ## Closed — one of them literally saying "this top-
 line just never got removed". A rule the agent must remember is a rule it can skip;
 this checks the file instead.
 
-    scripts/check-backlog.py ~/projects/ster-hotels
-    scripts/check-backlog.py --quiet ~/projects/profmed   # exit code only, for CI
+    scripts/check-backlog.py ~/projects/acme-web
+    scripts/check-backlog.py --quiet ~/projects/acme-api   # exit code only, for CI
 
 Exit 0 = clean, 1 = violations found, 2 = usage/IO error.
 

@@ -98,10 +98,10 @@ Where the task is in the pipeline is stored in `memory-bank/.run/<id>.json` (the
 Only `scripts/mb-run.py` writes it, so the skills, the command line and the GUI cannot diverge:
 
 ```bash
-scripts/mb-run.py status ~/projects/profmed
-scripts/mb-run.py done ~/projects/profmed      # the stage is done → the next one (the gate opens by itself)
-scripts/mb-run.py check ~/projects/profmed --command "scripts/test-all.sh"   # the run + its real exit code
-scripts/mb-run.py answer ~/projects/profmed --choice approve
+scripts/mb-run.py status ~/projects/acme-web
+scripts/mb-run.py done ~/projects/acme-web      # the stage is done → the next one (the gate opens by itself)
+scripts/mb-run.py check ~/projects/acme-web --command "scripts/test-all.sh"   # the run + its real exit code
+scripts/mb-run.py answer ~/projects/acme-web --choice approve
 ```
 
 The script refuses where a rule would be broken: you cannot enter implementation with the plan gate open,
@@ -150,7 +150,7 @@ scripts/install.sh ~/projects/<project>
 scripts/install.sh --check ~/projects/<project>
 ```
 
-Connected: `ster-hotels`, `profmed`, `ster-desk` — and **this repository itself**: its adapter is
+Connected: several private projects of the author's — and **this repository itself**: its adapter is
 `memory-bank/workflow.md`, the skills are connected by symlinks in `.agents/skills/`, so work on the plugin
 goes through the same flow as in the projects it serves.
 
@@ -167,7 +167,7 @@ invariants piled up even though the rule was already written in `mb-archive`. Th
 
 ```bash
 scripts/test-all.sh                    # the state machine + the DSH plugin, both groups
-scripts/check-backlog.py ~/projects/ster-hotels ~/projects/profmed ~/projects/ster-desk
+scripts/check-backlog.py ~/projects/acme-web ~/projects/acme-api ~/projects/acme-docs
 scripts/check-backlog.py --quiet <project>   # exit code only, for CI
 ```
 
@@ -196,10 +196,11 @@ belongs to the adapter.
 
 Real divergences found during consolidation (not invented parameters):
 
-- **Context filename:** `activeContext.md` (hotels, desk) vs `context.md` (profmed).
-- **REFLECT gate:** hotels/desk reuse confirmed evidence; profmed requires a fresh full
-  PHPUnit. Both norms are legitimate — it is the project's policy, not a contradiction.
-- **Level 3 UI:** `mb-feature` (hotels, desk) vs PLAN → CREATIVE → BUILD (profmed, the orchestrator turned off).
+- **Context filename:** `activeContext.md` in some projects vs `context.md` in others.
+- **REFLECT gate:** some projects reuse already-confirmed evidence; others require a fresh full
+  test run. Both norms are legitimate — it is the project's policy, not a contradiction.
+- **Level 3 UI:** `mb-feature` in some projects vs PLAN → CREATIVE → BUILD in others (the
+  orchestrator turned off).
 - **Commit scopes:** `client`/`server` vs no scope vs `web`/`api`.
 - **Changelog:** `CHANGELOG.md` vs `docs/ai/changelog.md` vs `src/data/releases.ts` + a version.
 - **Figma:** code-first with deferred publication vs paused vs not used.

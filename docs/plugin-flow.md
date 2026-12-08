@@ -54,7 +54,7 @@ Recorded as a walk through the screen from the point of view of a person who ope
 
 ## Flow E — an error
 
-1. I read the message. It is technical (`refused: no active run in /home/anton`).
+1. I read the message. It is technical (`refused: no active run in <project>`).
 2. **What is missing:** a "fix it" button — for example, "start a run".
 
 ---

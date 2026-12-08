@@ -807,7 +807,7 @@ export function apply(ctx, config = {}) {
       handler: async ({ agent, rawInput }) => {
         // A command runs in the Session's context. Resolving from `process.cwd()` found
         // the Host's home directory instead of the conversation's project, so every
-        // gate decision in a project failed with "no active run in /home/anton".
+        // gate decision in a project failed with "no active run in <project>".
         const fromAgent = (extra) => projectFrom(extra, agent)
         const raw = String(rawInput ?? '').trim()
         // `start <title>` opens a run from the panel, so an empty tab still has an
