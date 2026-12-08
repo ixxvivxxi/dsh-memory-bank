@@ -1,9 +1,25 @@
 {
-  "name": "@local/dsh-mb-run",
+  "name": "dsh-memory-bank",
   "version": "1.0.0",
-  "private": true,
+  "description": "Memory Bank for DeepSeek Harness: mb-* stage procedures, a run state machine, and a sidebar panel that shows where a task stands.",
+  "license": "MIT",
+  "author": "Anton <ixxvivxxi@yahoo.com> (https://github.com/ixxvivxxi)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ixxvivxxi/dsh-memory-bank.git"
+  },
+  "homepage": "https://github.com/ixxvivxxi/dsh-memory-bank#readme",
+  "bugs": {
+    "url": "https://github.com/ixxvivxxi/dsh-memory-bank/issues"
+  },
   "type": "module",
-  "description": "Memory Bank run timeline: reads memory-bank/.run/*.json and shows where a task stands.",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "memory-bank",
+    "agent-workflow",
+    "plugin"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -37,5 +53,8 @@
     "jsdom": "^31.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

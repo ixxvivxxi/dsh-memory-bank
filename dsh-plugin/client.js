@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-mb-run',
+  id: 'dsh-memory-bank',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -1557,7 +1557,7 @@ window.__ModuleLoader__.load({
         }
 
         ctx.effect(() => ctx.sidebarRightTabs.register({
-          id: '@local/dsh-mb-run/run',
+          id: 'dsh-memory-bank/run',
           kind: 'mb-run',
           title: () => 'Memory Bank',
           priority: 'extension',
@@ -1571,7 +1571,7 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
-          key: '@local/dsh-mb-run/run',
+          key: 'dsh-memory-bank/run',
           locale: 'mb-run',
           // A session-scoped slot hands `sessionId` to the registration's inject
           // callback, not to the component as a prop — this is how every shipped

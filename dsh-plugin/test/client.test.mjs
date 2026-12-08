@@ -41,7 +41,7 @@ before(async () => {
   // eslint-disable-next-line no-new-func
   new Function(source)()
   React = await import('react')
-  assert.equal(registered[0].id, '@local/dsh-mb-run')
+  assert.equal(registered[0].id, 'dsh-memory-bank')
   bundleFactory = registered[0].factory
 })
 
