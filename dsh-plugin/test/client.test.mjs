@@ -167,7 +167,7 @@ describe('Client: a finished run', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /mb-run__card/, 'the finished run is a card, not page text')
-    assert.match(html, /Задача завершена/)
+    assert.match(html, /Task finished/)
     assert.match(html, /TD-1/, 'the backlog follows it')
   })
 
@@ -179,7 +179,7 @@ describe('Client: a finished run', () => {
       run: { ...finishedRun.run, checks: { passed: true, command: 'playwright test', source: 'reported' } },
     }
     const { captured } = mountPanel({ project: '/p', data: reported })
-    assert.match(render(captured.tab, { mbSessionId: 's1' }), /не запускались, результат заявлен/)
+    assert.match(render(captured.tab, { mbSessionId: 's1' }), /not run — the result was declared/)
   })
 
   it('does not mark an executed pass as reported', () => {
@@ -188,15 +188,15 @@ describe('Client: a finished run', () => {
       run: { ...finishedRun.run, checks: { passed: true, command: 'php artisan test', source: 'executed' } },
     }
     const { captured } = mountPanel({ project: '/p', data: executed })
-    assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /не запускались/)
+    assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /not run — the result was declared/)
   })
 
   it('offers a cross that hides it, without starting work', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /aria-label="Скрыть карточку прогона"/)
+    assert.match(html, /aria-label="Hide this run card"/)
     // With a backlog, "В работу" belongs to the card, so a second start button is noise.
-    assert.doesNotMatch(html, /Начать задачу/)
+    assert.doesNotMatch(html, /Start task/)
   })
 
   it('says it is over, and says so as a state rather than a pill among peers', () => {
@@ -205,7 +205,7 @@ describe('Client: a finished run', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="finished"/)
-    assert.match(html, /завершена за 3 мин/)
+    assert.match(html, /finished in 3 min/)
     assert.match(html, /mb-run__run--over/, 'the card recedes once nothing is happening')
   })
 
@@ -214,12 +214,12 @@ describe('Client: a finished run', () => {
     // paragraphs of lessons — on a closed task, the longest stretch of text came first.
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.ok(html.indexOf('Задача завершена') < html.indexOf('mb-run__title'), 'the next step leads')
+    assert.ok(html.indexOf('Task finished') < html.indexOf('mb-run__title'), 'the next step leads')
     // The heading exists only when the run left lessons behind; without them the
     // assertion would compare against -1 and pass for the wrong reason.
     const lessons = finishedRun.run.lessons.length > 0 ? html.indexOf('mb-run__section') : -1
     if (finishedRun.run.lessons.length > 0) assert.notEqual(lessons, -1, 'the fixture carries lessons')
-    assert.ok(lessons === -1 || html.indexOf('Задача завершена') < lessons, 'not after the lessons')
+    assert.ok(lessons === -1 || html.indexOf('Task finished') < lessons, 'not after the lessons')
   })
 })
 
@@ -240,7 +240,7 @@ describe('Client: the state line, and the cross beside it', () => {
       const row = /<div class="mb-run__head-row">(.*?)<\/div><div class="mb-run__state/.exec(html)
       assert.ok(row, 'the title row holds the title and the cross')
       assert.match(row[1], /mb-run__title/)
-      assert.match(row[1], /aria-label="Скрыть карточку прогона/, `the cross sits with the title in ${data.run.status}`)
+      assert.match(row[1], /aria-label="Hide this run card/, `the cross sits with the title in ${data.run.status}`)
     }
     assert.match(styles, /\.mb-run__head-row \{[^}]*display: flex/, 'the row is a row')
     assert.match(styles, /\.mb-run__head-row \.mb-run__icon \{[^}]*margin-left: auto/, 'the cross is pushed to the far edge')
@@ -249,14 +249,14 @@ describe('Client: the state line, and the cross beside it', () => {
   it('names an open gate in the cross label, so hiding it is not a decision', () => {
     const { captured } = mountPanel({ project: '/p', data: gatedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /aria-label="Скрыть карточку прогона — гейт останется открытым"/)
+    assert.match(html, /aria-label="Hide this run card — the gate stays open"/)
   })
 
   it('marks a waiting run as waiting, with the decision in the same line', () => {
     const { captured } = mountPanel({ project: '/p', data: gatedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="waiting"/)
-    assert.match(html, /нужно ваше решение/)
+    assert.match(html, /your decision is needed/)
     assert.match(html, /Утверждение плана/, 'it says where the run stands')
   })
 
@@ -280,7 +280,7 @@ describe('Client: the state line, and the cross beside it', () => {
       run: { ...gatedRun.run, status: 'waiting', openGate: null, stage: 'plan', stageTitle: 'План' },
     }
     const bare = render(mountPanel({ project: '/p', data: withoutGate }).captured.tab, { mbSessionId: 's1' })
-    assert.doesNotMatch(bare, /нужно ваше решение/, 'no gate, no decision to ask for')
+    assert.doesNotMatch(bare, /your decision is needed/, 'no gate, no decision to ask for')
   })
 
   it('says a cancelled run is over, not that it is running', () => {
@@ -290,7 +290,7 @@ describe('Client: the state line, and the cross beside it', () => {
     }
     const html = render(mountPanel({ project: '/p', data: cancelled }).captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="cancelled"/)
-    assert.match(html, /отменена/)
+    assert.match(html, /cancelled/)
     assert.doesNotMatch(html, /data-state="running"/, 'a stopped run is not shown as work in progress')
   })
 
@@ -304,7 +304,7 @@ describe('Client: the state line, and the cross beside it', () => {
     }
     const html = render(mountPanel({ project: '/p', data: limited }).captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="blocked"/)
-    assert.match(html, /попытки исчерпаны/)
+    assert.match(html, /attempts used up/)
   })
 
   it('marks a running run as running and says what it is on', () => {
@@ -318,7 +318,7 @@ describe('Client: the state line, and the cross beside it', () => {
     const { captured } = mountPanel({ project: '/p', data: running })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="running"/)
-    assert.match(html, /идёт/)
+    assert.match(html, /running/)
     assert.match(html, /Реализация/)
     assert.doesNotMatch(html, /mb-run__run--over/, 'work in progress is not a retired record')
     assert.ok(at(html, 'mb-run__head-row') < at(html, 'mb-run__state'), 'the cross precedes the state line')
@@ -389,8 +389,8 @@ describe('Client: an open gate', () => {
     const { captured } = mountPanel({ project: '/p', data: gatedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /Утвердить план\?/)
-    assert.match(html, /Утвердить/)
-    assert.match(html, /На доработку/)
+    assert.match(html, /Approve/)
+    assert.match(html, /Back to work/)
   })
 
   it('does not show the backlog while work is in progress', () => {
@@ -407,7 +407,7 @@ describe('Client: the screen button', () => {
     const { instance } = mountPanel({ project: '/p', data: gatedRun })
     const answer = await instance.helpers.readAnswer({ status: 404 })
     assert.equal(answer.kind, 'error')
-    assert.match(answer.text, /перезапустите DSH/)
+    assert.match(answer.text, /restart DSH/)
   })
 
   it('reports where the screenshot went when the host answers', async () => {
@@ -454,8 +454,8 @@ describe('Client: a run with no open gate', () => {
       const run = { ...finishedRun.run, status, stage: status === 'running' ? 'build' : 'done', position: 3, openGate: null }
       const html = render(mountPanel({ project: '/p', data: { ...finishedRun, run } }).captured.tab, { mbSessionId: 's1' })
       assert.doesNotMatch(html, /data-mb-run-gate/, 'no decision block without an open gate')
-      assert.doesNotMatch(html, /Утвердить план|Принять работу|На доработку/, 'and no buttons that decide nothing')
-      assert.doesNotMatch(html, /Комментарий к решению/, 'nor its comment field')
+      assert.doesNotMatch(html, /Approve the plan|Accept the work|Back to work/, 'and no buttons that decide nothing')
+      assert.doesNotMatch(html, /Comment on the decision/, 'nor its comment field')
     })
   }
 })
@@ -537,12 +537,12 @@ describe('Client: what a decision is about', () => {
     const html = render(captured.tab, { mbSessionId: 's1' })
     const gateAt = html.indexOf('data-mb-run-gate')
     const subjectAt = html.indexOf('mb-run__subject')
-    const approveAt = html.indexOf('Принять работу')
+    const approveAt = html.indexOf('mb-run__btn--primary')
     assert.ok(gateAt >= 0 && subjectAt > gateAt, 'the subject is inside the block that asks')
     assert.ok(subjectAt < approveAt, 'and above the buttons')
     const subject = html.slice(subjectAt, approveAt)
-    assert.match(subject, /проверки пройдены/)
-    assert.match(subject, /ревью принято, замечаний 6/)
+    assert.match(subject, /checks passed/)
+    assert.match(subject, /review accepted, 6 notes/)
   })
 
   it('leads with the fact that answers the question when the review says no', () => {
@@ -555,8 +555,8 @@ describe('Client: what a decision is about', () => {
     const html = render(mountPanel({ project: '/p', data }).captured.tab, { mbSessionId: 's1' })
     const subject = /class="mb-run__subject">([^<]*)</.exec(html)
     assert.ok(subject, 'the subject line is there')
-    assert.ok(subject[1].startsWith('ревью не принято'), subject[1])
-    assert.match(subject[1], /проверки пройдены/, 'the passing checks are still stated, second')
+    assert.ok(subject[1].startsWith('review not accepted'), subject[1])
+    assert.match(subject[1], /checks passed/, 'the passing checks are still stated, second')
   })
 
   it('covers every combination of the two facts, not just the two all-bad and all-good cases', () => {
@@ -564,13 +564,13 @@ describe('Client: what a decision is about', () => {
     // missed one: checks failing while the review approved led with the approval.
     const cases = [
       // checks, review, what the line must start with
-      [{ passed: true }, { verdict: 'approved', notes: 2 }, 'проверки пройдены'],
-      [{ passed: true }, { verdict: 'changes', blocking: 3 }, 'ревью не принято'],
-      [{ passed: false }, { verdict: 'approved', notes: 0 }, 'проверки упали'],
-      [{ passed: false }, { verdict: 'changes', blocking: 1 }, 'ревью не принято'],
-      [null, { verdict: 'approved', notes: 0 }, 'проверки не записаны'],
-      [{ passed: true }, null, 'ревью не проведено'],
-      [null, null, 'ревью не проведено'],
+      [{ passed: true }, { verdict: 'approved', notes: 2 }, 'checks passed'],
+      [{ passed: true }, { verdict: 'changes', blocking: 3 }, 'review not accepted'],
+      [{ passed: false }, { verdict: 'approved', notes: 0 }, 'checks failed'],
+      [{ passed: false }, { verdict: 'changes', blocking: 1 }, 'review not accepted'],
+      [null, { verdict: 'approved', notes: 0 }, 'checks not recorded'],
+      [{ passed: true }, null, 'review not run'],
+      [null, null, 'review not run'],
     ]
     for (const [checks, review, startsWith] of cases) {
       const data = accepting({
@@ -592,29 +592,29 @@ describe('Client: what a decision is about', () => {
     })
     const html = render(mountPanel({ project: '/p', data: failedChecks }).captured.tab, { mbSessionId: 's1' })
     const subject = /class="mb-run__subject">([^<]*)</.exec(html)
-    assert.ok(subject[1].startsWith('проверки упали'), subject[1])
+    assert.ok(subject[1].startsWith('checks failed'), subject[1])
   })
 
   it('says a fact is missing rather than saying nothing', () => {
     // At an acceptance gate, "no checks recorded" is itself the reason not to accept.
     const { captured } = mountPanel({ project: '/p', data: accepting({ checks: null, review: null }) })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /проверки не записаны/)
-    assert.match(html, /ревью не проведено/)
+    assert.match(html, /checks not recorded/)
+    assert.match(html, /review not run/)
   })
 
   it('separates a reported check from a measured one on that line too', () => {
     const data = accepting({ checks: { passed: true, command: 'npx playwright test', source: 'reported' } })
     const { captured } = mountPanel({ project: '/p', data })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /проверки заявлены/)
+    assert.match(html, /checks declared/)
   })
 
   it("does not dress an agent's own review up as an independent one", () => {
     const data = accepting({ review: { round: 1, verdict: 'approved', blocking: 0, notes: 0, by: 'self' } })
     const { captured } = mountPanel({ project: '/p', data })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /самопроверка/)
+    assert.match(html, /self-check/)
   })
 
   it('tells the plan gate that the plan exists, and where to read it', () => {
@@ -629,20 +629,20 @@ describe('Client: what a decision is about', () => {
     }
     const { captured } = mountPanel({ project: '/p', data: planDone })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /План записан в файле задачи/)
+    assert.match(html, /The plan is written to the task file/)
 
     const planMissing = { ...gatedRun, run: { ...gatedRun.run, timeline: { spans: [], createdAt: null, updatedAt: null } } }
     const without = render(mountPanel({ project: '/p', data: planMissing }).captured.tab, { mbSessionId: 's1' })
-    assert.match(without, /План ещё не записан/)
+    assert.match(without, /The plan is not written/)
   })
 
   it('names the button after what it does at every gate', () => {
     const { captured } = mountPanel({ project: '/p', data: gatedRun })
     const plan = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(plan, /Утвердить план/)
+    assert.match(plan, /Approve the plan/)
 
     const acceptingHtml = render(mountPanel({ project: '/p', data: accepting() }).captured.tab, { mbSessionId: 's1' })
-    assert.match(acceptingHtml, /Принять работу/)
+    assert.match(acceptingHtml, /Accept the work/)
 
     const atLimit = {
       ...gatedRun,
@@ -650,9 +650,9 @@ describe('Client: what a decision is about', () => {
         openGate: { kind: 'limit', question: 'Дать ещё попытку?' } },
     }
     const limited = render(mountPanel({ project: '/p', data: atLimit }).captured.tab, { mbSessionId: 's1' })
-    assert.match(limited, /Дать ещё попытку/)
-    assert.match(limited, /Не надо, остановить/)
-    assert.doesNotMatch(limited, />Утвердить</, 'the attempt limit is never an approval')
+    assert.match(limited, /Grant another attempt/)
+    assert.match(limited, /No, stop/)
+    assert.doesNotMatch(limited, />Approve</, 'the attempt limit is never an approval')
   })
 
   it('keeps a free-text question as the subject, with no invented line', () => {
@@ -690,8 +690,8 @@ describe('Client: the foot of the run', () => {
     const { captured } = mountPanel({ project: '/p', data: live })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /mb-run__actions--foot/, 'the card ends with actions')
-    assert.match(html, /Возобновить стадию/)
-    assert.match(html, /Перечитать/)
+    assert.match(html, /Resume stage/)
+    assert.match(html, /Reread/)
   })
 
   it('keeps a run stopped by the attempts movable, and does not duplicate the decision', () => {
@@ -704,9 +704,9 @@ describe('Client: the foot of the run', () => {
     }
     const { captured } = mountPanel({ project: '/p', data: stopped })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.doesNotMatch(html, /К решению/, 'the foot no longer repeats the decision block')
+    assert.doesNotMatch(html, /to the decision/, 'the foot no longer repeats the decision block')
     assert.match(html, /data-mb-run-gate="true"/)
-    assert.match(html, /Возобновить стадию/)
+    assert.match(html, /Resume stage/)
   })
 
   it('does not offer a start of its own where the backlog already starts tasks', () => {
@@ -715,11 +715,11 @@ describe('Client: the foot of the run', () => {
     // so both are present at once only by mistake: check where each one sits.
     const markup = render(captured.tab, { mbSessionId: 's1' })
     const foot = markup.slice(markup.indexOf('mb-run__actions--foot'))
-    assert.doesNotMatch(foot, /Начать новую задачу/)
+    assert.doesNotMatch(foot, /Start a new task/)
     // Without a backlog the title field is the only way to begin, so the button returns.
     const noBacklog = { ...finishedRun, backlog: [] }
     const bare = mountPanel({ project: '/p', data: noBacklog })
-    assert.match(render(bare.captured.tab, { mbSessionId: 's1' }), /Начать новую задачу/)
+    assert.match(render(bare.captured.tab, { mbSessionId: 's1' }), /Start a new task/)
   })
 })
 
@@ -756,16 +756,16 @@ describe('Client: a running stage', () => {
     // "start it" — the one thing the panel must not suggest about work in progress.
     const { captured } = mountPanel({ project: '/p', data: running(1) })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.doesNotMatch(html, /Продолжить/)
-    assert.match(html, /на стадии 1 мин/)
+    assert.doesNotMatch(html, /Continue/)
+    assert.match(html, /on stage 1 min/)
   })
 
   it('offers a quiet second chance once the stage looks abandoned', () => {
     const { captured } = mountPanel({ project: '/p', data: running(45) })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Агент не отвечает — напомнить/)
-    assert.match(html, /стадия открыта 45 мин/)
-    assert.doesNotMatch(html, /Продолжить ·/, 'it is a nudge, not a start')
+    assert.match(html, /Agent is not answering — remind/)
+    assert.match(html, /stage open 45 min/)
+    assert.doesNotMatch(html, /Continue ·/, 'it is a nudge, not a start')
   })
 })
 
@@ -777,8 +777,8 @@ describe('Client: an item that already has a run says so', () => {
   it('marks a finished and a running item differently from a fresh one', () => {
     const data = { ...finishedRun, backlog: [item('TD-1', 'done'), item('TD-2', 'active'), item('TD-3', undefined)], run: null, found: false }
     const html = render(mountPanel({ project: '/p', data }).captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /пройден/, 'a finished item says it was run')
-    assert.match(html, /идёт/, 'a running item says it is running')
+    assert.match(html, /completed/, 'a finished item says it was run')
+    assert.match(html, /running/, 'a running item says it is running')
   })
 })
 
@@ -878,21 +878,21 @@ describe('Client: the decision a gate recorded', () => {
 
   it('names the choice, the person and the time', () => {
     const html = render(mountPanel({ project: '/p', data: decided }).captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Решение/)
-    assert.match(html, /утверждено/)
-    assert.match(html, /решение человека/)
+    assert.match(html, /Decision/)
+    assert.match(html, /approved/)
+    assert.match(html, /person decided/)
     assert.match(html, /\d{2}:\d{2}/, 'the time is shown')
   })
 
   it('says nothing when no gate was answered', () => {
     const html = render(mountPanel({ project: '/p', data: finishedRun }).captured.tab, { mbSessionId: 's1' })
-    assert.doesNotMatch(html, /Решение/)
+    assert.doesNotMatch(html, /Decision/)
   })
 
   it('does not dress an agent decision up as the person\'s', () => {
     const { instance } = mountPanel({ project: '/p', data: decided })
-    assert.equal(instance.helpers.byLabel('agent'), 'решение агента')
-    assert.equal(instance.helpers.byLabel('user'), 'решение человека')
+    assert.equal(instance.helpers.byLabel('agent'), 'agent decided')
+    assert.equal(instance.helpers.byLabel('user'), 'person decided')
   })
 })
 
@@ -904,7 +904,7 @@ describe('Client: lessons open on demand', () => {
   it('keeps the lessons behind a collapsed header that counts them', () => {
     const html = render(mountPanel({ project: '/p', data: withLessons }).captured.tab, { mbSessionId: 's1' })
     assert.match(html, /<details/, 'a details element wraps the lessons')
-    assert.match(html, /Уроки этой задачи · 2/, 'the header counts them')
+    assert.match(html, /Lessons from this task · 2/, 'the header counts them')
     assert.doesNotMatch(html, /open/, 'collapsed by default')
   })
 })
@@ -925,15 +925,15 @@ describe('Client: what a finished task left behind', () => {
 
   it('shows the reflection and the archive of the task', () => {
     const html = render(mountPanel({ project: '/p', data: withArtifacts }).captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Рефлексия/)
+    assert.match(html, /Reflection/)
     assert.match(html, /reflection-td-1\.md/)
-    assert.match(html, /Архив/)
+    assert.match(html, /Archive/)
     assert.match(html, /archive-td-1\.md/)
   })
 
   it('says nothing for a run that left no files', () => {
     const html = render(mountPanel({ project: '/p', data: finishedRun }).captured.tab, { mbSessionId: 's1' })
-    assert.doesNotMatch(html, /Рефлексия|Архив/)
+    assert.doesNotMatch(html, /Reflection|Archive/)
   })
 })
 
@@ -978,8 +978,8 @@ describe('Client: running a backlog item again', () => {
   it('offers a re-run beside the normal start', () => {
     const calls = []
     const html = cardHtml(calls)
-    assert.match(html, /В работу/, 'the normal start is still there')
-    assert.match(html, /Ещё раз/, 'and the re-run is offered')
+    assert.match(html, /Start work/, 'the normal start is still there')
+    assert.match(html, /Again/, 'and the re-run is offered')
   })
 
   it('asks for --reopen from the re-run action, so a finished record is kept', () => {
@@ -992,7 +992,7 @@ describe('Client: running a backlog item again', () => {
     const element = Real({ item, busy: '', run: (verb, target, args) => calls.push({ verb, args }), note: null, onClose: () => {} })
     const walk = (node) => {
       if (!node || typeof node !== 'object') return
-      if (node.props && node.props.children === 'Ещё раз') reRun = node.props.onClick
+      if (node.props && node.props.children === 'Again') reRun = node.props.onClick
       const kids = node.props && node.props.children
       ;(Array.isArray(kids) ? kids : [kids]).forEach(walk)
     }
@@ -1018,14 +1018,14 @@ describe('Client: no run yet', () => {
     const { captured } = mountPanel({ project: '/p', data: empty })
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /mb-run__item--held/)
-    assert.match(html, /на паузе/)
+    assert.match(html, /on hold/)
   })
 
   it('keeps the title field for a project without a backlog', () => {
     const { captured } = mountPanel({ project: '/p', data: { ...empty, backlog: [] } })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Короткое название задачи/)
-    assert.match(html, /Начать задачу/)
+    assert.match(html, /Short task title/)
+    assert.match(html, /Start task/)
   })
 })
 
@@ -1033,7 +1033,7 @@ describe('Client: a project whose session is unknown', () => {
   it('says so instead of guessing a directory', () => {
     const { captured } = mountPanel({ project: undefined, data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, /Открой разговор/)
+    assert.match(html, /Open a conversation/)
   })
 })
 
@@ -1055,8 +1055,8 @@ describe('Client: the task card', () => {
     })
     assert.match(html, /TD-1/)
     assert.match(html, /Порог захардкожен/, 'the record, not the one-line summary')
-    assert.match(html, /Что это за задача\?/)
-    assert.match(html, /В работу/)
+    assert.match(html, /What is this task?/)
+    assert.match(html, /Start work/)
   })
 
   it('says a held item will not start by itself', () => {
@@ -1068,7 +1068,7 @@ describe('Client: the task card', () => {
       note: null,
       onClose: () => {},
     })
-    assert.match(html, /на паузе/)
+    assert.match(html, /work starts only on your decision/)
   })
 
   it('offers a way out when a start was refused for a run already open', () => {
@@ -1080,7 +1080,7 @@ describe('Client: the task card', () => {
       note: { kind: 'error', text: 'Сейчас идёт прогон «TD-9».', busyWith: 'td-9' },
       onClose: () => {},
     })
-    assert.match(html, /Показать идущий прогон/, 'a refusal must not be a dead end')
+    assert.match(html, /Show the running run/, 'a refusal must not be a dead end')
   })
 })
 
@@ -1183,17 +1183,17 @@ describe('Client: the timeline intervals', () => {
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: mostly } })
     const html = render(instance.components.RunTimeline, { run: mostly })
     assert.equal([...html.matchAll(/mb-run__gbar /g)].length, 1, 'one bar for one measured stage')
-    assert.match(html, /2 без времени/)
+    assert.match(html, /2 without time/)
     assert.doesNotMatch(html, />—</, 'the row is not listed at all, rather than listed as a dash')
   })
 
-  it('counts stages in Russian for every number a run can have', () => {
-    // Seen live: «Все 6 стадии с временем» — the one-stage fix did not cover 5+.
+  it('counts stages for every number a run can have', () => {
+    // The panel's default dictionary is English; plural still picks the right noun form.
     const { instance } = mountPanel({ project: '/p', data: finishedRun })
     const p = instance.helpers.plural
     assert.deepEqual(
-      [1, 2, 5, 11, 21, 22].map((n) => `${n} ${p(n, 'стадия', 'стадии', 'стадий')}`),
-      ['1 стадия', '2 стадии', '5 стадий', '11 стадий', '21 стадия', '22 стадии'],
+      [1, 2, 5, 11, 21, 22].map((n) => `${n} ${p(n, 'stage', 'stages', 'stages')}`),
+      ['1 stage', '2 stages', '5 stages', '11 stages', '21 stage', '22 stages'],
     )
   })
 
@@ -1205,8 +1205,8 @@ describe('Client: the timeline intervals', () => {
     }
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: single } })
     const html = render(instance.components.RunTimeline, { run: single })
-    assert.match(html, /Одна стадия с временем/, html.slice(0, 200))
-    assert.doesNotMatch(html, /Все 1 стадии/)
+    assert.match(html, /One stage with time/, html.slice(0, 200))
+    assert.doesNotMatch(html, /All 1 stages/)
   })
 
   it('explains an almost empty chart instead of showing one', () => {
@@ -1214,7 +1214,7 @@ describe('Client: the timeline intervals', () => {
     // of nothing. The summary states how much of it is real.
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run } })
     const html = render(instance.components.RunTimeline, { run })
-    assert.match(html, /с временем/)
+    assert.match(html, /with time/)
     assert.match(html, /mb-run__gsummary/)
   })
 
@@ -1245,7 +1245,7 @@ describe('Client: the timeline intervals', () => {
     assert.match(html, /mb-run__gbar/)
     assert.match(html, /mb-run__gaxis/, 'the axis carries the total span')
     assert.match(html, /mb-run__glegend/, 'the legend names what the colours mean')
-    assert.match(html, /неудача/)
+    assert.match(html, /failure/)
   })
 
   it('never places a bar beyond the axis', () => {
@@ -1269,7 +1269,7 @@ describe('Client: the timeline intervals', () => {
     const { instance } = mountPanel({ project: '/p', data: { ...finishedRun, run: decided } })
     const html = render(instance.components.RunTimeline, { run: decided })
     assert.match(html, /mb-run__gbar--wait/, 'a gate the user answered was still a wait')
-    assert.match(html, /Решение/)
+    assert.match(html, /Decision/)
   })
 
   it('keeps a gate the host reports as open visible on the chart', () => {
@@ -1290,7 +1290,7 @@ describe('Client: the timeline intervals', () => {
     const left = Number(wait[1])
     const width = Number(wait[2])
     assert.ok(left >= 0 && left + width <= 100.01, `the wait stays inside the track: ${left}+${width}`)
-    assert.match(html, /Решение/, 'the row is labelled for a person, not for the machine')
+    assert.match(html, /Decision/, 'the row is labelled for a person, not for the machine')
   })
 
   it('keeps the last bar inside the track when a minimum width is applied', () => {
@@ -1310,9 +1310,9 @@ describe('Client: the timeline intervals', () => {
 
   it('formats a duration the way a person reads it', () => {
     const { instance } = mountPanel({ project: '/p', data: finishedRun })
-    assert.equal(instance.helpers.duration(40_000), '40 с')
-    assert.equal(instance.helpers.duration(3 * 60_000), '3 мин')
-    assert.equal(instance.helpers.duration(72 * 60_000), '1 ч 12 мин')
+    assert.equal(instance.helpers.duration(40_000), '40 sec')
+    assert.equal(instance.helpers.duration(3 * 60_000), '3 min')
+    assert.equal(instance.helpers.duration(72 * 60_000), '1 h 12 min')
   })
 })
 

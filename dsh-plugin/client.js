@@ -400,7 +400,7 @@ window.__ModuleLoader__.load({
           if (outcome && outcome.kind === 'error' && /usage: \/mb-gate/.test(outcome.text || '')) {
             setAnswer({
               kind: 'error',
-              text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы команда заработала.',
+              text: T('hostNewer'),
             })
           } else {
             setAnswer(outcome)
@@ -421,13 +421,13 @@ window.__ModuleLoader__.load({
       // surface does not jump when data arrives.
       if (phase === 'loading' && !data) {
         return h('div', { className: 'mb-run' },
-          h('div', { className: 'mb-run__faint', role: 'status' }, 'Читаю состояние прогона…'))
+          h('div', { className: 'mb-run__faint', role: 'status' }, T('loading')))
       }
       if (phase === 'failed') {
         return h('div', { className: 'mb-run', role: 'alert' },
-          h('div', { className: 'mb-run__err' }, `Не удалось прочитать прогон: ${data || 'ошибка'}`),
+          h('div', { className: 'mb-run__err' }, T('failedRead', { reason: data || T('error') })),
           h('div', { className: 'mb-run__actions' },
-            h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, 'Повторить')))
+            h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, T('retry'))))
       }
       if (!data.found) {
         return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending, backlog: data.backlog || [] })
@@ -435,10 +435,10 @@ window.__ModuleLoader__.load({
 
       const gate = run.openGate
       const gateTitle = gate
-        ? (gate.kind === 'gate1' ? 'Нужно утвердить план'
-          : gate.kind === 'gate2' ? 'Нужно принять работу'
-            : gate.kind === 'limit' ? 'Попытки исчерпаны'
-              : 'Нужен ответ')
+        ? (gate.kind === 'gate1' ? T('approvePlan')
+          : gate.kind === 'gate2' ? T('acceptWork')
+            : gate.kind === 'limit' ? T('attemptsUsed')
+              : T('answerNeeded'))
         : null
 
       // How long the whole run took, as the file recorded it: the sum of what the runner
@@ -449,14 +449,14 @@ window.__ModuleLoader__.load({
       // line, in the same grey as the mode and the level, and a finished run therefore
       // looked like a running one. The glyph, the verb and the colour say it three ways.
       const verb = gate
-        ? (gate.kind === 'limit' ? 'попытки исчерпаны' : 'нужно ваше решение')
+        ? (gate.kind === 'limit' ? T('attemptsUsedShort') : T('needsDecision'))
         : run.status === 'finished'
-          ? `завершена за ${totalText}`
+          ? T('finishedAfter', { total: totalText })
           : run.status === 'cancelled'
-            ? 'отменена'
+            ? T('cancelled')
             : run.status === 'blocked'
-              ? 'остановлена'
-              : 'идёт'
+              ? T('stopped')
+              : T('running')
       // Where it stands: a stage that is done has no "now", so the line names the
       // finished thing instead of a stage nobody is on any more.
       const where = run.status === 'finished' || run.status === 'cancelled'
@@ -485,8 +485,8 @@ window.__ModuleLoader__.load({
       const stageAge = (() => {
         const minutes = stageIdleMinutes
         if (minutes === null || minutes < 1) return null
-        const text = minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
-        return `на стадии ${text}`
+        const text = minutes < 60 ? T('min', { n: minutes }) : T('hourmin', { n: Math.floor(minutes / 60), m: minutes % 60 })
+        return T('onStage', { text })
       })()
 
       const canReplay = ['running', 'blocked', 'cancelled'].includes(run.status)
@@ -501,23 +501,23 @@ window.__ModuleLoader__.load({
           className: 'mb-run__btn', type: 'button',
           disabled: Boolean(pending), onClick: () => decide('resume'),
           title: run.status === 'running'
-            ? 'Повторить текущую стадию — если агент в чате уже не отвечает'
-            : 'Продолжить прогон с того места, где он остановился',
-        }, pending === 'resume' ? '…' : 'Возобновить стадию'),
+            ? T('replayTitle')
+            : T('resumeTitle'),
+        }, pending === 'resume' ? '…' : T('resume')),
         h('button', {
           className: 'mb-run__btn', type: 'button',
           // A click is an action and says so: silence read as "nothing happened".
           onClick: async () => {
             await reload(); onReload && onReload()
-            setAnswer({ kind: 'success', text: `Перечитано: ${new Date().toLocaleTimeString('ru-RU')}` })
+            setAnswer({ kind: 'success', text: T('rereadDone', { time: new Date().toLocaleTimeString(localeTag()) }) })
           },
           disabled: phase === 'loading',
-        }, '⟳ Перечитать'),
+        }, T('reread')),
         // Looking at this very panel from the inside: one screenshot through the desktop
         // portal, kept in the project, so the person and the agent see the same screen.
         h('button', {
           className: 'mb-run__btn', type: 'button', disabled: Boolean(pending),
-          title: 'Снять экран для проверки панели',
+          title: T('screenshotTitle'),
           onClick: async () => {
             setPending('screen')
             try {
@@ -525,7 +525,7 @@ window.__ModuleLoader__.load({
               // A route this panel knows and the host does not means the two halves are from
               // different versions: say that, instead of a JSON parse failure on an empty 404.
               if (res.status === 404) {
-                setAnswer({ kind: 'error', text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы кнопка заработала.' })
+                setAnswer({ kind: 'error', text: T('hostNewerBtn') })
                 return
               }
               setAnswer(await readAnswer(res))
@@ -535,11 +535,11 @@ window.__ModuleLoader__.load({
               setPending('')
             }
           },
-        }, pending === 'screen' ? '…' : 'Снять экран'))
+        }, pending === 'screen' ? '…' : T('screenshot')))
 
       // A gate outranks the run's own status in the cross's label: hiding a card whose
       // gate is open must not read as "nothing to decide any more".
-      const closeLabel = gate ? 'Скрыть карточку прогона — гейт останется открытым' : 'Скрыть карточку прогона'
+      const closeLabel = gate ? T('hideCardGate') : T('hideCard')
       // While a task is being worked on the list is noise: it appears only once the
       // run is over. It also comes FIRST then — a finished run used to bury "what
       // next" under the timeline, the checks and three paragraphs of lessons, so the
@@ -547,7 +547,7 @@ window.__ModuleLoader__.load({
       const next = over && h('div', { className: 'mb-run__next' },
         h('div', { className: 'mb-run__next-head' },
           h('div', { className: 'mb-run__muted' },
-            run.status === 'finished' ? 'Задача завершена — вот что дальше.' : 'Прогон отменён — вот что дальше.')),
+            run.status === 'finished' ? T('finishedNext') : T('cancelledNext'))),
         h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
           view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
         }),
@@ -558,7 +558,7 @@ window.__ModuleLoader__.load({
             onClick: async () => {
               await decide('start', comment)
             },
-          }, pending === 'start' ? '…' : 'Начать новую задачу')))
+          }, pending === 'start' ? '…' : T('startNewTask'))))
       return h('div', { className: 'mb-run' },
         next,
         h('div', { className: over ? 'mb-run__run mb-run__run--over mb-run__card' : 'mb-run__run' },
@@ -587,20 +587,20 @@ window.__ModuleLoader__.load({
             gate && gate.question && h('div', { className: 'mb-run__muted' }, gate.question))),
           h('div', { className: 'mb-run__meta' },
             h('span', { className: 'mb-run__pill' }, run.mode),
-            h('span', { className: 'mb-run__pill' }, `уровень ${run.level}`),
+            h('span', { className: 'mb-run__pill' }, T('level', { n: run.level })),
             h('button', {
-              className: 'mb-run__icon', type: 'button', title: 'Перечитать состояние',
-              'aria-label': 'Перечитать состояние',
+              className: 'mb-run__icon', type: 'button', title: T('rereloadState'),
+              'aria-label': T('rereloadState'),
               onClick: async () => {
                 await reload()
-                setAnswer({ kind: 'success', text: `Перечитано: ${new Date().toLocaleTimeString('ru-RU')}` })
+                setAnswer({ kind: 'success', text: T('rereadDone', { time: new Date().toLocaleTimeString(localeTag()) }) })
               },
               disabled: phase === 'loading',
             }, '⟳'))),
 
         // The timeline needs intervals; a run created moments ago has none worth drawing.
         (run.timeline?.spans?.length ?? 0) > 0 && h(RunTimeline, { run }),
-        h('div', { className: 'mb-run__route', role: 'list', 'aria-label': 'Маршрут прогона' },
+        h('div', { className: 'mb-run__route', role: 'list', 'aria-label': T('routeLabel') },
           stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
         // A running stage needs no button to start it: the agent is already on it. But
@@ -612,9 +612,9 @@ window.__ModuleLoader__.load({
             h('button', {
               className: 'mb-run__btn', type: 'button',
               disabled: Boolean(pending), onClick: () => decide('resume'),
-            }, pending === 'resume' ? '…' : 'Агент не отвечает — напомнить'),
+            }, pending === 'resume' ? '…' : T('remindAgent')),
             h('span', { className: 'mb-run__faint' },
-              `стадия открыта ${stageIdleMinutes} мин; нажмите, только если ответа в чате нет`)),
+              T('stageIdle', { n: stageIdleMinutes }))),
 
         gate && h('div', { className: 'mb-run__gate', role: 'group', 'aria-label': gateTitle, 'data-mb-run-gate': 'true' },
           h('div', { className: 'mb-run__gate-head' }, h('div', { className: 'mb-run__gate-title' }, gateTitle)),
@@ -629,11 +629,11 @@ window.__ModuleLoader__.load({
           gate.question && h('div', { className: 'mb-run__muted' }, gate.question),
           gate.kind === 'question'
             ? h('div', { className: 'mb-run__faint' },
-              'Это вопрос свободным текстом — ответьте в чате.')
+              T('questionFreeText'))
             : h(React.Fragment, null,
               h('input', {
                 className: 'mb-run__input', type: 'text', value: comment,
-                placeholder: 'Комментарий к решению (необязательно)',
+                placeholder: T('decisionComment'),
                 onChange: (e) => setComment(e.target.value),
               }),
               h('div', { className: 'mb-run__actions' },
@@ -646,9 +646,9 @@ window.__ModuleLoader__.load({
                 h('button', {
                   className: 'mb-run__btn', type: 'button',
                   disabled: Boolean(pending), onClick: () => decide('reject'),
-                }, pending === 'reject' ? '…' : (gate.kind === 'limit' ? 'Не надо, остановить' : 'На доработку')),
+                }, pending === 'reject' ? '…' : (gate.kind === 'limit' ? T('noStop') : T('toRework'))),
               gate.kind === 'limit' && h('div', { className: 'mb-run__faint' },
-                'Продолжить — значит дать ещё одну попытку реализации.')))),
+                T('limitExplain'))))),
         // The command's answer is raw runner output: one paragraph said gate2 → approve … and
         // then, in the same run-on sentence, "Агент получил задачу и начинает стадию". It is
         // two facts and it reads as two lines; pre-wrapped text keeps them apart.
@@ -658,34 +658,34 @@ window.__ModuleLoader__.load({
 
         (run.checks || run.review) && h('div', { className: 'mb-run__facts' },
           run.checks && h(React.Fragment, null,
-            h('span', { className: 'mb-run__fact-label' }, 'Проверки'),
+            h('span', { className: 'mb-run__fact-label' }, T('checks')),
             h('span', { className: 'mb-run__fact-value' },
               h('span', { className: run.checks.passed ? 'mb-run__ok' : 'mb-run__bad' },
                 run.checks.passed ? 'пройдены' : 'упали'),
               // A stated result is not a measured one: name it, so nobody reads a reported
               // check as a run the runner watched.
               run.checks.source === 'reported' && h('span', { className: 'mb-run__faint' },
-                ' · не запускались, результат заявлен'),
+                T('reportedNotRun')),
               // The command is a path, not a sentence: on its own line it stops breaking
               // mid-token against the verdict in a narrow column.
               h('div', { className: 'mb-run__code' }, run.checks.command))),
           run.review && h(React.Fragment, null,
-            h('span', { className: 'mb-run__fact-label' }, 'Ревью'),
+            h('span', { className: 'mb-run__fact-label' }, T('review')),
             h('span', { className: 'mb-run__fact-value' },
               run.review.verdict === 'approved'
-                ? h('span', { className: 'mb-run__ok' }, 'принято')
-                : h('span', { className: 'mb-run__bad' }, `не принято: ${run.review.blocking} блокирующих`),
-              run.review.notes > 0 && h('span', { className: 'mb-run__faint' }, ` · замечаний ${run.review.notes}`),
+                ? h('span', { className: 'mb-run__ok' }, T('accepted'))
+                : h('span', { className: 'mb-run__bad' }, T('notAccepted', { n: run.review.blocking })),
+              run.review.notes > 0 && h('span', { className: 'mb-run__faint' }, ' · ' + T('notesCount', { n: run.review.notes })),
               // The round matters: a verdict from round 1 is history once round 2
               // approved the work, and saying "не принято" without it misleads.
               h('span', { className: 'mb-run__faint' },
-                ` · ${run.review.round === 1 ? 'круг 1' : `последний из ${run.review.round} кругов`}`),
-              run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · самопроверка, не независимая')))),
+                ' · ' + (run.review.round === 1 ? T('round1') : T('lastOfRounds', { n: run.review.round }))),
+              run.review.by === 'self' && h('span', { className: 'mb-run__faint' }, ' · ' + T('selfReview'))))),
 
         // The decision a gate asked for: who took it, when, and what they chose. Without it the
         // card says "принято" and nothing about the person who decided (FI-003).
         run.timeline?.decisions?.[0] && h('div', { className: 'mb-run__facts' },
-          h('span', { className: 'mb-run__fact-label' }, 'Решение'),
+          h('span', { className: 'mb-run__fact-label' }, T('decision')),
           h('span', { className: 'mb-run__fact-value' },
             h('span', null, decisionLabel(run.timeline.decisions[0].choice)),
             h('span', { className: 'mb-run__faint' },
@@ -695,11 +695,11 @@ window.__ModuleLoader__.load({
         // run file itself; the reflection and the archive are the result a person can open.
         run.artifacts && h('div', { className: 'mb-run__facts' },
           run.artifacts.reflection && h(React.Fragment, null,
-            h('span', { className: 'mb-run__fact-label' }, 'Рефлексия'),
+            h('span', { className: 'mb-run__fact-label' }, T('reflection')),
             h('span', { className: 'mb-run__fact-value' },
               h('span', { className: 'mb-run__code' }, run.artifacts.reflection))),
           run.artifacts.archive && h(React.Fragment, null,
-            h('span', { className: 'mb-run__fact-label' }, 'Архив'),
+            h('span', { className: 'mb-run__fact-label' }, T('archive')),
             h('span', { className: 'mb-run__fact-value' },
               h('span', { className: 'mb-run__code' }, run.artifacts.archive)))),
 
@@ -708,7 +708,7 @@ window.__ModuleLoader__.load({
         // toggle.
         run.lessons.length > 0 && h('details', { className: 'mb-run__section mb-run__lessons' },
           h('summary', { className: 'mb-run__section-title' },
-            `Уроки этой задачи · ${run.lessons.length}`),
+            T('lessons', { n: run.lessons.length })),
           run.lessons.map((lesson, i) => h('div', { key: i, className: 'mb-run__lesson' },
             h('span', null, lesson)))),
         footer,
@@ -723,7 +723,7 @@ window.__ModuleLoader__.load({
         className: 'mb-run__input',
         type: 'text',
         value: comment,
-        placeholder: 'Название новой задачи',
+        placeholder: T('newTaskTitle'),
         onChange: (e) => setComment(e.target.value),
       })
     }
@@ -807,10 +807,10 @@ window.__ModuleLoader__.load({
      * the line beneath explained that this grants another implementation attempt.
      */
     function approveLabel(kind) {
-      if (kind === 'gate1') return 'Утвердить план'
-      if (kind === 'gate2') return 'Принять работу'
-      if (kind === 'limit') return 'Дать ещё попытку'
-      return 'Утвердить'
+      if (kind === 'gate1') return T('approvePlanBtn')
+      if (kind === 'gate2') return T('acceptWorkBtn')
+      if (kind === 'limit') return T('grantAttempt')
+      return T('approve')
     }
 
     /**
@@ -831,18 +831,18 @@ window.__ModuleLoader__.load({
         // Checks first is the wrong order: a green check run followed by a review that
         // says no reads as "passed" — the question is "accept the work?", and the fact
         // that answers it must come first. So the disqualifying side leads.
-        const checkSays = !checks ? 'не записаны'
-          : !checks.passed ? 'упали'
-            : checks.source === 'reported' ? 'заявлены' : 'пройдены'
-        const reviewSays = !review ? 'не проведено'
-          : review.verdict === 'approved' ? `принято, замечаний ${review.notes || 0}`
-            : `не принято: ${review.blocking} блокирующих`
+        const checkSays = !checks ? T('notRecorded')
+          : !checks.passed ? T('failed')
+            : checks.source === 'reported' ? T('declared') : T('passed')
+        const reviewSays = !review ? T('notRun')
+          : review.verdict === 'approved' ? T('acceptedNotes', { n: review.notes || 0 })
+            : T('notAccepted', { n: review.blocking })
         // An agent's own review is not an independent one, and the line never presents it
         // as such.
-        const self = review && review.by === 'self' ? ', самопроверка' : ''
+        const self = review && review.by === 'self' ? T('selfReviewSuffix') : ''
         const reviewBad = !review || review.verdict !== 'approved'
-        const checkPhrase = `проверки ${checkSays}`
-        const reviewPhrase = `ревью ${reviewSays}${self}`
+        const checkPhrase = T('checksPhrase', { says: checkSays })
+        const reviewPhrase = T('reviewPhrase', { says: reviewSays, self })
         // Whichever side argues against approving leads; with both good, the checks do.
         if (reviewBad) return `${reviewPhrase} · ${checkPhrase}`
         return `${checkPhrase} · ${reviewPhrase}`
@@ -850,8 +850,8 @@ window.__ModuleLoader__.load({
       if (kind === 'gate1') {
         const done = (run.timeline && run.timeline.spans) || []
         return done.some((span) => span.stage === 'plan' && span.status === 'done')
-          ? 'План записан в файле задачи: фазы, файлы и критерии проверки.'
-          : 'План ещё не записан в файле задачи — его текст есть в чате.'
+          ? T('planWritten')
+          : T('planMissing')
       }
       return null
     }
@@ -863,22 +863,22 @@ window.__ModuleLoader__.load({
      */
     async function readAnswer(res) {
       if (res.status === 404) {
-        return { kind: 'error', text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы кнопка заработала.' }
+        return { kind: 'error', text: T('hostNewerBtn') }
       }
       const body = await res.json()
-      return { kind: body.ok ? 'success' : 'error', text: body.ok ? `Экран снят: ${body.after}` : body.error }
+      return { kind: body.ok ? 'success' : 'error', text: body.ok ? T('screenshotDone', { path: body.after }) : body.error }
     }
 
     /** The choice a gate recorded, in the words the buttons use. */
     function decisionLabel(choice) {
-      return { approve: 'утверждено', reject: 'на доработку', continue: 'продолжено',
-        stop: 'остановлено' }[choice] || String(choice)
+      return { approve: T('approved'), reject: T('toReworkPast'), continue: T('continued'),
+        stop: T('stoppedPast') }[choice] || String(choice)
     }
 
     /** Who took the decision: a person, an agent speaking for one, or an unattended run. */
     function byLabel(by) {
-      return { user: 'решение человека', agent: 'решение агента', autopilot: 'автопилот'
-      }[by] || (by ? String(by) : 'кто решил — не записано')
+      return { user: T('byUser'), agent: T('byAgent'), autopilot: T('autopilot')
+      }[by] || (by ? String(by) : T('byUnknown'))
     }
 
     /** A stored timestamp as a person reads it: today shows only the time. */
@@ -888,8 +888,8 @@ window.__ModuleLoader__.load({
       const d = new Date(at)
       const today = new Date()
       const sameDay = d.toDateString() === today.toDateString()
-      return sameDay ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-        : d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      return sameDay ? d.toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleString(localeTag(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     }
 
     /**
@@ -904,6 +904,284 @@ window.__ModuleLoader__.load({
       return previous === current ? 'wait' : 'reload'
     }
 
+    /** The two dictionaries the panel ships; `apply` picks one by locale, English first. */
+    const EN = {
+      loading: 'Reading the run state…',
+      failedRead: 'Could not read the run: {reason}',
+      error: 'unknown error',
+      retry: 'Retry',
+      hostNewer: 'The panel is newer than the plugin host — restart DSH to make the command work.',
+      hostNewerBtn: 'The panel is newer than the plugin host — restart DSH to make this button work.',
+      approvePlan: 'Approve the plan',
+      acceptWork: 'Accept the work',
+      attemptsUsed: 'Attempts used up',
+      answerNeeded: 'Answer needed',
+      attemptsUsedShort: 'attempts used up',
+      needsDecision: 'your decision is needed',
+      finishedAfter: 'finished in {total}',
+      cancelled: 'cancelled',
+      stopped: 'halted',
+      running: 'running',
+      sec: '{n} sec',
+      min: '{n} min',
+      hourmin: '{n} h {m} min',
+      onStage: 'on stage {text}',
+      resume: 'Resume stage',
+      replayTitle: 'Re-run the current stage — if the agent stopped answering in the chat',
+      resumeTitle: 'Continue the run from where it stopped',
+      reread: '⟳ Reread',
+      rereadDone: 'Reread: {time}',
+      screenshotTitle: 'Capture the screen to verify the panel',
+      screenshot: 'Capture screen',
+      screenshotDone: 'Captured: {path}',
+      hideCard: 'Hide this run card',
+      hideCardGate: 'Hide this run card — the gate stays open',
+      finishedNext: 'Task finished — what next.',
+      cancelledNext: 'Run cancelled — what next.',
+      startNewTask: 'Start a new task',
+      level: 'level {n}',
+      rereloadState: 'Reread the state',
+      routeLabel: 'Run route',
+      remindAgent: 'Agent is not answering — remind',
+      stageIdle: 'stage open {n} min; press only if the chat has no answer',
+      questionFreeText: 'This is a free-text question — answer it in the chat.',
+      decisionComment: 'Comment on the decision (optional)',
+      approve: 'Approve',
+      noStop: 'No, stop',
+      toRework: 'Back to work',
+      limitExplain: 'Continuing grants one more implementation attempt.',
+      agentStarted: 'The agent received the task and is starting the stage.',
+      checks: 'Checks',
+      passed: 'passed',
+      failed: 'failed',
+      reportedNotRun: 'not run — the result was declared',
+      review: 'Review',
+      accepted: 'accepted',
+      notAccepted: 'not accepted: {n} blocking',
+      notesCount: '{n} notes',
+      round1: 'round 1',
+      lastOfRounds: 'last of {n} rounds',
+      selfReview: 'self-check, not independent',
+      decision: 'Decision',
+      reflection: 'Reflection',
+      archive: 'Archive',
+      lessons: 'Lessons from this task · {n}',
+      newTaskTitle: 'New task title',
+      approvePlanBtn: 'Approve the plan',
+      acceptWorkBtn: 'Accept the work',
+      grantAttempt: 'Grant another attempt',
+      notRecorded: 'not recorded',
+      declared: 'declared',
+      notRun: 'not run',
+      acceptedNotes: 'accepted, {n} notes',
+      selfReviewSuffix: ', self-check',
+      checksPhrase: 'checks {says}',
+      reviewPhrase: 'review {says}{self}',
+      planWritten: 'The plan is written to the task file: phases, files and acceptance checks.',
+      planMissing: 'The plan is not written to the task file yet — its text is in the chat.',
+      approved: 'approved',
+      toReworkPast: 'back to work',
+      continued: 'continued',
+      stoppedPast: 'stopped',
+      byUser: 'person decided',
+      byAgent: 'agent decided',
+      autopilot: 'autopilot',
+      byUnknown: 'who decided — not recorded',
+      failedAttempt: '(failed attempt)',
+      runningAttempt: '(running)',
+      waitForDecision: 'Waiting for a person: {dur}',
+      total: 'Total {dur}',
+      failure: 'failure',
+      stageLegend: 'stage',
+      stage: 'stage',
+      stages: 'stages',
+      stageFew: 'stages',
+      runningNow: 'running now',
+      awaitingDecision: 'awaiting decision',
+      oneStageTime: 'One stage with time',
+      allStagesTime: 'All {n} {noun} with time',
+      drawnOfStages: '{drawn} of {n} stages with time',
+      noTime: '{n} without time',
+      timelineLabel: 'Run timeline',
+      heldRow: 'Held — starts only on your request',
+      runDone: 'completed',
+      runActive: 'running',
+      runStateTitle: 'Run {state} — «Again» starts a new one',
+      held: 'on hold',
+      backlogCount: 'Backlog · {n} {noun}',
+      itemOne: 'item',
+      itemFew: 'items',
+      itemMany: 'items',
+      searchPlaceholder: 'Search by ID or text',
+      taskLabel: 'Task {id}',
+      closeCard: 'Close the card',
+      close: 'Close',
+      heldCard: 'On hold: work starts only on your decision.',
+      whatsThis: 'What is this task?',
+      toWork: 'Start work',
+      againTitle: 'Start again, keeping the previous run record',
+      again: 'Again',
+      showRunning: 'Show the running run',
+      orNewTask: '…or a new task, without an ID',
+      shortTaskTitle: 'Short task title (optional)',
+      startTask: 'Start task',
+      noSession: 'Open a conversation — the panel shows the run state of that conversation’s project.',
+      noRun: 'There is no active run in this project. Start a task with mb-go (or mb-van) and its route appears here.',
+      tabGuide: 'The run route, its checks, review and gate decisions',
+      commandFailed: 'command failed',
+      noAnswer: 'no answer',
+      openTimeline: 'Open the run timeline in the right panel',
+      needsDecisionSuffix: ' — a decision is needed',
+      pluralStage: '{noun}',
+    }
+
+    const RU = {
+      loading: 'Читаю состояние прогона…',
+      failedRead: 'Не удалось прочитать прогон: {reason}',
+      error: 'ошибка',
+      retry: 'Повторить',
+      hostNewer: 'Панель новее серверной части плагина — перезапустите DSH, чтобы команда заработала.',
+      hostNewerBtn: 'Панель новее серверной части плагина — перезапустите DSH, чтобы кнопка заработала.',
+      approvePlan: 'Нужно утвердить план',
+      acceptWork: 'Нужно принять работу',
+      attemptsUsed: 'Попытки исчерпаны',
+      answerNeeded: 'Нужен ответ',
+      attemptsUsedShort: 'попытки исчерпаны',
+      needsDecision: 'нужно ваше решение',
+      finishedAfter: 'завершена за {total}',
+      cancelled: 'отменена',
+      stopped: 'остановлена',
+      running: 'идёт',
+      sec: '{n} с',
+      min: '{n} мин',
+      hourmin: '{n} ч {m} мин',
+      onStage: 'на стадии {text}',
+      resume: 'Возобновить стадию',
+      replayTitle: 'Повторить текущую стадию — если агент в чате уже не отвечает',
+      resumeTitle: 'Продолжить прогон с того места, где он остановился',
+      reread: '⟳ Перечитать',
+      rereadDone: 'Перечитано: {time}',
+      screenshotTitle: 'Снять экран для проверки панели',
+      screenshot: 'Снять экран',
+      screenshotDone: 'Экран снят: {path}',
+      hideCard: 'Скрыть карточку прогона',
+      hideCardGate: 'Скрыть карточку прогона — гейт останется открытым',
+      finishedNext: 'Задача завершена — вот что дальше.',
+      cancelledNext: 'Прогон отменён — вот что дальше.',
+      startNewTask: 'Начать новую задачу',
+      level: 'уровень {n}',
+      rereloadState: 'Перечитать состояние',
+      routeLabel: 'Маршрут прогона',
+      remindAgent: 'Агент не отвечает — напомнить',
+      stageIdle: 'стадия открыта {n} мин; нажмите, только если ответа в чате нет',
+      questionFreeText: 'Это вопрос свободным текстом — ответьте в чате.',
+      decisionComment: 'Комментарий к решению (необязательно)',
+      approve: 'Утвердить',
+      noStop: 'Не надо, остановить',
+      toRework: 'На доработку',
+      limitExplain: 'Продолжить — значит дать ещё одну попытку реализации.',
+      agentStarted: 'Агент получил задачу и начинает стадию',
+      checks: 'Проверки',
+      passed: 'пройдены',
+      failed: 'упали',
+      reportedNotRun: 'не запускались, результат заявлен',
+      review: 'Ревью',
+      accepted: 'принято',
+      notAccepted: 'не принято: {n} блокирующих',
+      notesCount: 'замечаний {n}',
+      round1: 'круг 1',
+      lastOfRounds: 'последний из {n} кругов',
+      selfReview: 'самопроверка, не независимая',
+      decision: 'Решение',
+      reflection: 'Рефлексия',
+      archive: 'Архив',
+      lessons: 'Уроки этой задачи · {n}',
+      newTaskTitle: 'Название новой задачи',
+      approvePlanBtn: 'Утвердить план',
+      acceptWorkBtn: 'Принять работу',
+      grantAttempt: 'Дать ещё попытку',
+      notRecorded: 'не записаны',
+      declared: 'заявлены',
+      notRun: 'не проведено',
+      acceptedNotes: 'принято, замечаний {n}',
+      selfReviewSuffix: ', самопроверка',
+      checksPhrase: 'проверки {says}',
+      reviewPhrase: 'ревью {says}{self}',
+      planWritten: 'План записан в файле задачи: фазы, файлы и критерии проверки.',
+      planMissing: 'План ещё не записан в файле задачи — его текст есть в чате.',
+      approved: 'утверждено',
+      toReworkPast: 'на доработку',
+      continued: 'продолжено',
+      stoppedPast: 'остановлено',
+      byUser: 'решение человека',
+      byAgent: 'решение агента',
+      autopilot: 'автопилот',
+      byUnknown: 'кто решил — не записано',
+      failedAttempt: '(неудачная попытка)',
+      runningAttempt: '(идёт)',
+      waitForDecision: 'Ожидание решения человека: {dur}',
+      total: 'Всего {dur}',
+      failure: 'неудача',
+      stageLegend: 'стадия',
+      stage: 'стадия',
+      stages: 'стадии',
+      stageFew: 'стадий',
+      runningNow: 'идёт сейчас',
+      awaitingDecision: 'ожидание решения',
+      oneStageTime: 'Одна стадия',
+      allStagesTime: 'Все {n} {noun}',
+      drawnOfStages: '{drawn} из {n} стадий',
+      noTime: '{n} без времени',
+      timelineLabel: 'Таймлайн прогона',
+      heldRow: 'Пункт на паузе — начнётся только по вашему запросу',
+      runDone: 'завершён',
+      runActive: 'идёт',
+      runStateTitle: 'Прогон {state} — «Ещё раз» начнёт новый',
+      held: 'на паузе',
+      backlogCount: 'Бэклог · {n} {noun}',
+      itemOne: 'пункт',
+      itemFew: 'пункта',
+      itemMany: 'пунктов',
+      searchPlaceholder: 'Найти по ID или по тексту',
+      taskLabel: 'Задача {id}',
+      closeCard: 'Закрыть карточку',
+      close: 'Закрыть',
+      heldCard: 'Пункт на паузе: работа начнётся только по вашему решению.',
+      whatsThis: 'Что это за задача?',
+      toWork: 'В работу',
+      againTitle: 'Начать заново, сохранив прежнюю запись прогона',
+      again: 'Ещё раз',
+      showRunning: 'Показать идущий прогон',
+      orNewTask: '…или новая задача, без ID',
+      shortTaskTitle: 'Короткое название задачи (необязательно)',
+      startTask: 'Начать задачу',
+      noSession: 'Открой разговор — панель покажет состояние прогона проекта этого разговора.',
+      noRun: 'В этом проекте нет активного прогона. Начни задачу командой mb-go (или mb-van) — и здесь появится её маршрут.',
+      tabGuide: 'Маршрут прогона, проверки, ревью и решения на гейтах',
+      commandFailed: 'команда не выполнена',
+      noAnswer: 'нет ответа',
+      openTimeline: 'Открыть таймлайн прогона в панели справа',
+      needsDecisionSuffix: ' — нужно решение',
+      pluralStage: '{noun}',
+    }
+
+    /** The dictionary the translator currently uses; English until `apply` binds a locale. */
+    let activeDict = EN
+
+    /** The panel translator: `apply` rebinds it to `ctx.locale.bind(NS)`. */
+    let T = (key, params) => {
+      const dict = activeDict || EN
+      return interpolate(dict[key] ?? key, params)
+    }
+
+    /** Replace {name} placeholders with the given values; leave unknown ones intact. */
+    function interpolate(template, params) {
+      if (!params) return template
+      return String(template).replace(/\{(\w+)\}/g, (whole, name) =>
+        (name in params) ? String(params[name]) : whole)
+    }
+
+
     /** Russian plural: 1 стадия, 2 стадии, 5 стадий. The summary counts stages with these. */
     function plural(n, one, few, many) {
       const mod10 = n % 10
@@ -916,10 +1194,15 @@ window.__ModuleLoader__.load({
     /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
     function duration(ms) {
       const seconds = Math.max(0, Math.round(ms / 1000))
-      if (seconds < 60) return `${seconds} с`
+      if (seconds < 60) return T('sec', { n: seconds })
       const minutes = Math.round(seconds / 60)
-      if (minutes < 60) return `${minutes} мин`
-      return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
+      if (minutes < 60) return T('min', { n: minutes })
+      return T('hourmin', { n: Math.floor(minutes / 60), m: minutes % 60 })
+    }
+
+    /** The BCP-47 tag for the active locale, so time formats follow the panel's language. */
+    function localeTag() {
+      return activeDict === RU ? 'ru-RU' : 'en-GB'
     }
 
     /**
@@ -977,8 +1260,8 @@ window.__ModuleLoader__.load({
           className: `mb-run__gbar mb-run__gbar--${seg.status}`,
           style: { left: pct(seg.start), width: width(seg.start, seg.end) },
           title: `${title(row.stage)}: ${duration(seg.end - seg.start)}`
-            + (seg.status === 'failed' ? ' (неудачная попытка)' : '')
-            + (seg.status === 'open' ? ' (идёт)' : ''),
+            + (seg.status === 'failed' ? ' ' + T('failedAttempt') : '')
+            + (seg.status === 'open' ? ' ' + T('runningAttempt') : ''),
         })))))
 
       // A gate that was answered is a period on the chart as well: the run was waiting,
@@ -994,41 +1277,43 @@ window.__ModuleLoader__.load({
         : null
       const waitRow = wait && h('div', { className: 'mb-run__grow', role: 'listitem' },
         h('div', { className: 'mb-run__glabel' },
-          h('span', { className: 'mb-run__gname' }, 'Решение')),
+          h('span', { className: 'mb-run__gname' }, T('decision'))),
         h('span', { className: 'mb-run__gtime' }, duration(wait.end - wait.start)),
         h('div', { className: 'mb-run__gtrack' },
           h('div', {
             className: 'mb-run__gbar mb-run__gbar--wait',
             style: { left: pct(wait.start), width: width(wait.start, wait.end) },
-            title: `Ожидание решения человека: ${duration(wait.end - wait.start)}`,
+            title: T('waitForDecision', { dur: duration(wait.end - wait.start) }),
           })))
 
       const axis = h('div', { className: 'mb-run__gaxis' },
         h('span', null, '0'),
         h('span', null, duration(span / 2)),
-        h('span', null, `Всего ${duration(span)}`))
+        h('span', null, T('total', { dur: duration(span) })))
 
       // A legend that names colours the chart does not use is decoration: on a clean run
-      // it advertised "неудача" in red under a chart with no red on it.
+      // it advertised a "failure" key in red under a chart with no red on it.
       const used = new Set(drawn.flatMap((row) => row.segments.map((seg) => seg.status)))
       const legend = h('div', { className: 'mb-run__glegend' },
-        used.has('done') && h('span', { className: 'mb-run__gkey mb-run__gkey--done' }, 'стадия'),
-        used.has('open') && h('span', { className: 'mb-run__gkey mb-run__gkey--open' }, 'идёт сейчас'),
-        used.has('failed') && h('span', { className: 'mb-run__gkey mb-run__gkey--failed' }, 'неудача'),
-        wait && h('span', { className: 'mb-run__gkey mb-run__gkey--wait' }, 'ожидание решения'))
+        used.has('done') && h('span', { className: 'mb-run__gkey mb-run__gkey--done' }, T('stageLegend')),
+        used.has('open') && h('span', { className: 'mb-run__gkey mb-run__gkey--open' }, T('runningNow')),
+        used.has('failed') && h('span', { className: 'mb-run__gkey mb-run__gkey--failed' }, T('failure')),
+        wait && h('span', { className: 'mb-run__gkey mb-run__gkey--wait' }, T('awaitingDecision')))
 
-      // Said in a person's terms: "6 стадий · 5 без времени" is a chart that is mostly
+      // Said in a person's terms: "6 stages · 5 without time" is a chart that is mostly
       // empty, and the line has to admit that rather than count rows.
+      const stageNoun = plural(intervals.length, T('stage'), T('stages'), T('stageFew'))
       const summary = h('div', { className: 'mb-run__gsummary' },
         unmeasuredStages.length === 0
-          // A count takes the right form for one, two, five: "Все 1 стадии" read as a bug.
-          ? `${intervals.length === 1 ? 'Одна стадия' : `Все ${intervals.length} ${plural(intervals.length, 'стадия', 'стадии', 'стадий')}`} с временем`
-            + ` · всего ${duration(span)}`
-          : `${drawn.length} из ${intervals.length} стадий с временем`
-            + (drawn.length === 0 ? '' : ` · всего ${duration(span)}`),
-        unmeasuredStages.length > 0 && ` · ${unmeasuredStages.length} без времени`)
+          // A count takes the right form for one, two, five: "All 1 stages" would read as a bug.
+          ? (intervals.length === 1 ? T('oneStageTime')
+              : T('allStagesTime', { n: intervals.length, noun: stageNoun }))
+            + ' · ' + T('total', { dur: duration(span) })
+          : T('drawnOfStages', { drawn: drawn.length, n: intervals.length })
+            + (drawn.length === 0 ? '' : ' · ' + T('total', { dur: duration(span) })),
+        unmeasuredStages.length > 0 && ' · ' + T('noTime', { n: unmeasuredStages.length }))
 
-      return h('div', { className: 'mb-run__gantt', role: 'list', 'aria-label': 'Таймлайн прогона' },
+      return h('div', { className: 'mb-run__gantt', role: 'list', 'aria-label': T('timelineLabel') },
         summary, rows, waitRow, drawn.length > 0 && axis, drawn.length > 0 && legend)
     }
 
@@ -1064,7 +1349,7 @@ window.__ModuleLoader__.load({
         type: 'button',
         className: `mb-run__item${item.blocked ? ' mb-run__item--held' : ''}${item.id === selectedId ? ' mb-run__item--active' : ''}`,
         disabled: Boolean(busy),
-        title: item.blocked ? 'Пункт на паузе — начнётся только по вашему запросу' : item.title,
+        title: item.blocked ? T('heldRow') : item.title,
         'data-id': item.id,
         'aria-pressed': item.id === selectedId ? 'true' : 'false',
         // A click selects: what a task involves is not obvious from one line, so the
@@ -1078,16 +1363,16 @@ window.__ModuleLoader__.load({
       // finished work as if it were new.
       item.runState && h('span', {
         className: `mb-run__pill${item.runState === 'active' ? ' mb-run__pill--wait' : ''}`,
-        title: `Прогон ${item.runState === 'active' ? 'идёт' : 'завершён'} — «Ещё раз» начнёт новый`,
-      }, item.runState === 'active' ? 'идёт' : 'пройден'),
-      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, 'на паузе'))
+        title: T('runStateTitle', { state: item.runState === 'active' ? T('runActive') : T('runDone') }),
+      }, item.runState === 'active' ? T('runActive') : T('runDone')),
+      item.blocked && h('span', { className: 'mb-run__pill mb-run__pill--wait' }, T('held')))
 
       return h('div', { className: 'mb-run__picker' },
         h('div', { className: 'mb-run__section-title' },
-          `Бэклог · ${items.length} ${items.length === 1 ? 'пункт' : items.length < 5 ? 'пункта' : 'пунктов'}`),
+          T('backlogCount', { n: items.length, noun: items.length === 1 ? T('itemOne') : T('itemMany') })),
         h('input', {
           className: 'mb-run__input', type: 'search', value: query,
-          placeholder: 'Найти по ID или по тексту',
+          placeholder: T('searchPlaceholder'),
           onChange: (e) => setQuery(e.target.value),
         }),
         selected && h(TaskCard, { item: selected, busy, run, note, onClose: () => setSelectedId(null) }),
@@ -1106,39 +1391,39 @@ window.__ModuleLoader__.load({
      */
     function TaskCard({ item, busy, run, note, onClose }) {
       const working = Boolean(busy)
-      return h('div', { className: 'mb-run__card', role: 'group', 'aria-label': `Задача ${item.id}` },
+      return h('div', { className: 'mb-run__card', role: 'group', 'aria-label': T('taskLabel', { id: item.id }) },
         h('div', { className: 'mb-run__card-head' },
           h('div', null,
             h('div', { className: 'mb-run__card-id' }, item.id),
             h('div', { className: 'mb-run__faint' }, item.section)),
           h('button', {
             className: 'mb-run__icon', type: 'button',
-            'aria-label': 'Закрыть карточку', title: 'Закрыть', onClick: onClose,
+            'aria-label': T('closeCard'), title: T('close'), onClick: onClose,
           }, '✕')),
         h('div', { className: 'mb-run__card-detail' }, item.detail || item.title),
-        item.blocked && h('div', { className: 'mb-run__faint' }, 'Пункт на паузе: работа начнётся только по вашему решению.'),
+        item.blocked && h('div', { className: 'mb-run__faint' }, T('heldCard')),
         h('div', { className: 'mb-run__actions' },
           h('button', {
             className: 'mb-run__btn', type: 'button', disabled: working,
             onClick: () => run('explain', item),
-          }, busy === `explain:${item.id}` ? '…' : 'Что это за задача?'),
+          }, busy === `explain:${item.id}` ? '…' : T('whatsThis')),
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
             onClick: () => run('start', item),
-          }, busy === `start:${item.id}` ? '…' : 'В работу'),
+          }, busy === `start:${item.id}` ? '…' : T('toWork')),
           // The same item can be run again: its previous run stays as a record, so this starts
           // a new one beside it instead of replacing it.
           h('button', {
             className: 'mb-run__btn', type: 'button', disabled: working,
-            title: 'Начать заново, сохранив прежнюю запись прогона',
+            title: T('againTitle'),
             onClick: () => run('start', item, '--reopen'),
-          }, busy === `start:${item.id}` ? '…' : 'Ещё раз')),
+          }, busy === `start:${item.id}` ? '…' : T('again'))),
         note && h('div', { className: note.kind === 'error' && !note.hint ? 'mb-run__err' : 'mb-run__muted' },
           note.text,
           note.busyWith && h('div', { className: 'mb-run__actions' },
             h('button', {
               className: 'mb-run__btn', type: 'button', onClick: () => reload(),
-            }, 'Показать идущий прогон'))))
+            }, T('showRunning')))))
     }
 
     /**
@@ -1163,7 +1448,7 @@ window.__ModuleLoader__.load({
           if (outcome && outcome.kind === 'error' && /usage: \/mb-gate/.test(outcome.text || '')) {
             setAnswer({
               kind: 'error',
-              text: 'Панель новее серверной части плагина — перезапустите DSH, чтобы команда заработала.',
+              text: T('hostNewer'),
             })
           } else {
             setAnswer(outcome)
@@ -1179,13 +1464,13 @@ window.__ModuleLoader__.load({
         }
       }
       return h('div', { className: 'mb-run' },
-        h('div', { className: 'mb-run__muted' }, COPY.noRun),
+        h('div', { className: 'mb-run__muted' }, T('noRun')),
         h(BacklogPicker, { view, reload, busy, setBusy, backlog: items }),
         h('input', {
           className: 'mb-run__input',
           type: 'text',
           value: title,
-          placeholder: items.length > 0 ? '…или новая задача, без ID' : 'Короткое название задачи (необязательно)',
+          placeholder: items.length > 0 ? T('orNewTask') : T('shortTaskTitle'),
           onChange: (e) => setTitle(e.target.value),
         }),
         h('div', { className: 'mb-run__actions' },
@@ -1194,7 +1479,7 @@ window.__ModuleLoader__.load({
             type: 'button',
             disabled: Boolean(busy),
             onClick: start,
-          }, busy === 'start' ? '…' : 'Начать задачу'),
+          }, busy === 'start' ? '…' : T('startTask')),
           h('button', {
             className: 'mb-run__btn',
             type: 'button',
@@ -1215,13 +1500,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mb-run' },
         h('div', { className: 'mb-run__title' }, 'Memory Bank run'),
         h('div', { className: 'mb-run__muted' },
-          'Открой разговор — панель покажет состояние прогона проекта этого разговора.'))
-    }
-
-    const COPY = {
-      loading: 'Читаю состояние прогона…',
-      noRun: 'В этом проекте нет активного прогона. Начни задачу командой mb-go (или mb-van) — и здесь появится её маршрут.',
-      noSession: 'Открой разговор — панель покажет состояние прогона проекта этого разговора.',
+          T('noSession')))
     }
 
     return {
@@ -1243,7 +1522,8 @@ window.__ModuleLoader__.load({
         // declaring the type; the tab strip and the guide read copy from it, so a
         // type whose namespace is missing leaves the tab with no label to show.
         const NS = 'mb-run'
-        ctx.effect(() => ctx.locale.register(NS, { ru: COPY, en: COPY }), 'mb-run: copy')
+        ctx.effect(() => ctx.locale.register(NS, { ru: RU, en: EN }), 'mb-run: copy')
+        if (typeof ctx.locale.bind === 'function') T = ctx.locale.bind(NS)
         // A session's working directory comes from the sessions catalog observable:
         // `ctx.sessions.list.getSnapshot().byId[id].cwd`. Reading `ctx.sessions` itself as
         // the snapshot returns nothing, which is why the panel first said it had no session.
@@ -1285,7 +1565,7 @@ window.__ModuleLoader__.load({
             id: 'open',
             order: 90,
             title: () => 'Memory Bank run',
-            description: () => 'Маршрут прогона, проверки, ревью и решения на гейтах',
+            description: () => T('tabGuide'),
           }],
         }), 'mb-run: tab type')
 
@@ -1304,9 +1584,9 @@ window.__ModuleLoader__.load({
             executeCommand: async (line) => {
               const res = await ctx.remote.commands.execute(sessionId, line, [])
               if (!res || !res.ok) {
-                return { kind: 'error', text: (res && res.error && res.error.message) || 'команда не выполнена' }
+                return { kind: 'error', text: (res && res.error && res.error.message) || T('commandFailed') }
               }
-              return (res.value && res.value.result) || { kind: 'error', text: 'нет ответа' }
+              return (res.value && res.value.result) || { kind: 'error', text: T('noAnswer') }
             },
           }
           if (!project) return h(NoSession)
@@ -1346,9 +1626,9 @@ window.__ModuleLoader__.load({
           }
           return h('button', {
             type: 'button', className: 'mb-run__btn', onClick: open,
-            title: 'Открыть таймлайн прогона в панели справа',
+            title: T('openTimeline'),
             style: { marginBottom: 6 },
-          }, run.openGate ? '● ' : '○ ', `Memory Bank: ${run.stageTitle}`, run.openGate ? ' — нужно решение' : '')
+          }, run.openGate ? '● ' : '○ ', `Memory Bank: ${run.stageTitle}`, run.openGate ? T('needsDecisionSuffix') : '')
         }), 'mb-run: composer strip')
       },
     }
