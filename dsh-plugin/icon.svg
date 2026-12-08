@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Memory Bank run">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1f3a5f"/>
+  <path d="M14 46h36" stroke="#8fa8c8" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="16" cy="38" r="5" fill="#6fc48b"/>
+  <circle cx="28" cy="38" r="5" fill="#6fc48b"/>
+  <circle cx="40" cy="38" r="6.5" fill="#ffffff"/>
+  <circle cx="52" cy="38" r="5" fill="#1f3a5f" stroke="#8fa8c8" stroke-width="2.5"/>
+  <path d="M24 18h22" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+  <path d="M18 24h14" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+</svg>

@@ -1,0 +1,25 @@
+# Context
+
+**Active task:** *(none)* — the pipeline runs on: the next item is taken from the backlog.
+
+## What is important to know before starting
+
+- The repository is the Memory Bank plugin itself: the skills, the state machine, the schemas and the DSH plugin.
+- Editing the Host part (`dsh-plugin/index.js`) requires restarting DSH; the Client (`client.js`) — F5.
+- `dsh-plugin` is connected by a symlink (`~/.dsh/local-bundles/dsh-mb-run -> dsh-plugin`), so client edits
+  reach a live DSH after a page reload; including when working through a subagent.
+- Tests are the only gate: `scripts/test-all.sh` (43 Python + 119 plugin at the end of `TD-008`).
+- **Verification on screen.** The Memory Bank tab has no URL, but it can be captured with the `dsh-computer-use`
+  plugin helper: `python3 ~/.dsh/profiles/web/node_modules/dsh-computer-use/xw.py screenshot <path>`
+  (KDE Wayland portal), and driven with `xw.py click <x> <y>`, `key <combo>`. Before saying "the screen is unreachable"
+  try this path; still ask for permission.
+- `mb-run.py start`: the project is accepted before and after the subcommand, `--title` is required. The old form silently
+  exited with code 0 without writing a run.
+- Foreign JSON in `memory-bank/.run/` breaks `status`/the panel entirely — write reviewer verdicts outside `.run/`
+  (`TD-005`).
+- **The run filename is load-bearing now:** `start` refuses if the file is taken, and `--reopen` keeps
+  the previous record as `<slug>.<n>.json`. The panel passes `--reopen` on both start paths.
+- Record checks into the run only through `mb-run.py check`, otherwise `done --stage checks` will refuse.
+- `mb-run.py done` moves the run straight to `done`, so ARCHIVE comes after the run is closed.
+- Make multi-line file edits by line indices with verification (`grep` + `node --check`): `str.replace`
+  silently failed twice in that task and cut a line once.

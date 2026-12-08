@@ -1,0 +1,26 @@
+{
+  "$comment": "The stage route per mode, plus which stages are human gates and the attempt limit per mode. One source of truth: scripts/mb-run.py and dsh-plugin/index.js both read this file, so a route changed here changes both sides.",
+  "modes": {
+    "quick": ["build", "checks", "review", "done"],
+    "bug": ["van", "plan", "build", "checks", "review", "reflect", "done"],
+    "task": ["van", "plan", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
+    "epic": ["van", "plan", "creative", "gate1", "build", "checks", "review", "gate2", "reflect", "done"],
+    "refactor": ["van", "plan", "build", "checks", "review", "gate2", "reflect", "done"],
+    "review": ["review", "done"]
+  },
+  "gates": ["gate1", "gate2", "question", "limit"],
+  "decisions": {
+    "approve": "continue",
+    "continue": "continue",
+    "reject": "back",
+    "stop": "stop"
+  },
+  "attempt_limit": {
+    "quick": 2,
+    "bug": 3,
+    "task": 3,
+    "epic": 3,
+    "refactor": 3,
+    "review": 0
+  }
+}

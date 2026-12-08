@@ -1,0 +1,4 @@
+- insert:
+    - id: mb-run
+      name: 'dsh-memory-bank'
+      config: {}

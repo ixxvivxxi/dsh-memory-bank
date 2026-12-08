@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory Bank run",
+    "description": "Shows where the current Memory Bank task stands: the mb-* route with the stage it is on, the last check run and reviewer verdict, the lessons this task produced, and the open gate with its approve and reject buttons. Reads memory-bank/.run/<id>.json, which scripts/mb-run.py writes; adds mb_status and mb_run tools so the model reads and advances the run instead of guessing the route, and a /mb-gate command for the gate decisions."
+  }
+}

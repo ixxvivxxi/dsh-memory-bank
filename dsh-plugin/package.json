@@ -1,0 +1,60 @@
+{
+  "name": "dsh-memory-bank",
+  "version": "1.0.0",
+  "description": "Memory Bank for DeepSeek Harness: mb-* stage procedures, a run state machine, and a sidebar panel that shows where a task stands.",
+  "license": "MIT",
+  "author": "Anton <ixxvivxxi@yahoo.com> (https://github.com/ixxvivxxi)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ixxvivxxi/dsh-memory-bank.git"
+  },
+  "homepage": "https://github.com/ixxvivxxi/dsh-memory-bank#readme",
+  "bugs": {
+    "url": "https://github.com/ixxvivxxi/dsh-memory-bank/issues"
+  },
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "memory-bank",
+    "agent-workflow",
+    "plugin"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,114 @@
+# Lessons — the rules of this repository
+
+- The plugin's tests drive the same registration as the Host and the browser: a fake context must
+  refuse access to a service that is not connected, otherwise the test is green but it crashes in DSH.
+- The token trainer: in the light DSH theme `bg-layer-1/2/3` are white — the card surface is built from
+  `card-fill` + `border-l2`.
+- A message to the agent must have an `id`, `role: 'user'` and its own `source.kind`; without an `id` the session
+  gets corrupted on replay.
+- A Host edit is not visible until DSH restarts — F5 refreshes only the client.
+- **Time is a fact, not an inference.** Closing a stage and opening the next one record the same second, so
+  the duration cannot be obtained by subtraction: the runner writes it (`ms`). Anything built on the difference between
+  timestamps draws dots instead of bars.
+- **A client test does not prove that the host serves the data.** The test supplied a `gateOpenedAt` that
+  the host did not return for a decided gate, and was green on a fixture impossible in real life. A mutation
+  check (revert the host line and see it fail) is the only way to catch this.
+- **Assemble long `h(...)` markup into variables piece by piece**, not as one chain: three times in a row
+  an error in a closing bracket silently dropped part of the tree (the axis and the legend), and the only way to see it
+  was to look at the render.
+- **Backticks and `${` in a CSS template string break JS.** It shows up immediately as a `SyntaxError`, but only if
+  the check is actually run. The rule had already been recorded — and I repeated the mistake anyway: a comment with
+  `` `flex: 1` `` took down the whole bundle. Before editing `client.js`: `node --check dsh-plugin/client.js`.
+- **A mutation check is part of the test, not a luxury.** Two new guards in `mb-run.py` lived with a green
+  suite: delete one and 27/27 still pass. Delete every guard in a new branch and make sure the suite
+  fails.
+- **Fixed a bug — look for what was used to fix it.** Next to the guard "`--passed` contradicts `--exit-code`"
+  there was, at the same time, a documented path that this same guard rejected: check the code and the procedures
+  against each other, not separately.
+- **`argparse`: a subcommand already occupies `dest='command'`.** An option with the same `dest` silently overwrites the subcommand
+  name — hence `KeyError: 'true'`. Give options their own `dest`.
+- **The session title service counts UTF-8 bytes** (`maxTitleBytes: 80`), not characters: Cyrillic
+  runs out twice as fast. Do the truncation yourself, at a word boundary, with room for an ellipsis.
+- **A record nobody reads does not exist.** `source: reported` was at first only in the JSON —
+  the person saw "checks passed". A field introduced to tell a fact from a claim must
+  come out in `status` and in the panel.
+- **Check CSS scrolling by measuring, not by reading.** The panel lives in a container with `overflow: hidden`,
+  and a root with `height: 100%` and no `overflow-y` simply cuts off the bottom. A stand made of the panel's real CSS plus
+  headless Chrome (`scrollTop = scrollHeight`, the button landed in the visible area) answers it in a minute.
+- **Two scrolls in a narrow panel is a bug.** A list with its own scroll inside a scrolling panel
+  intercepts the wheel and leaves an empty strip. One scroll per panel, the regions — `flex: none`.
+- **Define a rule with an exception in one file, the rest only link to it.** Three rounds in a row
+  a restatement of the exception in `mb-go` diverged from the original in `mb-build`. What helps is not the most precise
+  wording but the absence of a restatement: a pointer instead of a restatement.
+- **A link is a statement of fact.** Linking to a rule without having read the document is the same mistake as
+  reporting a check that was not run. In that same pass I invented a rule from `~/.dsh/AGENTS.md` that
+  is not there.
+- **Searching by words does not find leaks in authority carriers.** A step heading, a report template, a skill's
+  description line and a file that was not edited (for example `mb-van`, from which all inherit) carry the same force as
+  a "rule phrase". Search by structure and by *files under inheritance*, not by familiar words and
+  edited files.
+- **A restatement of a rule in a second file diverges from the original — sooner or later.** In four of the six rounds
+  I fixed a leak with a restatement in `mb-go`/`mb-feature`/`mb-design`. A pointer helps, not an exact copy.
+- **Do not turn the user's reason into a permission.** "Playwright misses interactive bugs" is
+  grounds to **raise coverage**, not to switch the instrument. Gluing these two facts together produced
+  the main mistake of that task.
+- **`/…/g` flags in text checks cripple the meaning.** `/gmkey--failed/` does not match
+  `mb-run__gkey--failed`: two `doesNotMatch` were green on unchecked text, and `match` failed with
+  an unclear reason. Write a check on a fragment without `g`.
+- **A mutation that breaks the syntax is not a mutation.** `node --test` on a broken file prints
+  `tests 0 / fail 0` and does not fail; after every mutation check look at `node --check` and a non-zero
+  `ℹ tests`.
+- **The class is in the markup but the rule is missing — that is an invisible layout bug.** `.mb-run__head-row` was set by
+  the component but absent from `STYLES`, and the cross fell under the header. Assert both halves:
+  the element in the HTML and the rule in the styles.
+- **The panel can be rendered without a live DSH.** The components are exposed through `instance.components`, the CSS —
+  through `instance.styles.STYLES`: static HTML in headless Chrome at the real panel's width answers
+  layout questions in a minute (it found the three-line legend and the wrapping time).
+- **Saving a rule means repeating it.** Having decided "the mode follows the change, not the level", I fixed
+  one file; the old rule remained in `mb-autopilot` and `mb-build`, and only a search over the
+  authority carriers (route lists, step headings) found it, not a search for the word "rule".
+- **Do not run your own test on `start` while a run is active.** It will fail with "run is still active";
+  take a snapshot of `memory-bank/.run/<id>.json`, run it in a copy of the project, restore — otherwise the test
+  takes away the person's run. Once more, and the same way: `mb-run.py check` accepts only the `checks` stage.
+- **"The screen is unreachable" is a conclusion after exhausting the means, not after the first failure.** I declared it
+  when `grim` and `import -window root` did not work — while `dsh-computer-use` has its own helper
+  (`node_modules/dsh-computer-use/xw.py screenshot <path>`) that captures through the KDE Wayland
+  portal. That screenshot is what found the real defect (the empty state). Before the conclusion — name what
+  exactly you tried.
+- **The live screen is the only thing that sees runs of states that are not in the fixtures.** An edit to
+  existing markup (a new line in a block) silently removed the outer `gate &&` condition; 59 tests
+  green, while the empty frame with the "Approve" button is visible only on a screen with no open gate.
+- **A backtick in `STYLES` is invisible to a string test, yet breaks the whole bundle.** The capture of the literal
+  stops at the first backtick, so the check "there is no `` ` `` in STYLES" is a tautology. What catches it is
+  `new Function(source)` (the bundle parses as it does in a browser) — and only then look at the strings.
+- **`argparse` + "the project before the subcommand": the documented form needs its own test.** The README, the procedures
+  and the panel write `start <project> --title …`; a plain `subparsers` does not parse that and exits with 0
+  having done nothing. A custom parse — and a test specifically for the documented form from a `tmp` project.
+- **A multi-line edit through `str.replace` — only with a check that the pattern is still there.** Five times
+  the replacement silently did nothing (the pattern went stale after the previous edit), and once it cut
+  a line out. After every edit: `grep` the affected place + `node --check`, and do not rewrite
+  multi-line blocks if you can edit by line indices with verification.
+- **Edit memory files in place, never overwrite them wholesale.** Twice in the project a full
+  write (`tasks.md`, `backlog.md`) wiped history that nobody asked to touch: the
+  "Recently Completed" table with the archives and the backlog item blocks. First `git checkout --` the file, then
+  `edit` by anchor with `assert s.count(anchor) == 1`; after that — `git diff` and make sure there are no deleted
+  lines except the one being edited.
+- **"The gate is open" is a statement made by a command, not by a picture.** Once I wrote "the gate is open" after
+  `status` done in my head: the user saw a panel with no button. Before any phrase about the gate — the line
+  `GATE OPEN` from `python3 scripts/mb-run.py status <project>`; without it the phrase is false.
+- **Flags in the panel's start line: only the first one is parsed.** The `--mode`/`--level` patterns start
+  with `^|\s` and take the first match, so `start X --level 4 --level -1` is level 4 and a flag
+  in the title (TD-007). Check any new flag with a set of spellings: at the end, at the start, `=`,
+  two in a row — and with a test for the refusal, not only for success.
+- **A guard that cuts off the path is not a guard, it is a breakage.** Before a "refusal", ask: how will the person
+  get what they used to get? For the Memory Bank panel `start` always goes by the item's title, not
+  by `--id`, so "start it under another name" is not workable there: an explicit `--reopen` is needed, which
+  keeps the previous record alongside.
+- **Confirm the numbers in the records with the last run, not from memory.** Twice in the task a record claimed a
+  number of tests that was already wrong (117 against 119); the reviewers caught it. After every round:
+  `scripts/test-all.sh` → rewrite the numbers in the task record, the context and COVERAGE, then the gate.
+- **Check the screen through the DOM, the frame — only for the look.** Three times in a row a conclusion from a cropped screenshot
+  ("there is no block", "the panel is not rendered", "there is no button") was disproved by a single `querySelector`. An open
+  `--remote-debugging-port` gives `document`, `fetch` and the page's console; find the button by its text,
+  check `getBoundingClientRect()` and press `element.click()` — that is the user's behaviour,
+  not a guess from pixels.
