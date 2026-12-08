@@ -1,92 +1,93 @@
-# dsh-mb-run — панель прогона Memory Bank в DeepSeek Harness
+# dsh-mb-run — the Memory Bank run panel in DeepSeek Harness
 
-Плагин показывает, где стоит текущая задача Memory Bank, и позволяет принимать решения на гейтах
-кнопкой. Он **не владеет состоянием**: единственный источник правды — `memory-bank/.run/<id>.json`
-проекта, который пишет `scripts/mb-run.py` из плагина memory-bank. Поэтому скилы, командная строка и
-панель не могут разойтись в том, на какой стадии задача.
+The plugin shows where the current Memory Bank task stands and lets you take gate decisions with a
+button. It **does not own the state**: the single source of truth is the project's `memory-bank/.run/<id>.json`,
+which `scripts/mb-run.py` from the memory-bank plugin writes. So the skills, the command line and
+the panel cannot diverge on which stage the task is at.
 
-## Что появляется в интерфейсе
+## What appears in the interface
 
-- **Вкладка «Memory Bank» в правом сайдбаре.** Строка состояния первой: `● идёт · Реализация ·
-  на стадии 7 мин`, `⏸ нужно ваше решение · Утверждение плана`, `✓ завершена за 3 мин`. Ниже —
-  маршрут режима (Уточнение → План → Утверждение → Реализация → Проверки → Ревью → Приёмка →
-  Ретроспектива) подписью, таймлайн со сводкой (сколько стадий реально измерено), итог проверок,
-  вердикт ревьюера (круг, блокирующие, замечания), уроки этой задачи. Крестик закрытия — в правом
-  верхнем углу при любом состоянии; у завершённого прогона «что дальше» идёт первым, а карточка
-  приглушается.
-- **Повторная работа над пунктом** — `/start <ID> --reopen` (или `mb_run` с `reopen: true`): прежняя
-  запись прогона сохраняется рядом как `<id>.<n>.json`, новый прогон занимает то же имя.
-- **Кнопки гейта** прямо в панели, названные по действию («Утвердить план» / «Принять работу» /
-  «Дать ещё попытку») вместе с «На доработку» и необязательным комментарием. Над вопросом стоит
-  строка «что утверждаем»: проверки и ревью на приёмке, факт записи плана на гейте плана — из того,
-  что уже есть в файле прогона, без догадок.
-  Решение уходит командой `/mb-gate`, то есть остаётся человеческим действием и записывается с
+- **A "Memory Bank" tab in the right sidebar.** The state line comes first: `● идёт · Реализация ·
+  на стадии 7 мин` ("running · Implementation · at the stage for 7 min"), `⏸ нужно ваше решение · Утверждение плана` ("your decision is needed · Plan approval"), `✓ завершена за 3 мин` ("finished in 3 min"). Below —
+  the route of the mode (Уточнение → План → Утверждение → Реализация → Проверки → Ревью → Приёмка →
+  Ретроспектива, i.e. Refinement → Plan → Approval → Implementation → Checks → Review → Acceptance →
+  Retrospective) as a caption, a timeline with a summary (how many stages are actually measured), the result of the checks,
+  the reviewer's verdict (round, blocking, notes), the lessons of this task. The close cross is in the right
+  top corner in any state; on a finished run "what's next" comes first, and the card
+  is dimmed.
+- **Working an item again** — `/start <ID> --reopen` (or `mb_run` with `reopen: true`): the previous
+  run record is kept alongside as `<id>.<n>.json`, and the new run takes the same name.
+- **Gate buttons** right in the panel, named by the action («Утвердить план» ("Approve plan") / «Принять работу» ("Accept work") /
+  «Дать ещё попытку» ("Allow one more attempt")) together with «На доработку» ("Back for rework") and an optional comment. Above the question stands
+  the "what we are approving" line: the checks and the review at acceptance, the fact that the plan was recorded at the plan gate — from what
+  is already in the run file, without guesses.
+  The decision goes out as the `/mb-gate` command, that is, it remains a human action and is recorded with
   `by: user`.
-- **Полоса в композере**: одна строка «Memory Bank: Ревью · нужно решение» — видно без открытия панели.
-- **Режим прогона — решение, а не умолчание.** Панель передаёт его так, чтобы VAN не пришлось
-  переспрашивать: `start TD-7 --mode quick --level 1`. Без флагов старт по-прежнему `task`/`2`
-  (содержательная задача с планом и приёмкой), но понизить режим можно прямо из строки старта —
-  правка, которая меняет только вид, не платит два гейта.
-- **Имя разговора при старте задачи.** Кнопка старта создаёт прогон и переименовывает чат по
-  формату VAN, шаг 0.0: `<ID> <краткое описание>` при старте по одному ID (`start TD-7`), и просто
-  описание при старте свободным текстом (`start починить сортировку счетов`). Флаги `--mode` и
-  `--level` в имя не попадают, а уровень вне 1–4 (в том числе отрицательный) — не «тихое
-  умолчание», а отказ: «уровень сложности — 1, 2, 3 или 4, а не -1». Длина ограничена
-  бюджетом сервиса заголовков (80 байт UTF-8, поэтому кириллица обрезается по границе слова с
-  многоточием). Без переименования разговор, начатый кнопкой, оставался «Untitled»: заголовок
-  выводится из первого сообщения человека, а кнопка такого сообщения не пишет. Отказ старта имя не
-  меняет.
+- **A strip in the composer**: one line "Memory Bank: Ревью · нужно решение" ("Memory Bank: Review · decision needed") — visible without opening the panel.
+- **The run mode is a decision, not a default.** The panel passes it so that VAN does not have to
+  ask again: `start TD-7 --mode quick --level 1`. Without flags the start is still `task`/`2`
+  (a substantive task with a plan and acceptance), but the mode can be lowered right from the start line —
+  an edit that changes only the view does not pay two gates.
+- **The chat name when a task starts.** The start button creates the run and renames the chat per the
+  VAN format, step 0.0: `<ID> <short description>` when starting by a single ID (`start TD-7`), and just the
+  description when starting with free text (`start fix invoice sorting`). The `--mode` and
+  `--level` flags do not go into the name, and a level outside 1–4 (including a negative one) is not a "silent
+  default" but a refusal: "the complexity level is 1, 2, 3 or 4, not -1". The length is limited by the
+  title service's budget (80 UTF-8 bytes, so Cyrillic is truncated at a word boundary with an
+  ellipsis). Without the renaming, a conversation started by the button stayed "Untitled": the title
+  is derived from the person's first message, and the button writes no such message. A refused start does not change the
+  name.
 
-## Что получает модель
+## What the model gets
 
-| Инструмент | Что делает |
+| Tool | What it does |
 |---|---|
-| `mb_status` | Read-only: режим, стадия, открытый гейт, последние проверки и ревью. |
-| `mb_run` | Продвинуть прогон: `start`, `enter`, `done`, `gate`, `answer`, `finish`. Каждый вызов идёт через `mb-run.py`, поэтому правила те же, что в командной строке, а отказ возвращается с причиной. |
+| `mb_status` | Read-only: the mode, the stage, the open gate, the latest checks and review. |
+| `mb_run` | Advance the run: `start`, `enter`, `done`, `gate`, `answer`, `finish`. Every call goes through `mb-run.py`, so the rules are the same as on the command line, and a refusal comes back with its reason. |
 
-Править `.run/*.json` напрямую нельзя: схемы и правила живут в скрипте, а не в плагине.
+You cannot edit `.run/*.json` directly: the schemas and the rules live in the script, not in the plugin.
 
-## Установка на другом компьютере
+## Installing on another computer
 
-Плагин — часть репозитория `dsh-memory-bank`, отдельного пакета ставить не нужно. На чистой машине:
+The plugin is part of the `dsh-memory-bank` repository; there is no separate package to install. On a clean machine:
 
 ```bash
 git clone git@github.com:ixxvivxxi/memory-bank.git ~/projects/dsh-memory-bank
-cd ~/projects/dsh-memory-bank/dsh-plugin && npm install     # тесты: jsdom + react; сам бандл без зависимостей
+cd ~/projects/dsh-memory-bank/dsh-plugin && npm install     # tests: jsdom + react; the bundle itself has no dependencies
 ln -s "$HOME/projects/dsh-memory-bank/dsh-plugin" ~/.dsh/local-bundles/dsh-mb-run
 ```
 
-Затем в DSH: **Plugins → Add plugin** → путь `~/.dsh/local-bundles/dsh-mb-run` (или любой каталог с
-этим бандлом).
+Then in DSH: **Plugins → Add plugin** → the path `~/.dsh/local-bundles/dsh-mb-run` (or any directory with
+this bundle).
 
-**Что нужно:** Node ≥ 20 и Python 3 (раннер — `scripts/mb-run.py`). Сам бандл зависимостей не имеет:
-`npm install` нужен только для тестов (`jsdom`, `react`, `react-dom`).
+**What you need:** Node ≥ 20 and Python 3 (the runner is `scripts/mb-run.py`). The bundle itself has no dependencies:
+`npm install` is needed only for the tests (`jsdom`, `react`, `react-dom`).
 
-**Где ищется раннер**, по порядку:
+**Where the runner is looked for**, in order:
 
-1. `../scripts/mb-run.py` от каталога бандла — то есть `<корень репозитория>/scripts/mb-run.py`,
-   где бы репозиторий ни лежал;
+1. `../scripts/mb-run.py` from the bundle's directory — that is, `<repository root>/scripts/mb-run.py`,
+   wherever the repository lives;
 2. `$MB_PLUGIN_ROOT/scripts/mb-run.py`;
-3. `~/projects/dsh-memory-bank/scripts/mb-run.py` (страховка для старой раскладки).
+3. `~/projects/dsh-memory-bank/scripts/mb-run.py` (a safety net for the old layout).
 
-**Проверка после установки** (в каталоге репозитория):
+**A check after installing** (in the repository directory):
 
 ```bash
-scripts/test-all.sh        # 47 Python + 145 плагина
+scripts/test-all.sh        # 47 Python + 145 plugin
 ```
 
-Проверено на чистом клоне: `npm install` — 1 с, оба набора зелёные.
+Verified on a clean clone: `npm install` — 1 s, both suites green.
 
-**Один плагин на все проекты.** Плагин подключается к профилю DSH, а не к каждому проекту: он читает
-`memory-bank/.run/` того разговора, в котором открыт. Копию в проект класть не нужно.
+**One plugin for all projects.** The plugin is connected to the DSH profile, not to each project: it reads
+the `memory-bank/.run/` of the conversation it is open in. There is no need to put a copy into a project.
 
-## Ограничения
+## Limitations
 
-- Читается только формат `run.schema.json` версии 1. Файл новее плагина не угадывается: панель
-  показывает, что формат ей незнаком, и не рисует частичный результат.
-- Статус отдаётся по HTTP-маршруту `/mb-run/status?project=<путь>` (read-only). Путь берётся из
-  рабочего каталога разговора; произвольный путь снаружи можно запросить, но это чтение одного файла
-  из `memory-bank/.run/` — писать плагин не умеет.
-- Кнопки не заменяют разговор: если гейт — вопрос свободным текстом (`kind: question`), кнопкой ответ
-  не выбрать, панель так и говорит.
-- Live-обновление — опрос файла раз в 5 секунд в полосе композера; вкладка перечитывает по кнопке ⟳.
+- Only format version 1 of `run.schema.json` is read. A file newer than the plugin is not guessed: the panel
+  shows that the format is unknown to it, and does not draw a partial result.
+- The status is served over the HTTP route `/mb-run/status?project=<path>` (read-only). The path is taken from
+  the conversation's working directory; an arbitrary path from outside can be requested, but this reads a single file
+  from `memory-bank/.run/` — the plugin cannot write.
+- The buttons do not replace the conversation: if the gate is a free-text question (`kind: question`), the answer cannot be
+  given with a button, and the panel says so.
+- Live updating is a poll of the file once every 5 seconds in the composer strip; the tab re-reads on the ⟳ button.

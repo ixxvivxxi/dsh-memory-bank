@@ -1,4 +1,4 @@
-# TASK ARCHIVE: Режим выбирается по изменению
+# TASK ARCHIVE: The mode is chosen by the change
 
 ## Metadata
 - **Task ID:** `td-003`
@@ -7,62 +7,62 @@
 
 ## Summary
 
-Режим прогона больше не выводится из уровня сложности. Правило в `mb-van` § Step 4.5 заменено
-таблицей «что задача меняет → режим»; уровень остался оценкой объёма и должен с решением согласиться.
-Панель передаёт `--mode`/`--level` в старт и отклоняет уровень вне 1–4.
+The run mode is no longer derived from the complexity level. The rule in `mb-van` § Step 4.5 is replaced
+by a "what the task changes → the mode" table; the level remained an estimate of size and must agree with the decision.
+The panel passes `--mode`/`--level` into the start and rejects a level outside 1–4.
 
 ## Requirements
 
-После `ui-memory-bank`: правка вида в одном файле (level 3) получила `task` с двумя гейтами и четыре
-раунда ожидания на GATE1, а кнопка «Начать задачу» вообще ставила `--mode task --level 2`, лишая VAN
-выбора. Решение человека (VAN-вопрос 2026-12-06): **режим выбирается по изменению, а не по уровню.**
+After `ui-memory-bank`: a visual edit in one file (level 3) got `task` with two gates and four
+rounds of waiting at GATE1, while the "Start task" button set `--mode task --level 2` outright, depriving VAN of the
+choice. The person's decision (VAN question 2026-12-06): **the mode is chosen by the change, not by the level.**
 
 ## Implementation
 
 ### Changes Made
 
-| Файл | Что изменилось |
+| File | What changed |
 |---|---|
-| `skills/mb-van/SKILL.md` | § Step 4.5: таблица «что задача меняет → режим» решает; уровень только согласуется. § Step 5: `/mb-feature` привязан к тому, что задача строит, а не к уровню |
-| `skills/mb-autopilot/SKILL.md` | Маршруты перечислены по режимам; правило «спрашивай, что меняется, а не как это велико» |
-| `skills/mb-build/SKILL.md` | Заголовки фаз нейтральны к режиму |
-| `memory-bank/workflow.md` | § Modes: `mode_by_change: да` |
-| `dsh-plugin/index.js` | `start` разбирает `--mode`/`--level`, передаёт в `mb-run.py`, отказывает уровню вне 1–4; флаги вырезаются из названия задачи |
-| `scripts/test-mb-run.py` | Класс `ModeRouteTests`: `quick` не открывает гейтов, `task` открывает `gate1`, `refactor` держит приёмку |
-| `dsh-plugin/test/host.test.mjs` | Старт с флагами, умолчание, отказ уровня вне 1–4 |
+| `skills/mb-van/SKILL.md` | § Step 4.5: the "what the task changes → the mode" table decides; the level only agrees. § Step 5: `/mb-feature` is bound to what the task builds, not to the level |
+| `skills/mb-autopilot/SKILL.md` | The routes are listed by mode; the rule "ask what changes, not how big it is" |
+| `skills/mb-build/SKILL.md` | The phase headings are neutral to the mode |
+| `memory-bank/workflow.md` | § Modes: `mode_by_change: yes` |
+| `dsh-plugin/index.js` | `start` parses `--mode`/`--level`, passes them to `mb-run.py`, refuses a level outside 1–4; the flags are cut out of the task name |
+| `scripts/test-mb-run.py` | The `ModeRouteTests` class: `quick` opens no gates, `task` opens `gate1`, `refactor` keeps acceptance |
+| `dsh-plugin/test/host.test.mjs` | A start with flags, the default, the refusal of a level outside 1–4 |
 
 ### Architecture Decisions
 
-Правило выбора режима живёт в `mb-van` (процедура) и может быть уточнено адаптером проекта
-(`mode_by_change`): так проект решает, откуда берётся режим, а машина состояний только исполняет
-маршрут, который уже знает.
+The rule for choosing the mode lives in `mb-van` (the procedure) and can be refined by the project's adapter
+(`mode_by_change`): that is how the project decides where the mode comes from, while the state machine only executes the
+route it already knows.
 
 ### Testing
 
-- `scripts/test-all.sh` — exit 0 (38 Python + 94 плагина), после правок по ревью.
-- Ревью: два круга, оба `approved` (DeepSeek V4 Pro, затем Qwen 3.7 Max), 0 блокирующих.
-- Мутации: проигнорировать `--mode` → падает; оставить флаги в заголовке → падает; снять проверку
-  уровня → падает; `quick` по маршруту `task` → 2 падения; `refactor` без `gate2` → падает.
-- **Не проверено:** живой щелчок по старту с флагами в панели.
+- `scripts/test-all.sh` — exit 0 (38 Python + 94 plugin), after the review edits.
+- Review: two rounds, both `approved` (DeepSeek V4 Pro, then Qwen 3.7 Max), 0 blocking.
+- Mutations: ignore `--mode` → fails; leave the flags in the title → fails; remove the level
+  check → fails; `quick` on the `task` route → 2 failures; `refactor` without `gate2` → fails.
+- **Not checked:** a live click on the start with flags in the panel.
 
 ## Documentation
 
-- `dsh-plugin/README.md` — старт с режимом и что флаги не попадают в имя.
-- `dsh-plugin/test/COVERAGE.md` — состав и счётчики наборов.
-- `skills/*` — см. таблицу выше.
+- `dsh-plugin/README.md` — the start with a mode and that the flags do not land in the name.
+- `dsh-plugin/test/COVERAGE.md` — the composition and the suite counters.
+- `skills/*` — see the table above.
 
 ## Lessons Learned
 
-[reflection-td-003.md](../reflection/reflection-td-003.md): правило, «сохранённое» в одном файле, живёт
-ещё в двух — ищется по носителям авторитета; свой тест на `start` не запускать при активном прогоне;
-`mb-run.py check` принимает только стадию `checks`.
+[reflection-td-003.md](../reflection/reflection-td-003.md): a rule "saved" in one file lives
+in two more — searched for by the authority carriers; do not run your own test on `start` while a run is active;
+`mb-run.py check` accepts only the `checks` stage.
 
 ## Tech Debt & Follow-ups Added to Backlog
 
-- `TD-004` — `--level -1` не разбирается, флаг остаётся в названии задачи.
+- `TD-004` — `--level -1` is not parsed, the flag stays in the task name.
 
 ## References
 
 - Reflection: [`reflection/reflection-td-003.md`](../reflection/reflection-td-003.md)
-- Предшественник: `TD-002` в `backlog.md` § Closed (закрыт решением человека)
-- Коммиты: `2bf5584` (правка вида в узкой панели, отдельно), `9287383` (эта задача)
+- Predecessor: `TD-002` in `backlog.md` § Closed (closed by the person's decision)
+- Commits: `2bf5584` (a visual edit in a narrow panel, separately), `9287383` (this task)

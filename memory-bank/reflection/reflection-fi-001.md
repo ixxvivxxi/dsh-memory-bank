@@ -1,27 +1,27 @@
-# Reflection: FI-001 — артефакты задачи в карточке
+# Reflection: FI-001 — the task's artifacts in the card
 
 **Task ID:** FI-001 · **Date:** 2026-12-07 · **Complexity:** Level 2
 
 ## Summary
 
-Завершённый прогон показывает теперь не только маршрут и уроки, но и **результат**: `reflection-*.md`
-и `archive-*.md`. Поиск идёт по ID пункта, а если имя прогона длиннее — по его префиксу
-(`td-001-memory-bank-dsh` → `td-001`), потому что имена прогона и артефакта не совпадают.
+A finished run now shows not only the route and the lessons but also the **result**: `reflection-*.md`
+and `archive-*.md`. The lookup goes by the item's ID, and if the run name is longer — by its prefix
+(`td-001-memory-bank-dsh` → `td-001`), because the run name and the artifact name do not match.
 
-## Что было и что стало
+## What it was and what it is now
 
-- `describe()` отдавал только уроки и попытки; файлы существовали рядом, но панель о них не знала.
-- Теперь `artifacts: { reflection, archive }` или `null`, а карточка показывает путь к каждому.
+- `describe()` returned only the lessons and the attempts; the files existed alongside, but the panel did not know about them.
+- Now `artifacts: { reflection, archive }` or `null`, and the card shows the path to each.
 
-## Уроки
+## Lessons
 
-- **Имя прогона — не имя артефакта.** Прогон из панели называется по заголовку пункта, а файлы —
-  по ID. Любая связь между ними должна искать по ID, а не по точному совпадению.
-- **Тест-фикстура должна создавать вложенные каталоги.** `project({...})` писал только в
-  `memory-bank/`, и первый вариант теста падал на `memory-bank/reflection/`.
-- **Координаты только с полного снимка.** В этой задаче я перестал промахиваться, когда начал
-  брать координаты из `1920x1080`, а не отсчитывать от обрезанного кадра.
+- **The run name is not the artifact name.** A run from the panel is named after the item's title, while the files are
+  named by ID. Any link between them must look up by ID, not by an exact match.
+- **A test fixture must create nested directories.** `project({...})` wrote only into
+  `memory-bank/`, and the first version of the test failed on `memory-bank/reflection/`.
+- **Coordinates only from a full screenshot.** In this task I stopped missing when I began
+  taking the coordinates from `1920x1080` rather than counting them from a cropped frame.
 
-## Следующее
+## Next
 
-`FI-002` — уроки под раскрытие; `FI-003` — история решений.
+`FI-002` — lessons behind a disclosure; `FI-003` — the decision history.

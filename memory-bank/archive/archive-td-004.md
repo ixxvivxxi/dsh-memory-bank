@@ -1,79 +1,79 @@
-# TASK ARCHIVE: TD-004 — `--level -1` в строке старта
+# TASK ARCHIVE: TD-004 — `--level -1` in the start line
 
 ## Metadata
 - **Task ID:** TD-004
 - **Completed:** 2026-12-07
-- **Complexity:** Level 1 — Quick Fix (режим прогона `task`, пройдены GATE1 и GATE2)
+- **Complexity:** Level 1 — Quick Fix (the run mode `task`, GATE1 and GATE2 passed)
 
 ## Summary
 
-`start <задача> --level -1` из панели больше не проглатывает флаг: минус доходит до существующей
-проверки диапазона, и панель отказывает «уровень сложности — 1, 2, 3 или 4, а не -1» — в трёх
-написаниях флага. Прогон не создаётся, агент не будится; значения 1–4 работают как раньше.
+`start <task> --level -1` from the panel no longer swallows the flag: the minus reaches the existing
+range check, and the panel refuses with "the complexity level is 1, 2, 3 or 4, not -1" — for three
+spellings of the flag. No run is created, the agent is not woken; the values 1–4 work as before.
 
 ## Requirements
 
-Из записи в бэклоге: `--level -1` не разбирается — уровень молча остаётся 2, а «--level -1» попадает
-в название задачи (и прогон получает имя `level-1`). Воспроизведение — та же строка старта в панели,
-в файле прогона `title` содержит флаг.
+From the backlog record: `--level -1` is not parsed — the level silently stays 2, and "--level -1" lands
+in the task name (and the run gets the name `level-1`). The reproduction — the same start line in the panel,
+in the run file `title` contains the flag.
 
 ## Implementation
 
 ### Changes Made
 
-| Файл | Что |
+| File | What |
 |---|---|
-| `dsh-plugin/index.js` | шаблон `--level` — `(-?\d+)`, и вырезание флага — тем же шаблоном. Минус доходит до проверки диапазона 1–4 (схема `run.schema.json`), которая уже была |
-| `dsh-plugin/test/host.test.mjs` | 45 → 47: отказ в трёх написаниях (`… --level -1`, `--level -1 …`, `--level=-1`) без файла прогона и без пробуждения; страховка `--level 3` с флагом до и после заголовка |
-| `dsh-plugin/README.md` | одна оговорка: уровень вне 1–4 — отказ, а не тихое умолчание |
-| `dsh-plugin/test/COVERAGE.md` | счётчик 47 и новое покрытие |
-| `memory-bank/*` | задача, рефлексия, уроки, бэклог |
+| `dsh-plugin/index.js` | the `--level` pattern — `(-?\d+)`, and cutting out the flag — with the same pattern. The minus reaches the 1–4 range check (the `run.schema.json` schema), which already existed |
+| `dsh-plugin/test/host.test.mjs` | 45 → 47: the refusal in three spellings (`… --level -1`, `--level -1 …`, `--level=-1`) without a run file and without a wake-up; a safety check `--level 3` with the flag before and after the title |
+| `dsh-plugin/README.md` | one caveat: a level outside 1–4 is a refusal, not a silent default |
+| `dsh-plugin/test/COVERAGE.md` | the counter 47 and the new coverage |
+| `memory-bank/*` | the task, the reflection, the lessons, the backlog |
 
-Раннер (`scripts/mb-run.py`) и схема не менялись: argparse уже отвергает отрицательный уровень.
+The runner (`scripts/mb-run.py`) and the schema did not change: argparse already rejects a negative level.
 
 ### Architecture Decisions
 
-**Отказ, а не «по умолчанию».** По схеме `level` — целое 1–4. `-1` не имеет смысла, на который можно
-откатиться, поэтому единственный честный ответ — назвать диапазон. Это же поведение уже было для
+**A refusal, not a "default".** Per the schema `level` is an integer 1–4. `-1` has no meaning one can fall
+back to, so the only honest answer is to name the range. The same behaviour already existed for
 `--level 9`.
 
-**Одна форма для чтения и вырезания флага.** Первая версия оставляла вырезание без `-?` с
-комментарием «минус сюда не доходит»; ревьюер указал, что это верно только благодаря проверке выше.
-Код приведён к одной форме — тест на эту ветку остаётся зелёным при любой из них, поэтому защищать
-её дважды значило бы держать непроверяемый код.
+**One form for reading and cutting out the flag.** The first version left the cutting out without `-?` with the
+comment "the minus does not reach here"; the reviewer pointed out that this is true only thanks to the check above.
+The code is brought to one form — a test for this branch stays green with either of them, so guarding
+it twice would mean keeping untestable code.
 
 ### Testing
 
-- `scripts/test-all.sh`: **41 Python + 116 плагина, 0 fail** — `source: executed`, запись
-  `2026-12-07 05:38:02 UTC`; для этого дерева ничего исполняемого после проверки не менялось
-  (сверено `find -newer` и хешами шести файлов).
-- Ревью: `approved`, 0 блокирующих, 7 замечаний. Ревьюер сам воспроизвёл отказ в трёх написаниях,
-  прогнал 22 варианта ввода до и после правки (только отрицательные значения меняют поведение),
-  проверил мутацией: убрать `-?` → падает ровно новый тест.
-- Сквозная проверка через тот же обработчик `mb-gate`, который вызывает панель: три отказа →
-  **0 файлов прогона, 0 пробуждений**; `--level 3` → успех, `level: 3`, заголовок чистый.
+- `scripts/test-all.sh`: **41 Python + 116 plugin, 0 fail** — `source: executed`, the record
+  `2026-12-07 05:38:02 UTC`; nothing executable changed for this tree after the check
+  (verified with `find -newer` and the hashes of six files).
+- Review: `approved`, 0 blocking, 7 notes. The reviewer reproduced the refusal in three spellings himself,
+  ran 22 input variants before and after the edit (only negative values change the behaviour),
+  checked by mutation: remove `-?` → exactly the new test fails.
+- An end-to-end check through the same `mb-gate` handler the panel calls: three refusals →
+  **0 run files, 0 wake-ups**; `--level 3` → success, `level: 3`, a clean title.
 
 ## Documentation
 
-- `dsh-plugin/README.md` — уровень вне 1–4 отвергается.
-- `dsh-plugin/test/COVERAGE.md` — 47 тестов хоста и описание нового покрытия.
-- `memory-bank/lessons.md` — три урока этой задачи.
+- `dsh-plugin/README.md` — a level outside 1–4 is rejected.
+- `dsh-plugin/test/COVERAGE.md` — 47 host tests and a description of the new coverage.
+- `memory-bank/lessons.md` — three lessons of this task.
 
 ## Lessons Learned
 
-1. Файлы памяти править на месте, не перезаписывать целиком: `tasks.md` потерял таблицу
-   «Recently Completed» и был восстановлен из git (второй подобный случай за проект).
-2. «Гейт открыт» — утверждение команды: без строки `GATE OPEN` из `mb-run.py status` фраза ложная.
-3. Флаги старта: разбирается только **первый** (см. TD-007).
+1. Edit memory files in place, do not overwrite them wholesale: `tasks.md` lost the
+   "Recently Completed" table and was restored from git (the second such case in the project).
+2. "The gate is open" is a command's statement: without the `GATE OPEN` line from `mb-run.py status` the phrase is false.
+3. Start flags: only the **first** is parsed (see TD-007).
 
 ## Tech Debt & Follow-ups Added to Backlog
 
-- **TD-007** — разбирается только первый `--level` (найдено ревьюером, воспроизведено).
-- **TD-008** — повторный старт перезаписывает файл завершённого прогона (наблюдено на повторе TD-004
-  из панели).
-- **FI-004** — хранить в прогоне исходный текст задачи, а не только `title`.
+- **TD-007** — only the first `--level` is parsed (found by the reviewer, reproduced).
+- **TD-008** — a repeat start overwrites a finished run's file (observed on the repeat of TD-004
+  from the panel).
+- **FI-004** — keep the task's original text in the run, not just `title`.
 
 ## References
 
 - Reflection: [`reflection/reflection-td-004.md`](../reflection/reflection-td-004.md)
-- Запись задачи: [`tasks/td-004.md`](../tasks/td-004.md)
+- Task record: [`tasks/td-004.md`](../tasks/td-004.md)

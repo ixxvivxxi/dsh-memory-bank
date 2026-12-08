@@ -51,7 +51,7 @@ For **each** flagged component, work through this structure:
 
 ### Clarifying Questions
 
-**Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6 for the full Autonomous Decision Rule and standing guardrails). A hand-typed stage command from a live user means asking is the default; apply auto mode for `/mb-autopilot`, an unattended `/mb-feature` pipeline, or an explicit "не спрашивай".
+**Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6 for the full Autonomous Decision Rule and standing guardrails). A hand-typed stage command from a live user means asking is the default; apply auto mode for `/mb-autopilot`, an unattended `/mb-feature` pipeline, or an explicit "don't ask".
 
 Identify decisions that depend on user or business preference, not only on code:
 

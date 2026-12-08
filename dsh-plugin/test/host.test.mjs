@@ -344,7 +344,7 @@ describe('Host: starting work', () => {
     after(() => rm(root, { recursive: true, force: true }))
     const result = await invocation(root, 'start новая задача --level 33').call()
     assert.equal(result.kind, 'error')
-    assert.match(result.text, /1, 2, 3 или 4/)
+    assert.match(result.text, /1, 2, 3 or 4/)
   })
 
   it('keeps its documented default for a bare start', async () => {
@@ -491,7 +491,7 @@ describe('Host: starting work', () => {
       const call = invocation(root, line)
       const result = await call.call()
       assert.equal(result.kind, 'error', `${line}: a negative level is refused`)
-      assert.match(result.text, /1, 2, 3 или 4, а не -1/)
+      assert.match(result.text, /1, 2, 3 or 4, not -1/)
       assert.equal(call.woken.length, 0, `${line}: nothing is started, so nothing is woken`)
     }
     const dir = path.join(root, 'memory-bank', '.run')
@@ -572,10 +572,10 @@ describe('Host: starting work', () => {
     const call = invocation(root, 'start Задача --level 4 --level -1')
     const result = await call.call()
     assert.equal(result.kind, 'error')
-    assert.match(result.text, /1, 2, 3 или 4, а не -1/)
+    assert.match(result.text, /1, 2, 3 or 4, not -1/)
     const mixed = await invocation(root, 'start Задача --level 1 --level 3').call()
     assert.equal(mixed.kind, 'error', 'two different levels are refused')
-    assert.match(mixed.text, /дважды/)
+    assert.match(mixed.text, /twice/)
     const same = await invocation(root, 'start Задача --level 3 --level 3').call()
     assert.equal(same.kind, 'success', 'the same level twice is harmless')
     const dir = path.join(root, 'memory-bank', '.run')
@@ -593,7 +593,7 @@ describe('Host: starting work', () => {
     const call = invocation(root, 'start TD-3 / TD-4')
     const result = await call.call()
     assert.equal(result.kind, 'error', result.text)
-    assert.match(result.text, /отложенный/)
+    assert.match(result.text, /marked as held/)
     assert.equal(call.woken.length, 0)
   })
 
@@ -723,7 +723,7 @@ describe('Host: starting work', () => {
     const text = call.woken[0].content[0].text
     assert.match(text, /deepseek-v4-pro/, 'the analyzer model is named')
     assert.match(text, /qwen-max/, 'the reviewer model is named')
-    assert.match(text, /«ru»/, 'the working locale is named')
+    assert.match(text, /“ru”/, 'the working locale is named')
   })
 
   it('says nothing about models when the project leaves them empty', async () => {
@@ -744,7 +744,7 @@ describe('Host: starting work', () => {
     const call = invocation(root, 'start')
     const result = await call.call()
     assert.equal(result.kind, 'error')
-    assert.match(result.text, /Назовите задачу/)
+    assert.match(result.text, /Name the task/)
     assert.equal(call.woken.length, 0)
     assert.equal(existsSync(path.join(root, 'memory-bank', '.run')) ? (await readdir(path.join(root, 'memory-bank', '.run'))).length : 0, 0)
   })
@@ -765,7 +765,7 @@ describe('Host: starting work', () => {
     const call = invocation(root, 'start TD-5')
     const result = await call.call()
     assert.equal(result.kind, 'error')
-    assert.match(result.text, /отложенный/)
+    assert.match(result.text, /marked as held/)
     assert.equal(call.woken.length, 0, 'nothing starts, so nothing is woken')
   })
 
@@ -777,7 +777,7 @@ describe('Host: starting work', () => {
       agent: { session: { header: { cwd: root } } },
       rawInput: 'start TD-3',
     })
-    assert.match(result.text, /Агента нет в этом разговоре/)
+    assert.match(result.text, /No agent in this conversation/)
     assert.equal(result.hint, true, 'a recorded decision is not a failure')
   })
 })
@@ -853,7 +853,7 @@ describe('Host: resume', () => {
     await run(root, 'done')
     const call = invocation(root, 'resume')
     await call.call()
-    assert.match(call.woken[0].content[0].text, /гейт/)
+    assert.match(call.woken[0].content[0].text, /gate/)
   })
 
   it('refuses when there is no active run', async () => {

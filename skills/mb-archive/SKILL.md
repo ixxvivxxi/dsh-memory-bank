@@ -30,8 +30,8 @@ file that overlaps an existing one — the same concern implemented twice, a cop
 a second way to format/label/empty-state something — that is a `TD`, recorded now with both paths named:
 
 ```
-- **TD-NNN** — <что продублировано>. Существующее `<файл>` и новое `<файл>` решают одну задачу
-  по-разному: <в чём расхождение>. Свести к одному через <параметр | слот | колбэк>.
+- **TD-NNN** — <what is duplicated>. The existing `<file>` and the new `<file>` solve the same problem
+  differently: <where they diverge>. Consolidate into one through <a parameter | slot | callback>.
   _Discovered: <task-id> · <date>_
 ```
 

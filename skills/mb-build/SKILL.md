@@ -34,8 +34,8 @@ Do not glob-read unrelated history.
 ## Step 2.2: Before writing a new file — check the plan's answer still holds
 
 While implementing it is easy to drift from the plan and start a local helper, a small component, an inline
-formatter "just here". Before creating any file that the plan did not already justify (VAN's `Существующее`
-block, PLAN's `Новые файлы и их основание`):
+formatter "just here". Before creating any file that the plan did not already justify (VAN's `Existing`
+block, PLAN's `New files and why`):
 
 1. Search the adapter's shared directories for the same concern — the UI kit, `support/`, `lib/`, `utils/`.
 2. **If something close exists, extend it** rather than writing beside it. A parameter, a slot, a callback
@@ -53,13 +53,13 @@ When the task fixes a defect (any Level), the fix addresses a **cause you have l
 have guessed. Produce this before editing code:
 
 ```
-Симптом:      <что наблюдается, дословно из сообщения/лога>
-Воспроизведён: <команда или шаги + фактический результат; либо "не воспроизводится">
-Причина:      <файл:строка — почему код даёт этот результат>
-Проверка:     <что именно изменится в наблюдаемом поведении после правки>
+Symptom:      <what is observed, verbatim from the message/log>
+Reproduced:   <command or steps + the actual result; or "not reproducible">
+Cause:        <file:line — why the code produces this result>
+Check:        <what exactly will change in the observed behaviour after the fix>
 ```
 
-Where the cause sits behind several layers (UI → API → БД, CI → build → deploy), instrument the boundaries
+Where the cause sits behind several layers (UI → API → DB, CI → build → deploy), instrument the boundaries
 **once** and read the output to find which layer breaks, then investigate that layer. Do not patch a layer
 you have not shown to be at fault.
 
@@ -222,7 +222,7 @@ different, and depends on which instrument you are on:
 - **On the desktop** (because the screen was unreachable anyway): the interaction is checked as part of
   that pass — it costs nothing extra.
 
-A standing yes ("проверь на экране", given earlier, possibly about another task) is a yes to *driving the
+A standing yes ("check it on the screen", given earlier, possibly about another task) is a yes to *driving the
 desktop*; it is **not** a yes to leaving Playwright for a screen Playwright can see. For a web screen with a
 URL, moving instruments needs a **fresh** yes about that screen and those behaviours, asked here. An agent
 must never cite the blind spot — nor an old permission — as the reason.
@@ -304,10 +304,10 @@ whole family as one permission; a tool added tomorrow is covered by this rule, n
 **Those tools are never used without asking in this conversation.** Before the first action of a run,
 say what you want to do and why in one line, and wait for a yes:
 
-> Причина, по которой нужен экран: <этот экран браузеру недоступен — *что именно* | Playwright не
-> покрывает вот эти взаимодействия — *какие*>. Могу проверить на реальном экране: снимок, затем клики —
-> мышью и клавиатурой я управляю по-настоящему. Данные: <локальная копия | общий dev-стенд>.
-> Разрешаете?
+> The reason this needs the screen: <the browser cannot reach this screen — *what exactly* | Playwright does not
+> cover these interactions — *which ones*>. I can check it on the real screen: a screenshot, then clicks —
+> I really do drive the mouse and keyboard. Data: <local copy | shared dev stand>.
+> Do you allow it?
 
 The asks are **separate**, and both must be answered: driving the desktop, and touching live data that is
 not yours. Say which data you will point at *before* the yes, never after — a person cannot consent to an
@@ -315,18 +315,18 @@ unknown target.
 
 Only two things remove the question:
 
-- The user already said so in this conversation — "проверь на экране", "можно двигать мышью". A standing
+- The user already said so in this conversation — "check it on the screen", "you may move the mouse". A standing
   instruction given earlier in the same conversation still counts; one from an older conversation does
   not, so ask again.
 - The adapter **explicitly** names these tools as this project's standard verification step **and says
-  the question is not needed** ("спрашивать не нужно", "без подтверждения"). Read the adapter's § Checks
-  (in this repo, under "Проверка на экране") and quote the sentence. Finding only that the tools are
+  the question is not needed** ("no need to ask", "without confirmation"). Read the adapter's § Checks
+  (in this repo, under "Verification on screen") and quote the sentence. Finding only that the tools are
   *mentioned* is not the clause — a paragraph that lists the tools and still says to ask satisfies
   nothing. When in doubt, ask.
 
 Two things that look like permission and are not:
 
-- **"Делай всё до архива" / no gates.** That authorises the *work*, not the desktop. The question stays.
+- **"Do it all the way to the archive" / no gates.** That authorises the *work*, not the desktop. The question stays.
 - **An unattended run** (`mb-autopilot`): it has no one to ask, so it does not use these tools at all —
   the visual check is skipped with that reason.
 

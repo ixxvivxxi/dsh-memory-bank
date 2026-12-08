@@ -70,7 +70,7 @@ function scriptPath() {
  */
 function wake(agent, text) {
   if (!agent || typeof agent.followup !== 'function') {
-    return { woken: false, hint: true, text: 'Записано. Агента нет в этом разговоре — продолжите командой mb-go в чате.' }
+    return { woken: false, hint: true, text: 'Saved. No agent in this conversation — continue with the mb-go command in the chat.' }
   }
   try {
     // A durable user message needs a stable `id`, a `role` and a producer-owned source.
@@ -84,10 +84,10 @@ function wake(agent, text) {
       content: [{ type: 'text', text }],
       source: { kind: 'mb-run' },
     })
-    return { woken: true, text: '\n\nАгент получил задачу и начинает стадию.' }
+    return { woken: true, text: '\n\nThe agent received the task and is starting the stage.' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { woken: false, hint: true, text: `Записано, но агента разбудить не удалось: ${message}` }
+    return { woken: false, hint: true, text: `Saved, but the agent could not be woken: ${message}` }
   }
 }
 
@@ -245,18 +245,22 @@ async function readRuns(project) {
   return { runs, problems }
 }
 
+/**
+ * Fallback stage labels for consumers that read the raw payload (the panel localizes by the
+ * stage key itself, so its language is independent of these).
+ */
 const STAGE_TITLES = {
-  van: 'Уточнение',
-  plan: 'План',
-  creative: 'Дизайн-решения',
-  gate1: 'Утверждение плана',
-  build: 'Реализация',
-  checks: 'Проверки',
-  review: 'Ревью',
-  gate2: 'Приёмка',
-  reflect: 'Ретроспектива',
-  archive: 'Архив',
-  done: 'Готово',
+  van: 'Refinement',
+  plan: 'Plan',
+  creative: 'Design decisions',
+  gate1: 'Plan approval',
+  build: 'Implementation',
+  checks: 'Checks',
+  review: 'Review',
+  gate2: 'Acceptance',
+  reflect: 'Retrospective',
+  archive: 'Archive',
+  done: 'Done',
 }
 
 
@@ -270,6 +274,7 @@ const STAGE_TITLES = {
  */
 const BACKLOG_ENTRY = /^- \*\*([A-Z]{1,6}-\d+(?:\s*[+/]\s*[A-Z]{1,6}-\d+)*)\*\*(.*)$/
 const BACKLOG_SECTION = /^#{2,3} (.+)$/
+// Matches section headings in the user's own backlog, which may be in any language.
 const CLOSED_SECTION = /closed|готово|done|архив/i
 const DONE_MARK = /✅|resolved-as-stale|\bDone\s*\(|\*\*Done\*\*|—\s*Done\b/i
 
@@ -307,7 +312,7 @@ function readProjectSettings(project) {
     const row = new RegExp(`^\\|\\s*` + '`' + key.replace('.', '\\.') + '`' + `\\s*\\|\\s*([^|]*)\\|`, 'm').exec(text)
     return row ? row[1].trim() : null
   }
-  // A value written with backticks or as the bare word; a `(пусто)`/empty cell means unset.
+  // A value written with backticks or as a bare word; an empty (or placeholder) cell means unset.
   const clean = (value) => (value ? value.replace(/^`|`$/g, '').trim() : null)
   const model = (role) => {
     const value = clean(cell(`models.${role}`) || '')
@@ -361,7 +366,7 @@ async function readBacklog(project, limit = 60) {
       detail: body
         .replace(/\*\*/g, '')
         // The dash separates the id from the text; strip it after the markdown, or a
-        // record written as "— **Заголовок.**" keeps it.
+        // record written as "— **Heading.**" keeps it.
         .replace(/^\s*[—–·-]\s*/, '')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/`([^`]+)`/g, '$1')
@@ -649,18 +654,18 @@ export function apply(ctx, config = {}) {
         if (!item) return json({ error: `no backlog item ${id}` }, 404)
 
         const prompt = [
-          'Ты помогаешь человеку решить, брать ли задачу в работу. Ниже запись из backlog.md проекта;',
-          'прочитай реальный код, к которому она относится, и объясни коротко и по делу.',
+          'You help a person decide whether to take a task on. Below is a record from the project backlog.md;',
+          'read the real code it refers to and explain briefly and to the point.',
           '',
-          `Проект: ${project}`,
+          `Project: ${project}`,
           `ID: ${item.id}`,
-          `Раздел: ${item.section}`,
-          `Текст записи: ${item.detail}`,
+          `Section: ${item.section}`,
+          `Record: ${item.detail}`,
           '',
-          'Ответь JSON: {"goal": "что нужно сделать, одной фразой", "why": "зачем это нужно",',
-          '"steps": ["шаг", "..."], "files": ["путь", "..."], "risk": "что может пойти не так"',
-          'или "нет"", "size": "small|medium|large", "blocked": "что мешает начать, если что-то мешает"}',
-          'Пиши по-русски. Не выдумывай файлов: только те, что реально нашёл.',
+          'Answer in JSON: {"goal": "what to do, one phrase", "why": "why it matters",',
+          '"steps": ["step", "..."], "files": ["path", "..."], "risk": "what may go wrong"',
+          'or "none"", "size": "small|medium|large", "blocked": "what blocks a start, if anything"}',
+          'Write in English. Do not invent files: only those you actually found.',
         ].join('\n')
         return json({ id: item.id, prompt, item })
       },
@@ -820,8 +825,8 @@ export function apply(ctx, config = {}) {
             return {
               kind: 'error',
               busyWith: busy.id,
-              text: `Сейчас идёт прогон «${busy.title ?? busy.id}» (стадия ${busy.stage}). `
-                + 'Закройте его в панели или завершите командой mb-run.py finish — и начните новый.',
+              text: `A run is already in progress: “${busy.title ?? busy.id}” (stage ${busy.stage}). `
+                + 'Close it in the panel or finish it with mb-run.py finish — then start a new one.',
             }
           }
           // `start <ID> --mode bug --level 2`: the mode and the level belong to the
@@ -842,11 +847,11 @@ export function apply(ctx, config = {}) {
           for (const raw of levelFlags) {
             level = Number(raw)
             if (![1, 2, 3, 4].includes(level)) {
-              return { kind: 'error', text: `уровень сложности — 1, 2, 3 или 4, а не ${raw}` }
+              return { kind: 'error', text: `the level is 1, 2, 3 or 4, not ${raw}` }
             }
           }
           if (new Set(levelFlags).size > 1) {
-            return { kind: 'error', text: `уровень указан дважды и по-разному: ${levelFlags.join(', ')}` }
+            return { kind: 'error', text: `the level is given twice with different values: ${levelFlags.join(', ')}` }
           }
           const bare = rest
             .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
@@ -876,15 +881,15 @@ export function apply(ctx, config = {}) {
             if (found && found.blocked) {
               return {
                 kind: 'error',
-                text: `${found.id} помечен в бэклоге как отложенный — ${found.title} `
-                  + 'Снимите пометку в backlog.md, если задача всё же нужна.',
+                text: `${found.id} is marked as held in the backlog — ${found.title} `
+                  + 'Remove the marker in backlog.md if the task is needed after all.',
               }
             }
           }
           // `--title` is required by the script: a run with no name cannot be told apart in
           // the panel's list, and its absence used to be accepted in silence. An empty
           // `/start` therefore asks for a name instead of starting an unnamed run.
-          if (!title) return { kind: 'error', text: 'Назовите задачу: /start <название или ID из бэклога>' }
+          if (!title) return { kind: 'error', text: 'Name the task: /start <title or backlog ID>' }
           // This project runs autonomously (workflow.md § Modes): a run started from the panel must
           // not stop at a gate the person has already said the agent should decide itself.
           const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
@@ -905,25 +910,25 @@ export function apply(ctx, config = {}) {
           const settings = readProjectSettings(project)
           const modelHint = (() => {
             const lines = []
-            if (settings.models.analyzer) lines.push(`- анализ задачи (van): ${settings.models.analyzer}`)
-            if (settings.models.planner) lines.push(`- план (plan): ${settings.models.planner}`)
-            if (settings.models.reviewer) lines.push(`- ревью (review, делегируй субагента): ${settings.models.reviewer}`)
+            if (settings.models.analyzer) lines.push(`- task analysis (van): ${settings.models.analyzer}`)
+            if (settings.models.planner) lines.push(`- plan (plan): ${settings.models.planner}`)
+            if (settings.models.reviewer) lines.push(`- review (review, delegate to a subagent): ${settings.models.reviewer}`)
             return lines.length
-              ? 'Предпочитаемые модели проекта (пусто = модель харнесса):\n' + lines.join('\n') + '\n\n'
+              ? 'Project-preferred models (empty = the harness model):\n' + lines.join('\n') + '\n\n'
               : ''
           })()
           const localeHint = settings.locale && settings.locale !== 'system'
-            ? `Веди рассуждения и ответы на языке «${settings.locale}».\n\n`
+            ? `Reason and answer in the language “${settings.locale}”.\n\n`
             : ''
           const boot = wake(
             agent,
-            `Задача ${title} взята в работу из панели Memory Bank (файл прогона создан, стадия van).\n\n`
-            + (rest.trim() && rest.trim() !== title ? `Что просили дословно: «${rest.trim()}»\n\n` : '')
+            `Task ${title} was taken into work from the Memory Bank panel (run file created, stage van).\n\n`
+            + (rest.trim() && rest.trim() !== title ? `As asked verbatim: “${rest.trim()}”\n\n` : '')
             + modelHint
             + localeHint
-            + 'Продолжай по процедуре этапа: прочти memory-bank/workflow.md и lessons.md, посмотри реальный код '
-            + 'и выполни VAN (mb-van), затем переходи к следующей стадии по маршруту. '
-            + 'Состояние прогона веди через scripts/mb-run.py, остановись на первом гейте, который требует человека.',
+            + 'Continue by the stage procedure: read memory-bank/workflow.md and lessons.md, look at the real code '
+            + 'and run VAN (mb-van), then move to the next stage along the route. '
+            + 'Track run state through scripts/mb-run.py, and stop at the first gate that needs a person.',
           )
           return { kind: 'success', hint: boot.hint === true, text: result.stdout + boot.text }
         }
@@ -935,45 +940,45 @@ export function apply(ctx, config = {}) {
           const project = fromAgent({})
           const backlog = await readBacklog(project, 500)
           const item = backlog.items.find((entry) => entry.id === id)
-          if (!item) return { kind: 'error', text: `в бэклоге нет пункта ${id}` }
+          if (!item) return { kind: 'error', text: `no backlog item ${id}` }
           const text = [
-            `Разбери задачу ${item.id} из бэклога (${item.section}) — в панели Memory Bank нажали «Что это за задача».`,
+            `Analyse backlog task ${item.id} (${item.section}) — “What is this task?” was pressed in the Memory Bank panel.`,
             '',
-            `Текст записи: ${item.detail}`,
+            `Record: ${item.detail}`,
             '',
-            'Прочитай реальный код, к которому она относится, и коротко ответь в чате:',
-            '1) что нужно сделать; 2) зачем; 3) какие файлы затронуты; 4) что может пойти не так;',
-            '5) примерно какой объём (small/medium/large). Если начать нельзя — скажи, что мешает.',
-            'Как возьмёшься за работу — начни прогон через mb-go по этому ID.',
+            'Read the real code it refers to and answer briefly in the chat:',
+            '1) what to do; 2) why; 3) which files are affected; 4) what may go wrong;',
+            '5) roughly how big (small/medium/large). If nothing can be started, say what blocks it.',
+            'When you take it on, start a run with mb-go on this ID.',
           ].join('\n')
           const boot = wake(agent, text)
           return boot.woken
-            ? { kind: 'success', text: `Спросил агента про ${item.id} — ответ в чате.` }
-            : { kind: 'error', text: 'агент недоступен — открой задачу через mb-go' }
+            ? { kind: 'success', text: `Asked the agent about ${item.id} — the answer is in the chat.` }
+            : { kind: 'error', text: 'the agent is unavailable — open the task with mb-go' }
         }
         // `resume`: the agent's turn can end or fail while the run file stays "running",
-        // and the panel then says "идёт" about work nobody is doing. This re-queues the
+        // and the panel then says "running" about work nobody is doing. This re-queues the
         // turn for the stage the run is on, without touching the file.
         if (raw.split(/\s+/)[0] === 'resume') {
           const project = fromAgent({})
           const state = await runScript(['status', project, '--json'])
           let current = null
           try { current = JSON.parse(state.stdout).active } catch { current = null }
-          if (!current) return { kind: 'error', text: 'В проекте нет активного прогона.' }
+          if (!current) return { kind: 'error', text: 'There is no active run in this project.' }
           const gate = current.gate && !current.gate.decision ? current.gate : null
           const where = gate
-            ? `открыт гейт «${gate.kind}»${gate.question ? `: ${gate.question}` : ''}`
-            : `стадия ${current.stage}`
+            ? `gate “${gate.kind}” is open${gate.question ? `: ${gate.question}` : ''}`
+            : `stage ${current.stage}`
           const boot = wake(
             agent,
-            `Продолжаем прогон ${current.id ?? current.title} — ${where}.\n\n`
-            + 'Выполни процедуру текущего этапа (memory-bank/workflow.md задаёт команды и политики; '
-            + 'lessons.md — выученные правила проекта), веди состояние через scripts/mb-run.py '
-            + 'и остановись, когда нужен человек.',
+            `Continuing run ${current.id ?? current.title} — ${where}.\n\n`
+            + 'Run the current stage procedure (memory-bank/workflow.md sets the commands and policies; '
+            + 'lessons.md holds the project’s learnt rules), track state through scripts/mb-run.py '
+            + 'and stop when a person is needed.',
           )
           return boot.woken
-            ? { kind: 'success', text: `Разбудил агента: ${where}.` }
-            : { kind: 'error', text: 'Агент недоступен — продолжите в чате командой mb-go.' }
+            ? { kind: 'success', text: `Woke the agent: ${where}.` }
+            : { kind: 'error', text: 'The agent is unavailable — continue in the chat with mb-go.' }
         }
         // `done [stage]`: the panel cannot close a stage on its own. An agent that runs
         // the procedure usually does it, but a person watching the tab needs the same
@@ -1015,15 +1020,15 @@ export function apply(ctx, config = {}) {
         // that closed silently looked like a broken panel. Queue the next turn with the
         // decision in it, so the run actually moves.
         const next = await runScript(['status', project, '--json'])
-        let prompt = `Решено в панели Memory Bank: «/mb-gate ${choice}».`
+        let prompt = `Decided in the Memory Bank panel: “/mb-gate ${choice}”.`
         try {
           const state = JSON.parse(next.stdout)
           const run = state && state.active
           if (run) {
-            prompt += ` Прогон «${run.title ?? run.id}» теперь на стадии ${run.stage} (${run.status}).`
+            prompt += ` Run “${run.title ?? run.id}” is now at stage ${run.stage} (${run.status}).`
           }
         } catch { /* the decision stands even if the status is unreadable */ }
-        prompt += ' Продолжай по процедуре текущей стадии; если она человеческая — спроси по адресу.'
+        prompt += ' Continue with the current stage procedure; if it is a human one, ask the person.'
         const boot = wake(agent, prompt)
         return { kind: 'success', text: `${result.stdout}${boot.text}` }
       },

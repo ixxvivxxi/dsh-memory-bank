@@ -111,27 +111,27 @@ At the end of every invocation:
 ```
 AUTOPILOT — <scope>
 
-Готово (N):
+Done (N):
   ✅ TD-107 — <one-line summary>  → archive/archive-<id>.md
 
-Пропущено, нужно решение (M):
-  ⏸ TD-124 — <one-line: what's undecided>  → backlog.md, помечено
+Skipped, needs a decision (M):
+  ⏸ TD-124 — <one-line: what's undecided>  → backlog.md, flagged
 
-Опционально подхвачено по ходу (K):
+Picked up along the way (K):
   ✅ TD-XXX — <one-line, found while working on TD-107>
 
-Остановлено: [очередь пуста | достигнут лимит | причина]
+Stopped: [queue empty | limit reached | reason]
 
-Продолжить: `/mb-autopilot <scope>` (тот же scope — очередь пересчитается сама).
+Continue: `/mb-autopilot <scope>` (same scope — the queue recalculates itself).
 ```
 
 If a pattern emerges across *multiple* skipped items (three items blocked on the same unresolved product question), call it out explicitly rather than leaving the user to notice it across separate entries.
 
 **Every ID in the report carries a plain-language clause.** The user asked for a batch and comes back hours later; they did not read the entries and cannot tell from `TD-343` alone whether it matters. Write what the problem was in their terms:
 
-- ✗ `Готово: TD-341, TD-342` · `⏸ TD-340 — нужен ответ (варианты в бэклоге)`
-- ✓ `✅ TD-341 — одинаковый список служебных полей был скопирован в три файла; вынесен в общее место`
-- ✓ `⏸ TD-340 — переименование ресурсов договоров требует решения: после правки две модели делят имя «contract». Варианты (а)/(б) записаны в бэклоге`
+- ✗ `Done: TD-341, TD-342` · `⏸ TD-340 — needs an answer (options in the backlog)`
+- ✓ `✅ TD-341 — the same list of service fields was copied into three files; extracted into one place`
+- ✓ `⏸ TD-340 — renaming contract resources needs a decision: after the edit two models share the name «contract». Options (a)/(b) are recorded in the backlog`
 
 A skipped item's line must name **what is undecided** concretely enough to answer without opening `backlog.md` — the same bar `/mb-focus` sets.
 

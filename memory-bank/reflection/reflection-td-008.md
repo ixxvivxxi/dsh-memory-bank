@@ -1,77 +1,76 @@
-# Reflection: TD-008 — повторный старт не должен стирать прогон
+# Reflection: TD-008 — a repeat start must not erase the run
 
 **Task ID:** TD-008
 **Date:** 2026-12-07
-**Complexity:** Level 1 (режим прогона `task`, три раунда ревью)
+**Complexity:** Level 1 (the run mode `task`, three review rounds)
 
 ## Summary
 
-Второй старт того же пункта из панели больше не перезаписывает файл прогона: `start` отказывает,
-называя файл, статус и стадию, а повтор делается кнопкой **«Ещё раз»** на карточке (или
-`/start <ID> --reopen`) — прежняя запись переименовывается в `<slug>.<n>.json` и остаётся рядом.
-Панель передаёт флаг в обоих путях старта, `mb_run` объявляет его в `parameters`.
+A second start of the same item from the panel no longer overwrites the run file: `start` refuses,
+naming the file, the status and the stage, and a repeat is done with the **«Ещё раз»** ("Once more") button on the card (or
+`/start <ID> --reopen`) — the previous record is renamed to `<slug>.<n>.json` and stays alongside.
+The panel passes the flag on both start paths, and `mb_run` declares it in `parameters`.
 
-## Баг, починка, проверено ли
+## The bug, the fix, whether it was checked
 
-- **Баг** — `cmd_start` проверял только **активные** прогоны и писал по `<slug>.json` поверх всего;
-  завершённый и отменённый для неё не мешали. `.run/` не в git, поэтому запись исчезала бесследно.
-- **Починка** — отказ по занятому имени + явный `--reopen`, который сохраняет прежний файл рядом.
-- **Проверено** — 43 Python + 119 плагина зелёные (`source: executed`); три мутации (убрать
-  переименование, убрать флаг у кнопки, убрать флаг из argv панели) каждая роняет свой тест; сквозной
-  обход через обработчик `mb-gate`: «В работу» → успех, повтор → отказ, «Ещё раз» → успех и два файла,
-  сохранённая запись `cancelled`.
+- **The bug** — `cmd_start` checked only **active** runs and wrote to `<slug>.json` over everything;
+  a finished and a cancelled one did not get in its way. `.run/` is not in git, so the record vanished without a trace.
+- **The fix** — a refusal on a taken name + an explicit `--reopen`, which keeps the previous file alongside.
+- **Checked** — 43 Python + 119 plugin green (`source: executed`); three mutations (remove
+  the rename, remove the flag from the button, remove the flag from the panel's argv) each fail their test; an end-to-end
+  pass through the `mb-gate` handler: "Take into work" → success, a repeat → a refusal, "Once more" → success and two files,
+  the saved record `cancelled`.
 
-## План против реальности
+## Plan vs. reality
 
-План («отказ, повтор — под другим названием») **был неверным по существу**, и это выяснилось на
-первом же ревью: панель стартует пункт по заголовку, другого названия она не предлагает. Пришлось
-пересматривать scope уже после правки — вместо «назовите иначе» появился `--reopen`, который ничего не
-теряет и выполним одним нажатием.
+The plan ("a refusal, the repeat — under another name") **was wrong in essence**, and this became clear at
+the very first review: the panel starts an item by its title, and it offers no other name. The scope had to
+be revised after the edit already — instead of "name it differently" came `--reopen`, which loses nothing
+and is workable in one press.
 
-## Что получилось хорошо
+## What went well
 
-- Ревьюер поймал не дефект кода, а **дефект замысла**: моя защита отрезала путь, ради которого панель
-  существует. Это дороже любой опечатки.
-- Тест, который лезет в само действие кнопки (обход дерева React), а не только в отрендеренный текст.
+- The reviewer caught not a defect of the code but **a defect of the design**: my guard cut off the path for which the panel
+  exists. That is more expensive than any typo.
+- A test that reaches into the button's action itself (walking the React tree), not only into the rendered text.
 
-## Что было тяжелее ожидаемого
+## What was harder than expected
 
-- Три раунда вместо одного: правка «отказ» → пересмотр scope → «отказ + reopen» → доработка панели.
-  Каждый раунд требовал перезаписать проверки, потому что менялся исполняемый код.
-- **Свои счётчики устаревали дважды**: запись задачи утверждала 117 тестов, когда их уже 119 —
-  поймал ревьюер третьего раунда. Записывать число, не перечитав прогон, — привычка, которая врёт.
+- Three rounds instead of one: the "refusal" edit → a scope revision → "refusal + reopen" → finishing the panel.
+  Every round required rewriting the checks, because the executable code changed.
+- **My own counters went stale twice**: the task record claimed 117 tests when there were already 119 —
+  the third-round reviewer caught it. Recording a number without re-reading the run is a habit that lies.
 
-## Уроки
+## Lessons
 
-См. `memory-bank/lessons.md` — добавлено два.
+See `memory-bank/lessons.md` — two added.
 
-## Улучшения процесса
+## Process improvements
 
-- После каждого раунда ревью перечитывать `scripts/test-all.sh` **и** сверять числа в записи задачи,
-  прежде чем отдавать гейт человеку. Один раз я отдал на приёмку дерево с устаревшими счётчиками.
-- Держать записи о статусе в одном месте: `tasks.md` остался «VAN complete → PLAN», пока прогон был в
-  ревью, и это заметил ревьюер.
+- After every review round re-read `scripts/test-all.sh` **and** reconcile the numbers in the task record
+  before handing the gate to the person. Once I handed over a tree with stale counters for acceptance.
+- Keep the status records in one place: `tasks.md` stayed at "VAN complete → PLAN" while the run was in
+  review, and the reviewer noticed that.
 
-## Технические улучшения / долги
+## Technical improvements / debt
 
-Только наблюдения с воспроизведением:
+Only observations with a reproduction:
 
-- **Парный ID обходит проверку паузы.** `- **TD-3 / TD-4**` даёт `item.id = "TD-3 / TD-4"`, `idOnly`
-  такой id не признаёт, и проверка «⏸ на паузе» не срабатывает — пункт, помеченный «нужно решение»,
-  стартует. Воспроизведено ревьюером через обработчик `mb-gate`; в HEAD байт-в-байт то же самое, то
-  есть дефект **предшествующий** этой задаче. В бэклог не заводил — нужно ваше решение, заводить ли.
-- **Падение между переименованием и записью** оставляет проект без `<slug>.json`: запись жива в
-  `<slug>.2.json`, но `status` скажет «нет активного прогона». Не теряет данных, но вводит в
-  заблуждение.
-- **Каталог `<slug>.2.json`** в `.run/` даёт необработанную `IsADirectoryError` вместо отказа.
-- **Кириллический заголовок** по-прежнему даёт slug `task`: `/start Продолжить работу` → `task.json`.
-  Теперь это отказ вместо тихой перезаписи, но имён по-прежнему нет.
+- **A paired ID bypasses the hold check.** `- **TD-3 / TD-4**` gives `item.id = "TD-3 / TD-4"`, `idOnly`
+  does not recognise such an id, and the "⏸ on hold" check does not fire — an item marked "needs a decision"
+  starts. Reproduced by the reviewer through the `mb-gate` handler; in HEAD it is the same byte-for-byte, that is,
+  the defect **precedes** this task. I did not file it in the backlog — your decision is needed on whether to file it.
+- **A crash between the rename and the write** leaves the project without `<slug>.json`: the record is alive in
+  `<slug>.2.json`, but `status` will say "no active run". It does not lose data, but it misleads.
+- **A directory `<slug>.2.json`** in `.run/` gives an unhandled `IsADirectoryError` instead of a refusal.
+- **A Cyrillic title** still gives the slug `task`: `/start Продолжить работу` ("Continue the work") → `task.json`.
+  Now this is a refusal instead of a silent overwrite, but there are still no names.
 
-## Идеи фич
+## Feature ideas
 
-- Название файла прогона как ключ повторного запуска не описано в `workflow.md § Policies` — стоит
-  записать это правило там, где описаны другие правила прогона.
+- The run filename as the key for a repeat start is not described in `workflow.md § Policies` — this rule is worth
+  recording where the other run rules are described.
 
-## Следующие шаги
+## Next steps
 
-`/mb-archive`: TD-008 в `## Closed`, локальный коммит; решить, заводить ли парный-ID дефект пунктом.
+`/mb-archive`: TD-008 into `## Closed`, a local commit; decide whether to file the paired-ID defect as an item.

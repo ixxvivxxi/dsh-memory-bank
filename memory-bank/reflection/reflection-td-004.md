@@ -1,81 +1,81 @@
-# Reflection: TD-004 — `--level -1` не разбирается в строке старта
+# Reflection: TD-004 — `--level -1` is not parsed in the start line
 
 **Task ID:** TD-004
 **Date:** 2026-12-07
-**Complexity:** Level 1 (режим прогона `task`, гейты пройдены)
+**Complexity:** Level 1 (the run mode `task`, the gates passed)
 
 ## Summary
 
-`start <задача> --level -1` в панели больше не проглатывает флаг: минус доходит до существующей
-проверки диапазона, и панель отвечает «уровень сложности — 1, 2, 3 или 4, а не -1» — в трёх
-написаниях (флаг в конце, в начале, `--level=-1`). Прогон не создаётся, агент не будится.
-Правка — один символ в шаблоне (`\d+` → `-?\d+`) плюс тесты; раннер и схема не менялись, потому что
-argparse уже отвергает отрицательный уровень.
+`start <task> --level -1` in the panel no longer swallows the flag: the minus reaches the existing
+range check, and the panel answers "the complexity level is 1, 2, 3 or 4, not -1" — in three
+spellings (the flag at the end, at the start, `--level=-1`). No run is created, the agent is not woken.
+The edit is one character in the pattern (`\d+` → `-?\d+`) plus tests; the runner and the schema did not change, because
+argparse already rejects a negative level.
 
-## Что было, что починил, проверено ли
+## What it was, what I fixed, whether it was checked
 
-- **Багу** — мимо шаблона `\d+` минус не проходил: уровень молча оставался 2, флаг оставался в
-  заголовке, а из заголовка латиницы и цифр получался slug **`level-1`**, которым и назывался прогон.
-- **Починка** — `(-?\d+)`; значение уходит в ту же проверку диапазона, что и `--level 9`.
-- **Проверено** — тестами (`host.test.mjs` 45 → 47), мутацией (убрать минус → падает ровно новый
-  тест), и сквозным прогоном через тот же обработчик `mb-gate`, который вызывает панель: три отказа,
-  ноль файлов, ноль пробуждений; `--level 3` — успех, `level: 3`, заголовок чистый.
+- **The bug** — the minus did not get past the `\d+` pattern: the level silently stayed 2, the flag stayed in
+  the title, and from the title's Latin letters and digits came the slug **`level-1`**, which is what the run was named.
+- **The fix** — `(-?\d+)`; the value goes into the same range check as `--level 9`.
+- **Checked** — by tests (`host.test.mjs` 45 → 47), by a mutation (remove the minus → exactly the new
+  test fails), and by an end-to-end run through the same `mb-gate` handler the panel calls: three refusals,
+  zero files, zero wake-ups; `--level 3` — success, `level: 3`, a clean title.
 
-## Плана против реальности
+## Plan vs. reality
 
-План и код сходятся после раунда ревью. Расхождение было одно: в плане я обещал «тот же шаблон при
-вырезании», а в первой версии оставил `\d+` с комментарием «минус сюда не доходит». Ревьюер верно
-сказал, что это верно только благодаря проверке 13 строк выше — код приведён к одной форме с чтением.
+The plan and the code agree after the review round. There was one divergence: in the plan I promised "the same pattern when
+cutting out", while in the first version I left `\d+` with the comment "the minus does not reach here". The reviewer rightly
+said that this is true only thanks to the check 13 lines above — the code is brought to one form with the parsing.
 
-## Что получилось хорошо
+## What went well
 
-- **Проверять, а не рассуждать.** Задача начиналась с того, что я не знал, о чём она (панель пишет в
-  прогон только `title`) — но воспроизведение через реальный обработчик ответило за минуту: симптом,
-  причина, три строки виновника.
-- **Мутация сразу показала границу правки:** у «вырезания» мутация не падала ни разу — значит там
-  нет кода, который можно проверить, и это стало поводом не защищать его дважды.
+- **Check rather than reason.** The task began with my not knowing what it was about (the panel writes only `title` into
+  the run) — but the reproduction through the real handler answered in a minute: the symptom,
+  the cause, the three guilty lines.
+- **The mutation immediately showed the edit's boundary:** the "cutting out" mutation never failed once — so there
+  is no code there that can be checked, and that became the reason not to guard it twice.
 
-## Что было тяжелее ожидаемого
+## What was harder than expected
 
-- **Своя же память.** При записи задачи я перезаписал `tasks.md` целиком и потерял таблицу
-  «Recently Completed» — 8 записей со ссылками на архивы. Поймал ревьюер, восстановил из git.
-  Это второй раз (первый — `backlog.md` при архивации `gate-subject`): полная перезапись файла памяти
-  стирает историю, которую никто не просил трогать.
-- **Гейт, которого не было.** Я написал «гейт открыт», проверив это глазами, а не `mb-run.py status`.
-  Пользователь увидел панель без кнопки и спросил «на какую кнопку нажимать». Утверждение о факте
-  без измерения — та же ошибка, что «проверено на экране» по памяти.
+- **My own memory.** While writing the task I overwrote `tasks.md` wholesale and lost the
+  "Recently Completed" table — 8 entries with links to the archives. The reviewer caught it, I restored it from git.
+  This is the second time (the first — `backlog.md` when archiving `gate-subject`): a full overwrite of a memory file
+  wipes history that nobody asked to touch.
+- **A gate that did not exist.** I wrote "the gate is open", having checked it by eye, not with `mb-run.py status`.
+  The user saw a panel with no button and asked "which button should I press". A statement of fact
+  without a measurement is the same mistake as "checked on the screen" from memory.
 
-## Уроки
+## Lessons
 
-См. `memory-bank/lessons.md` — добавлено три.
+See `memory-bank/lessons.md` — three added.
 
-## Улучшения процесса
+## Process improvements
 
-- **Страж на гейты.** Если в ответе написано «гейт открыт», это должно подтверждаться строкой
-  `GATE OPEN` из `mb-run.py status`, иначе ответ не считается отправленным. Сейчас держится только на
-  дисциплине.
-- **Запись задачи из панели теряет описание.** В файл прогона попадает только `title`; разбужденное
-  сообщение начинается с «Задача <title> взята в работу». В скрытом чате агент не видит, о чём задача.
-  Предлагаю завести TD (в этой задаче не исправлял).
+- **A guard on gates.** If the answer says "the gate is open", it must be confirmed by the
+  `GATE OPEN` line from `mb-run.py status`, otherwise the answer is not considered sent. Today it rests only on
+  discipline.
+- **The task record from the panel loses the description.** Only `title` lands in the run file; the wake-up
+  message begins with «Задача <title> взята в работу» ("Task <title> has been taken into work"). In a hidden chat the agent does not see what the task is about.
+  I suggest filing a TD (not fixed in this task).
 
-## Технические улучшения / долги
+## Technical improvements / debt
 
-Только наблюдения с командой:
+Only observations with a command:
 
-- **TD-007 (заведён этим ревью, воспроизведён).** Разбирается только **первый** `--level`:
-  `start Задача --level 4 --level -1` → уровень 4, title `"Задача --level -1"`, id `level-1` — тот же
-  симптом, другая причина (шаблон с `^|\s`, совпадение берётся первое).
-- **Не долг (проверено, намеренно):** вырезание флага без теста на минус — минус до него не доходит,
-  потому что отказ возвращается выше; код приведён к одной форме с чтением.
-- **Примечание ревью:** `dsh-plugin/README.md` — добавлено уточнение об отказе; отдельного теста на
-  README не заводил.
+- **TD-007 (filed by this review, reproduced).** Only the **first** `--level` is parsed:
+  `start Задача --level 4 --level -1` → level 4, title `"Задача --level -1"`, id `level-1` — the same
+  symptom, a different cause (a pattern with `^|\s`, the first match is taken).
+- **Not debt (checked, deliberate):** cutting out the flag without a test for the minus — the minus does not reach it,
+  because the refusal is returned above; the code is brought to one form with the parsing.
+- **A review note:** `dsh-plugin/README.md` — a clarification about the refusal was added; I did not write a separate test for
+  the README.
 
-## Идеи фич
+## Feature ideas
 
-- Поле `request` в файле прогона: хранить исходную строку/описание задачи, а не только `title` —
-  тогда агент в скрытом чате видит задачу без истории разговора.
+- A `request` field in the run file: store the task's original line/description, not just `title` —
+  then the agent in a hidden chat sees the task without the conversation history.
 
-## Следующие шаги
+## Next steps
 
-`/mb-archive`: закрыть TD-004 (перенести из `## Tech Debt` в `## Closed` с отметкой о коммите),
-локальный коммит.
+`/mb-archive`: close TD-004 (move it from `## Tech Debt` to `## Closed` with a note about the commit),
+a local commit.

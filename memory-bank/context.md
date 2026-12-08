@@ -1,25 +1,25 @@
-# Контекст
+# Context
 
-**Активная задача:** *(нет)* — конвейер идёт: следующий пункт берётся из бэклога.
+**Active task:** *(none)* — the pipeline runs on: the next item is taken from the backlog.
 
-## Что важно знать перед стартом
+## What is important to know before starting
 
-- Репозиторий — это сам плагин Memory Bank: скилы, машина состояний, схемы и DSH-плагин.
-- Правка Host-части (`dsh-plugin/index.js`) требует перезапуска DSH; Client (`client.js`) — F5.
-- `dsh-plugin` подключён симлинком (`~/.dsh/local-bundles/dsh-mb-run -> dsh-plugin`), поэтому правки
-  клиента уходят в живой DSH после перезагрузки страницы; в том числе при работе через субагента.
-- Тесты — единственный гейт: `scripts/test-all.sh` (43 Python + 119 плагина на конец `TD-008`).
-- **Проверка на экране.** У вкладки Memory Bank нет URL, но снять её можно хелпером плагина
-  `dsh-computer-use`: `python3 ~/.dsh/profiles/web/node_modules/dsh-computer-use/xw.py screenshot <path>`
-  (KDE Wayland portal), а двигать — `xw.py click <x> <y>`, `key <combo>`. Перед «экран недоступен»
-  пробовать этот путь; разрешение спрашивать по-прежнему.
-- `mb-run.py start`: проект принимается до и после подкоманды, `--title` обязателен. Старая форма молча
-  выходила с кодом 0, не записав прогон.
-- Чужой JSON в `memory-bank/.run/` валит `status`/панель целиком — вердикты ревьюера писать вне `.run/`
+- The repository is the Memory Bank plugin itself: the skills, the state machine, the schemas and the DSH plugin.
+- Editing the Host part (`dsh-plugin/index.js`) requires restarting DSH; the Client (`client.js`) — F5.
+- `dsh-plugin` is connected by a symlink (`~/.dsh/local-bundles/dsh-mb-run -> dsh-plugin`), so client edits
+  reach a live DSH after a page reload; including when working through a subagent.
+- Tests are the only gate: `scripts/test-all.sh` (43 Python + 119 plugin at the end of `TD-008`).
+- **Verification on screen.** The Memory Bank tab has no URL, but it can be captured with the `dsh-computer-use`
+  plugin helper: `python3 ~/.dsh/profiles/web/node_modules/dsh-computer-use/xw.py screenshot <path>`
+  (KDE Wayland portal), and driven with `xw.py click <x> <y>`, `key <combo>`. Before saying "the screen is unreachable"
+  try this path; still ask for permission.
+- `mb-run.py start`: the project is accepted before and after the subcommand, `--title` is required. The old form silently
+  exited with code 0 without writing a run.
+- Foreign JSON in `memory-bank/.run/` breaks `status`/the panel entirely — write reviewer verdicts outside `.run/`
   (`TD-005`).
-- **Имя файла прогона теперь несущее:** `start` отказывает, если файл занят, а `--reopen` сохраняет
-  предыдущую запись как `<slug>.<n>.json`. Панель передаёт `--reopen` в обоих путях старта.
-- Записывать проверки в прогон — только через `mb-run.py check`, иначе `done --stage checks` откажет.
-- `mb-run.py done` переводит прогон сразу в `done`, поэтому ARCHIVE идёт после закрытия прогона.
-- Многострочные правки файлов делать по индексам строк с проверкой (`grep` + `node --check`): `str.replace`
-  в этой задаче дважды тихо не срабатывал и один раз вырезал строку.
+- **The run filename is load-bearing now:** `start` refuses if the file is taken, and `--reopen` keeps
+  the previous record as `<slug>.<n>.json`. The panel passes `--reopen` on both start paths.
+- Record checks into the run only through `mb-run.py check`, otherwise `done --stage checks` will refuse.
+- `mb-run.py done` moves the run straight to `done`, so ARCHIVE comes after the run is closed.
+- Make multi-line file edits by line indices with verification (`grep` + `node --check`): `str.replace`
+  silently failed twice in that task and cut a line once.

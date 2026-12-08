@@ -1,360 +1,359 @@
-# Memory Bank — адаптер проекта
+# Memory Bank — project adapter
 
-Этот файл — **единственное место, где живут проектные особенности** флоу Memory Bank. Канонические
-процедуры этапов лежат в `.agents/skills/mb-*/SKILL.md` (общий плагин `memory-bank`) и намеренно не
-содержат имён файлов памяти, команд тестов, портов и политик — они берут их отсюда.
+This file is the **only place where the project's specifics live** in the Memory Bank flow. The canonical
+stage procedures live in `.agents/skills/mb-*/SKILL.md` (the shared `memory-bank` plugin) and deliberately
+contain no memory filenames, test commands, ports or policies — they take them from here.
 
-**При конфликте этот документ и `AGENTS.md` побеждают процедуру скила.** Примеры путей и команд внутри
-скилов — иллюстрации, а не требования.
+**On a conflict, this document and `AGENTS.md` win over the skill procedure.** The example paths and commands inside
+the skills are illustrations, not requirements.
 
-Существующий `memory-bank/` — единственное состояние задачи. Историю, backlog и незавершённые изменения
-не сбрасывать.
+The existing `memory-bank/` is the only task state. Do not reset the history, the backlog or unfinished changes.
 
 ---
 
-## Вызов и переходы
+## Invocation and transitions
 
-Пиши в чат `/mb-van описание задачи`, затем нужный этап. Если GUI перехватывает slash-команду, используй
-`mb-van описание задачи`, `mb-plan` и т. д. Это запросы агенту, а не обещание регистрации команд
-интерфейсом. Старые имена без `mb-` (`/van`, `/plan`, `/build`) **не** являются алиасами Memory Bank.
+Write `/mb-van task description` in the chat, then the stage you need. If the GUI intercepts the slash command, use
+`mb-van task description`, `mb-plan`, and so on. These are requests to the agent, not a promise that the interface
+registers commands. The old names without `mb-` (`/van`, `/plan`, `/build`) are **not** Memory Bank aliases.
 
-| Команда | Процедура | Результат / следующий этап |
-|---------|-----------|---------------------------|
-| `mb-van <описание / ID / путь>` | [VAN](../.agents/skills/mb-van/SKILL.md) | Переименовать чат (шаг 0.0), исследовать код, уточнить блокеры, записать задачу и сложность 1–4. |
-| `mb-van` без аргумента | [VAN](../.agents/skills/mb-van/SKILL.md) | Только показать backlog, не начинать задачу. |
-| `mb-plan` | [PLAN](../.agents/skills/mb-plan/SKILL.md) | План, файлы, проверки, критерии, риски. Нерешённые проектные вопросы → CREATIVE, иначе BUILD. |
-| `mb-creative` | [CREATIVE](../.agents/skills/mb-creative/SKILL.md) | Варианты, выбор, документированное решение; далее BUILD. |
-| `mb-build` | [BUILD](../.agents/skills/mb-build/SKILL.md) | Реализация и реальные проверки с гейтами между фазами; далее REVIEW. |
-| `mb-review` | [REVIEW](../.agents/skills/mb-review/SKILL.md) | Независимый ревьюер читает дифф и выносит вердикт по `schemas/review.schema.json`; блокеры возвращают в BUILD. |
-| `mb-go <описание / ID>` | [GO](../.agents/skills/mb-go/SKILL.md) | Один вход: сам определяет режим и ведёт маршрут автономно до первого настоящего решения (гейта). |
-| `mb-reflect` | [REFLECT](../.agents/skills/mb-reflect/SKILL.md) | Ретроспектива завершённой реализации; далее ARCHIVE. |
-| `mb-archive` | [ARCHIVE](../.agents/skills/mb-archive/SKILL.md) | Архив, закрытие исходного пункта, сбор TD/FI, сброс завершённой задачи, **обязательный локальный коммит**, не push. |
-| `mb-focus` | [FOCUS](../.agents/skills/mb-focus/SKILL.md) | Read-only: текущий фокус или рекомендация следующего шага. |
-| `mb-remaining` | [REMAINING](../.agents/skills/mb-remaining/SKILL.md) | Read-only: полная инвентаризация всего открытого. |
-| `mb-feature` | [FEATURE](../.agents/skills/mb-feature/SKILL.md) | Явно запрошенный UI-цикл: оценка → реализация → проверки → браузер → документация. |
-| `mb-autopilot <scope>` | [AUTOPILOT](../.agents/skills/mb-autopilot/SKILL.md) | Явно запрошенный автономный прогон очереди. |
+| Command | Procedure | Result / next stage |
+|---------|-----------|---------------------|
+| `mb-van <description / ID / path>` | [VAN](../.agents/skills/mb-van/SKILL.md) | Rename the chat (step 0.0), research the code, clarify blockers, record the task and complexity 1–4. |
+| `mb-van` with no argument | [VAN](../.agents/skills/mb-van/SKILL.md) | Only show the backlog, do not start a task. |
+| `mb-plan` | [PLAN](../.agents/skills/mb-plan/SKILL.md) | Plan, files, checks, criteria, risks. Unresolved project questions → CREATIVE, otherwise BUILD. |
+| `mb-creative` | [CREATIVE](../.agents/skills/mb-creative/SKILL.md) | Options, a choice, a documented decision; then BUILD. |
+| `mb-build` | [BUILD](../.agents/skills/mb-build/SKILL.md) | Implementation and real checks with gates between phases; then REVIEW. |
+| `mb-review` | [REVIEW](../.agents/skills/mb-review/SKILL.md) | An independent reviewer reads the diff and returns a verdict per `schemas/review.schema.json`; blockers send it back to BUILD. |
+| `mb-go <description / ID>` | [GO](../.agents/skills/mb-go/SKILL.md) | One entry point: picks the mode itself and drives the route autonomously up to the first real decision (gate). |
+| `mb-reflect` | [REFLECT](../.agents/skills/mb-reflect/SKILL.md) | Retrospective on the finished implementation; then ARCHIVE. |
+| `mb-archive` | [ARCHIVE](../.agents/skills/mb-archive/SKILL.md) | Archive, closing the source item, harvesting TD/FI, resetting the finished task, **a mandatory local commit**, no push. |
+| `mb-focus` | [FOCUS](../.agents/skills/mb-focus/SKILL.md) | Read-only: the current focus, or a recommendation for the next step. |
+| `mb-remaining` | [REMAINING](../.agents/skills/mb-remaining/SKILL.md) | Read-only: a full inventory of everything open. |
+| `mb-feature` | [FEATURE](../.agents/skills/mb-feature/SKILL.md) | An explicitly requested UI cycle: assessment → implementation → checks → browser → documentation. |
+| `mb-autopilot <scope>` | [AUTOPILOT](../.agents/skills/mb-autopilot/SKILL.md) | An explicitly requested autonomous run of a queue. |
 
-По умолчанию выполнять **только запрошенный этап** и заканчивать рекомендацией следующей команды. Полный
-цикл — по явному запросу, в том числе `mb-feature`/`mb-autopilot`. Названия этапов и статусы
-(`VAN complete`, `PLAN complete`, `BUILD complete`, …) не переименовываются. Новую задачу не записывать
-поверх незавершённой без согласования.
+By default perform **only the requested stage** and finish with a recommendation of the next command. The full
+cycle is only on an explicit request, including `mb-feature`/`mb-autopilot`. Stage names and statuses
+(`VAN complete`, `PLAN complete`, `BUILD complete`, …) are not renamed. Do not record a new task
+over an unfinished one without agreement.
 
-**Маршрутизация по режиму** (режим выбирается в VAN, описан в § Modes ниже):
+**Routing by mode** (the mode is chosen in VAN and described in § Modes below):
 
-| Режим | Маршрут |
-|-------|---------|
-| `quick` | BUILD → CHECKS → REVIEW → done; плана и гейтов нет |
-| `bug` | VAN → PLAN → BUILD → CHECKS → REVIEW → REFLECT; гейтов нет |
+| Mode | Route |
+|-------|-------|
+| `quick` | BUILD → CHECKS → REVIEW → done; no plan and no gates |
+| `bug` | VAN → PLAN → BUILD → CHECKS → REVIEW → REFLECT; no gates |
 | `task` | VAN → PLAN → **GATE1** → BUILD → CHECKS → REVIEW → **GATE2** → REFLECT → ARCHIVE |
 | `epic` | VAN → PLAN → CREATIVE → **GATE1** → BUILD → CHECKS → REVIEW → **GATE2** → REFLECT → ARCHIVE |
-| `refactor` | VAN → PLAN → BUILD → CHECKS → REVIEW → **GATE2** → REFLECT; тесты зелёные до и после |
-| `review` | только READ-ONLY ревью существующей ветки |
+| `refactor` | VAN → PLAN → BUILD → CHECKS → REVIEW → **GATE2** → REFLECT; tests green before and after |
+| `review` | only a READ-ONLY review of an existing branch |
 
-Состояние прогона живёт в `memory-bank/.run/<id>.json` и управляется `scripts/mb-run.py` из плагина
-memory-bank (`start` / `status` / `enter` / `done` / `gate` / `answer` / `review` / `lesson` / `finish`).
-Процедуры не пересчитывают маршрут по prose — они спрашивают `status`.
+The run state lives in `memory-bank/.run/<id>.json` and is managed by `scripts/mb-run.py` from the memory-bank
+plugin (`start` / `status` / `enter` / `done` / `gate` / `answer` / `review` / `lesson` / `finish`).
+Procedures do not recompute the route from prose — they ask `status`.
 
 ---
 
 ## Memory files
 
-<!-- Какие файлы состояния использует ЭТОТ проект. Скилы читают этот список, а не хардкод. -->
+<!-- Which state files THIS project uses. The skills read this list, not a hardcoded one. -->
 
-| Файл | Роль | Бюджет |
+| File | Role | Budget |
 |------|------|--------|
-| `memory-bank/tasks.md` | Активная задача: цель, единственный текущий этап/next, checklist, последние гейты, ссылки на детали | ≤150 коротких строк / 15 КиБ |
-| `memory-bank/context.md` | Только актуальные ограничения, блокеры, решения для следующего действия и ссылки. Не журнал выполнения | ≤60 коротких строк / 8 КиБ |
-| `memory-bank/backlog.md` | Открытые/закрытые TD/FI и модульные очереди; уникальность ID по всему файлу | — |
-| `memory-bank/lessons.md` | Устойчивые правила проекта, выученные на прошлых задачах. Пишет REFLECT, **читает VAN в полном объёме** | ≤40 пунктов; сверх — сливать и сокращать |
-| `memory-bank/.run/<id>.json` | Состояние прогона по `schemas/run.schema.json`. Пишет только `mb-run.py` | — |
+| `memory-bank/tasks.md` | Active task: goal, the single current stage/next, checklist, latest gates, links to details | ≤150 short lines / 15 KiB |
+| `memory-bank/context.md` | Only current constraints, blockers, decisions for the next action and links. Not an execution log | ≤60 short lines / 8 KiB |
+| `memory-bank/backlog.md` | Open/closed TD/FI and module queues; ID uniqueness across the whole file | — |
+| `memory-bank/lessons.md` | Durable project rules learned on past tasks. Written by REFLECT, **read by VAN in full** | ≤40 items; beyond that — merge and shorten |
+| `memory-bank/.run/<id>.json` | Run state per `schemas/run.schema.json`. Written only by `mb-run.py` | — |
 
-Дополнительные файлы этого проекта (перечислить реально существующие):
-<!-- например: progress.md, projectbrief.md, rules.md -->
+Additional files of this project (list the ones that actually exist):
+<!-- for example: progress.md, projectbrief.md, rules.md -->
 
-`creative/`, `reflection/`, `archive/` — решения, ретроспективы и завершённая история.
+`creative/`, `reflection/`, `archive/` — decisions, retrospectives and finished history.
 
-После изменяющего этапа обновлять задачу и контекст. Оперативный todo инструмента не заменяет файловую
-память. Не считать старые результаты проверок свежими. Исторические записи могут содержать старые
-названия команд и путей — это история, а не действующая маршрутизация.
+After a change-making stage update the task and the context. The tool's operational todo does not replace file-based
+memory. Do not treat old check results as fresh. Historical records may contain old
+command and path names — that is history, not current routing.
 
-### Порядок чтения
+### Reading order
 
-1. На старте читать только задачу и контекст (+ постоянные правила проекта, если они есть). Затем
-   процедуру запрошенного этапа и только связанные с активной задачей разделы плана/creative.
-   **Не читать все creative/reflection/archive по glob.**
-2. Backlog искать по ID/теме через `grep` и читать найденный диапазон, а не весь файл ради одного пункта.
-3. При росте файла вынести подробности в документ задачи и оставить ссылку. Размер в байтах важнее числа
-   строк с длинными таблицами.
-4. **Один факт — один владелец:** scope/checklist в задаче; runtime-ограничения в контексте; подробности в
-   плане/creative; завершённая история в archive. Не копировать большие описания и логи между файлами.
-5. При смене этапа **заменить** текущие status/next, а не дописывать альтернативную маршрутизацию.
-   В Recently Completed держать 5–10 записей только ID/датой/ссылкой; старые подробные записи сохранять
-   отдельно со ссылкой на историю.
-6. Перестройка Memory Bank не является REFLECT/ARCHIVE, не закрывает активную задачу, не разрешает
-   commit/push и не запускает проверки приложения сама по себе.
+1. On start read only the task and the context (+ the project's standing rules, if there are any). Then
+   the procedure of the requested stage and only the plan/creative sections related to the active task.
+   **Do not read every creative/reflection/archive by glob.**
+2. Look the backlog up by ID/topic with `grep` and read the range you found, not the whole file for one item.
+3. When a file grows, move the details into the task document and leave a link. Size in bytes matters more than the number of
+   lines when there are long tables.
+4. **One fact — one owner:** scope/checklist in the task; runtime constraints in the context; details in the
+   plan/creative; finished history in archive. Do not copy large descriptions and logs between files.
+5. When the stage changes, **replace** the current status/next rather than appending alternative routing.
+   Keep 5–10 entries in Recently Completed with only ID/date/link; keep old detailed entries
+   separately with a link to the history.
+6. Rebuilding the Memory Bank is not REFLECT/ARCHIVE, does not close the active task, does not authorise
+   commit/push and does not by itself run the application's checks.
 
 ---
 
 ## Modes
 
-<!-- Насколько строгим бывает прогон в ЭТОМ проекте. Процедура задаёт общие маршруты;
-     здесь — ваши границы. Одно значение на строку, цифрой или «нет». -->
+<!-- How strict a run can be in THIS project. The procedure defines the general routes;
+     here are your limits. One value per line, a number or yes/no. -->
 
-| Параметр | Значение | Смысл |
+| Parameter | Value | Meaning |
 |----------|----------|-------|
-| `quick_max_lines` | `120` | Правка в режиме `quick` без ревью, если дифф меньше этого числа строк. Больше — обычный `task` |
-| `review_rounds` | `2` | Сколько раундов ревью до решения человека: третий круг тех же замечаний значит, что неправ план |
-| `full_suite_before_accept` | `да` | Полный набор тестов прогоняется один раз перед приёмкой (гейт CHECKS) |
-| `quick_needs_acceptance_gate` | `нет` | Нужно ли `quick`-задаче подтверждение человека после ревью |
-| `mode_by_change` | `да` | Режим выбирается по тому, что задача меняет (см. `mb-van` § Step 4.5), а уровень только согласуется с ним. `нет` — оставить старое правило «уровень задаёт режим» |
-| `autonomous` | `да` | Прогоны идут с `--autonomous`: **нет GATE1/GATE2 как остановок**. Вопросы не запрещены — они собраны в начале. Во время реализации всё делается своими силами; найденное по дороге — отдельным пунктом бэклога. **Всегда** спрашивать за управление экраном |
-| `locale` | `system` | Язык рассуждений агента и UI панели: `system` (системная локаль), `ru`, `en`. Пусто = `system` |
-| `models.analyzer` | *(пусто)* | Модель для стадии `van` (анализ задачи): пусто = модель харнесса |
-| `models.planner` | *(пусто)* | Модель для стадии `plan` (план): пусто = модель харнесса |
-| `models.reviewer` | *(пусто)* | Модель для стадии `review` (ревью, делегируется субагенту): пусто = модель харнесса |
+| `quick_max_lines` | `120` | An edit in `quick` mode without review if the diff is smaller than this number of lines. More — a normal `task` |
+| `review_rounds` | `2` | How many review rounds before the person's decision: a third round of the same notes means the plan is wrong |
+| `full_suite_before_accept` | `yes` | The full test suite is run once before acceptance (the CHECKS gate) |
+| `quick_needs_acceptance_gate` | `no` | Whether a `quick` task needs the person's confirmation after review |
+| `mode_by_change` | `yes` | The mode is chosen by what the task changes (see `mb-van` § Step 4.5), and the level is only agreed with it. `no` — keep the old rule "the level sets the mode" |
+| `autonomous` | `yes` | Runs go with `--autonomous`: **no GATE1/GATE2 as stops**. Questions are not forbidden — they are gathered at the start. During implementation everything is done with your own means; anything found along the way — a separate backlog item. **Always** ask about controlling the screen |
+| `locale` | `system` | The language of the agent's reasoning and of the panel UI: `system` (system locale), `ru`, `en`. Empty = `system` |
+| `models.analyzer` | *(empty)* | The model for the `van` stage (task analysis): empty = the harness model |
+| `models.planner` | *(empty)* | The model for the `plan` stage (plan): empty = the harness model |
+| `models.reviewer` | *(empty)* | The model for the `review` stage (review, delegated to a subagent): empty = the harness model |
 
 ## Review
-| `mode_by_change` | `да` | Режим выбирается по тому, что задача меняет (см. `mb-van` § Step 4.5), а уровень только согласуется с ним. `нет` — оставить старое правило «уровень задаёт режим» |
-| `autonomous` | `да` | Прогоны идут с `--autonomous`: **нет GATE1/GATE2 как остановок**. Вопросы не запрещены — они собраны в начале: если задача допускает два прочтения или решение за человеком, спросить **до** реализации, одним списком, пока он рядом. Гейты, если случились, закрываются `answer --by agent` с причиной. Во время реализации всё делается своими силами, а найденное по дороге — отдельным пунктом бэклога. Спросить посреди реализации — только когда без ответа нельзя двигаться (неоднозначность, необратимое действие, данные не наши). **Всегда** спрашивать за управление экраном (см. § Checks) — экран занят человеком |
+| `mode_by_change` | `yes` | The mode is chosen by what the task changes (see `mb-van` § Step 4.5), and the level is only agreed with it. `no` — keep the old rule "the level sets the mode" |
+| `autonomous` | `yes` | Runs go with `--autonomous`: **no GATE1/GATE2 as stops**. Questions are not forbidden — they are gathered at the start: if a task allows two readings or a decision belongs to the person, ask **before** implementation, in one list, while they are around. Gates, if they do happen, are closed with `answer --by agent` with a reason. During implementation everything is done with your own means, and anything found along the way — a separate backlog item. Asking in the middle of implementation — only when you cannot move without an answer (ambiguity, an irreversible action, data that is not ours). **Always** ask about controlling the screen (see § Checks) — the screen is occupied by the person |
 
 ## Review
 
-- Обычный ревьюер: отдельный субагент, **не тот, кто писал код**. Своё ревью вместо независимого
-  допустимо только для правки, которую доказывает мутация (убрать защиту — тест падает), и это
-  пишется в записи ревью.
-- Ревьюер получает `git diff` и файл прогона, работает в отдельном контексте и **пишет вердикт в
-  `/tmp/`, а не в `memory-bank/.run/`**: тот каталог — рабочий, чужой JSON в нём раньше валил статус.
+- The usual reviewer: a separate subagent, **not the one who wrote the code**. One's own review in place of an independent
+  one is acceptable only for an edit that a mutation proves (remove the guard — the test fails), and this is
+  written into the review record.
+- The reviewer receives the `git diff` and the run file, works in a separate context and **writes the verdict to
+  `/tmp/`, not to `memory-bank/.run/`**: that directory is live, and a foreign JSON in it used to break the status.
 
-**Блокирует обязательно** (проверено двумя раундами ревью на `panel-sync`):
+**Blocking without exception** (verified by two review rounds on `panel-sync`):
 
-- **Утверждение о поведении, которого никто не наблюдал.** «Сделано», если это видно только в коде.
-- **Тест, который не может упасть.** Тест на вынесенный helper вместо самого эффекта, тест с
-  `assert.ok(true)`, тест, зелёный при откате правки. Мутация или внешний зонд — обязательны.
-- **Ветка ошибки, которая молча гасит отказ** (проглатывание исключения, залипание состояния).
-- **Расхождение источника и отображения**: панель показывает не тот прогон, на который смотрит
-  проверка; поиск артефакта по имени, не совпадающему с данными.
-- Правка данных завершённого прогона или чужой задачи; запись в `.run/` мимо `mb-run.py`.
+- **A claim about behaviour that nobody observed.** "Done", if that is visible only in the code.
+- **A test that cannot fail.** A test of an extracted helper instead of the effect itself, a test with
+  `assert.ok(true)`, a test that is green when the edit is reverted. A mutation or an external probe is mandatory.
+- **An error path that silently swallows the refusal** (a swallowed exception, a stuck state).
+- **A divergence between the source and the display**: the panel shows a different run from the one the
+  check looks at; an artifact looked up by a name that does not match the data.
+- Editing the data of a finished run or of someone else's task; writing to `.run/` bypassing `mb-run.py`.
 
-**Не блокирует (в `notes`):**
+**Not blocking (in `notes`):**
 
-- Стиль, порядок импортов, формулировки; дублирование выражения в двух местах, если оно согласовано
-  (при расхождении — уже блокер).
-- Стоимость без замеров; отсутствие проверки на экране, если она записана как пропущенная с причиной.
-- Уже существующее поведение вне диффа — заводится пунктом бэклога, а не блокирует эту задачу.
+- Style, import order, wording; a duplicate expression in two places if it is agreed
+  (a divergence is already a blocker).
+- Cost without measurements; the absence of an on-screen check if it is recorded as skipped with a reason.
+- Behaviour that already existed outside the diff — it is filed as a backlog item rather than blocking this task.
 
 ## Environment
 
-<!-- Как поднимается приложение, какие порты, что уже может быть запущено. -->
+<!-- How the application is started, which ports, what may already be running. -->
 
-- Запуск: тесты — `scripts/test-all.sh`; живого приложения у репозитория нет
-- Плагин работает внутри DSH: правки Host требуют перезапуска, Client — перезагрузки страницы
-- Node ≥ 22 (тесты плагина используют `node --test`), Python ≥ 3.10 (`mb-run.py`)
-- Симлинки: `scripts/install.sh .` подключает скилы к самому репозиторию
+- Start: the tests — `scripts/test-all.sh`; the repository has no live application
+- The plugin works inside DSH: Host edits require a restart, Client edits — a page reload
+- Node ≥ 22 (the plugin tests use `node --test`), Python ≥ 3.10 (`mb-run.py`)
+- Symlinks: `scripts/install.sh .` connects the skills to the repository itself
 
 ## Checks
 
-| Область | Команда | Гейт |
+| Area | Command | Gate |
 |---------|---------|------|
-| Всё | `scripts/test-all.sh` | обязателен: машина состояний + плагин |
-| Машина состояний | `python3 scripts/test-mb-run.py` | после правки `scripts/mb-run.py` |
-| Плагин (Host + Client) | `cd dsh-plugin && node --test test/*.test.mjs` | после правки `dsh-plugin/` |
-| Схемы | `python3 -c "import json;json.load(open('schemas/run.schema.json'))"` | при правке схем |
-| Скилы | `scripts/install.sh --check <проект>` | расхождение симлинков или прав 600 |
-| Backlog проектов | `python3 scripts/check-backlog.py <проект>` | при правке правил backlog |
+| Everything | `scripts/test-all.sh` | mandatory: the state machine + the plugin |
+| The state machine | `python3 scripts/test-mb-run.py` | after editing `scripts/mb-run.py` |
+| The plugin (Host + Client) | `cd dsh-plugin && node --test test/*.test.mjs` | after editing `dsh-plugin/` |
+| The schemas | `python3 -c "import json;json.load(open('schemas/run.schema.json'))"` | when editing schemas |
+| The skills | `scripts/install.sh --check <project>` | divergent symlinks or 600 permissions |
+| Project backlogs | `python3 scripts/check-backlog.py <project>` | when editing the backlog rules |
 
-**Перед пушем:** `git grep -nE "91\.201|id_ed25519|ghp_" $(git rev-list --all)` — репозиторий
-публикуется в `ixxvivxxi/memory-bank`, инфраструктурных данных в истории быть не должно.
+**Before a push:** `git grep -nE "91\.201|id_ed25519|ghp_" $(git rev-list --all)` — the repository is
+published to `ixxvivxxi/memory-bank`, and infrastructure data must not be in the history.
 
-**Проверка «через точку входа»:** плагин проверяется в живом DSH (вкладка Memory Bank), а не только
-рендер-тестами — `dsh-plugin/test/COVERAGE.md` перечисляет, что тестами не покрыто.
+**A check "through the entry point":** the plugin is checked in a live DSH (the Memory Bank tab), not only with
+render tests — `dsh-plugin/test/COVERAGE.md` lists what is not covered by tests.
 
-**Проверка на экране (`computer_*`).** В харнессе стоит плагин `dsh-computer-use`
-(`~/projects/dsh-computer-use`). Триазу инструментов целиком задаёт BUILD § Step 5.0 — здесь только факт
-этого проекта: у вкладки Memory Bank **нет URL** (она живёт внутри DSH), поэтому браузерный драйвер до
-неё не дотягивается ни при каких обстоятельствах. Одно следствие, и оно про **доступность инструмента, а
-не про разрешение**: на этой панели вопрос «Playwright или комп» не решается, потому что Playwright не
-вариант. Разрешения это не даёт — спрашивать всё равно (ниже).
+**Verification on screen (`computer_*`).** The `dsh-computer-use` plugin is installed in the harness
+(`~/projects/dsh-computer-use`). The whole instrument triage is defined by BUILD § Step 5.0 — here only the fact
+of this project: the Memory Bank tab **has no URL** (it lives inside DSH), so a browser driver cannot reach it
+under any circumstances. One consequence, and it is about the **availability of the instrument, not
+about permission**: on this panel the question "Playwright or the computer" is not decided, because Playwright is not
+an option. That grants no permission — still ask (below).
 
-Живые данные: у вкладки их нет — она читает `memory-bank/.run/*.json` проекта этого разговора, то есть
-ровно те прогоны, что уже есть. Локальная копия и общий стенд здесь неприменимы; на реальных данных
-проверяются проекты, где панель подключена.
+Live data: the tab has none — it reads `memory-bank/.run/*.json` of this conversation's project, that is,
+exactly the runs that already exist. A local copy and a shared stand are not applicable here; real data is
+checked in the projects where the panel is connected.
 
-**Экран проверяется по DOM, а не по кадру.** Панель — веб-страница внутри Chromium, и у этого
-Chromium можно открыть отладочный порт. Тогда вопрос «есть ли на экране строка X» перестаёт быть
-догадкой по обрезанному снимку:
+**Check the screen through the DOM, not through a frame.** The panel is a web page inside Chromium, and that
+Chromium's debug port can be opened. Then the question "is line X on the screen" stops being
+a guess from a cropped screenshot:
 
 ```bash
 google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.chrome-mcp" \
   --no-first-run --no-default-browser-check http://127.0.0.1:3080
 ```
 
-- `curl 127.0.0.1:9222/json` — страницы и их `webSocketDebuggerUrl`;
-- через WebSocket: `Runtime.evaluate` с `returnByValue` читает `document` страницы, её `fetch` и
-  консоль;
-- **нажимать — по элементу, а не по координате**: найти кнопку по тексту, проверить
-  `getBoundingClientRect()` (видима, размер > 0), затем `element.click()`. Это и есть поведение
-  пользователя: «кнопка нашлась, была на экране, нажалась, состояние изменилось».
+- `curl 127.0.0.1:9222/json` — the pages and their `webSocketDebuggerUrl`;
+- over the WebSocket: `Runtime.evaluate` with `returnByValue` reads the page's `document`, its `fetch` and
+  the console;
+- **press on an element, not on a coordinate**: find the button by its text, check
+  `getBoundingClientRect()` (visible, size > 0), then `element.click()`. That is the user's
+  behaviour: "the button was found, was on the screen, was pressed, the state changed".
 
-Правило проверки:
+The verification rule:
 
-| Что проверяем | Инструмент |
+| What we check | Instrument |
 |---|---|
-| Есть ли строка, тексты, состояние, ответ на действие | **DOM через CDP** |
-| Цвет, перенос строки, отступы, вёрстка в узкой панели | снимок (`xw.py screenshot`) |
-| Клик по элементу в панели | CDP (`element.click()` по тексту) |
-| Нативное окно, диалог, другое приложение | снимок и ввод через `dsh-computer-use` |
+| Whether the line, the texts, the state, the answer to an action exist | **the DOM through CDP** |
+| Colour, line wrapping, spacing, layout in a narrow panel | a screenshot (`xw.py screenshot`) |
+| A click on an element in the panel | CDP (`element.click()` by text) |
+| A native window, a dialog, another application | a screenshot and input through `dsh-computer-use` |
 
-- **Кадр — для вида, DOM — для факта.** Три раза подряд вывод по обрезанному снимку («блока нет»,
-  «панель не отрисована», «кнопки нет») был опровергнут одним `querySelector`. Сначала спросить DOM,
-  потом смотреть глазами.
-- Координаты (если всё же нужны) — `screen_xy = region_xy + image_xy * scale_xy`; клик по обрезанному
-  кадру без пересчёта смещения — источник промахов.
-- Профиль `~/.chrome-mcp` — чистый: в нём нет сессий человека. Разговор и вкладку он не помнит, их
-  открывает человек; не переключать его окно на другие вкладки и не вводить пароли.
-- Подключение к уже открытому браузеру проверки не является: **разрешение на управление экраном всё
-  равно спрашивается** перед первым действием в разговоре.
+- **The frame — for the look, the DOM — for the fact.** Three times in a row a conclusion from a cropped screenshot ("there is no block",
+  "the panel is not rendered", "there is no button") was disproved by a single `querySelector`. Ask the DOM first,
+  then look with your eyes.
+- Coordinates (if they are still needed) — `screen_xy = region_xy + image_xy * scale_xy`; a click on a cropped
+  frame without recalculating the offset is a source of misses.
+- The `~/.chrome-mcp` profile is clean: it has no sessions of the person. It does not remember the conversation or the tab; the person
+  opens them; do not switch its window to other tabs and do not enter passwords.
+- Connecting to an already open browser is not a check: **permission to control the screen is still
+  asked** before the first action in a conversation.
 
-Правила — в [mb-build](../.agents/skills/mb-build/SKILL.md) § Step 5 «Desktop control», здесь только
-местная специфика:
+The rules are in [mb-build](../.agents/skills/mb-build/SKILL.md) § Step 5 "Desktop control"; here only the
+local specifics:
 
-- **Спрашивать перед первым действием в каждом разговоре.** «Штатный инструмент» здесь означает «тот,
-  которым этот экран вообще можно посмотреть», а не «разрешено без спроса». Ничего в этом адаптере не
-  снимает вопрос.
-- Координаты — `screen_xy = region_xy + image_xy * scale_xy`. Панель узкая, снимать её лучше по области,
-  поэтому смещение области важнее, чем при снимке всего экрана.
-- Снимок после действия — доказательство, как скриншот браузера в Вебе.
-- На Wayland композитор сам спросит разрешение на управление вводом. Инструмент вернёт «ждёт
-  подтверждения», пока человек не ответил: остановиться, сказать об этом и не нажимать «разрешить»
-  самому. Один раз согласовав, портал хранит токен — следующие прогоны начинаются без диалога.
-- Отказ, молчание или отсутствие инструментов — визуальная проверка **пропущена с причиной** в файле
-  задачи. Молча выдавать это за проверенное нельзя.
+- **Ask before the first action in every conversation.** "The standard instrument" here means "the one
+  with which this screen can be viewed at all", not "allowed without asking". Nothing in this adapter
+  lifts the question.
+- Coordinates — `screen_xy = region_xy + image_xy * scale_xy`. The panel is narrow, and it is better to capture it by region,
+  so the region's offset matters more than with a full-screen screenshot.
+- A screenshot after the action is the evidence, like a browser screenshot on the Web.
+- On Wayland the compositor itself asks for permission to control input. The tool returns "waiting for
+  confirmation" until the person answers: stop, say so, and do not press "allow"
+  yourself. Having agreed once, the portal keeps a token — the following runs start without a dialog.
+- A refusal, silence or missing tools — the visual check is **skipped with a reason** in the task
+  file. You must not pass it off as verified in silence.
 
 ## Layout
 
-| Слой | Путь |
+| Layer | Path |
 |------|------|
-| Процедуры этапов | `skills/mb-*/SKILL.md` (симлинки в `.agents/skills/`) |
-| Машина состояний | `scripts/mb-run.py` |
-| Схемы состояния и вердикта | `schemas/` |
-| Плагин DSH (Host) | `dsh-plugin/index.js` |
-| Плагин DSH (Client) | `dsh-plugin/client.js` |
-| Тесты плагина | `dsh-plugin/test/` |
-| Шаблон и эталоны адаптеров | `templates/` (`templates/adapters/` в репозиторий не входит) |
+| Stage procedures | `skills/mb-*/SKILL.md` (symlinks in `.agents/skills/`) |
+| State machine | `scripts/mb-run.py` |
+| State and verdict schemas | `schemas/` |
+| The DSH plugin (Host) | `dsh-plugin/index.js` |
+| The DSH plugin (Client) | `dsh-plugin/client.js` |
+| Plugin tests | `dsh-plugin/test/` |
+| The adapter template and references | `templates/` (`templates/adapters/` is not part of the repository) |
 
 ## Policies
 
-### Политика схемы БД
-Схем нет. Формат состояния меняется только через `schemas/run.schema.json` с повышением `version`;
-читатель обязан отказаться от неизвестной версии, а не угадывать поля.
+### DB schema policy
+There are no schemas. The state format changes only through `schemas/run.schema.json` with a `version` bump;
+the reader must refuse an unknown version rather than guess the fields.
 
-### Дизайн / Figma
-<!-- one of: none | code-first (sync после реализации) | hold (пауза, долг копится в backlog On Hold) -->
-Статус: **code-first**. Дизайн панели — код (`dsh-plugin/client.js`), токены берутся из темы DSH.
-Источник истины по дизайну: тема DSH (`--dsw-alias-*`); свои цвета не заводить.
+### Design / Figma
+<!-- one of: none | code-first (sync after implementation) | hold (paused, debt accumulates in backlog On Hold) -->
+Status: **code-first**. The panel's design is the code (`dsh-plugin/client.js`), the tokens are taken from the DSH theme.
+Design source of truth: the DSH theme (`--dsw-alias-*`); do not introduce your own colours.
 
-### Дизайн / OpenPencil
+### Design / OpenPencil
 
-<!-- Процедура: mb-design. Файлы .fig/.pen в репозитории, CLI openpencil, без живого приложения. -->
-Статус: **none** — файлов `.fig`/`.pen` в репозитории нет; `mb-design` не вызывается.
-Единственный источник вида панели — `dsh-plugin/client.js` (`STYLES`) и токены темы DSH.
+<!-- Procedure: mb-design. .fig/.pen files in the repository, the openpencil CLI, no live application. -->
+Status: **none** — there are no `.fig`/`.pen` files in the repository; `mb-design` is not invoked.
+The only source of the panel's appearance is `dsh-plugin/client.js` (`STYLES`) and the DSH theme tokens.
 
-Где лежат файлы: нет.
-CLI: нет.
-Проверки: не применимо.
-Сверка реализации с дизайном: не применима — сверять не с чем; вид проверяется на живом DSH
-(§ Checks, «Экран проверяется по DOM»).
+Where the files live: none.
+CLI: none.
+Checks: not applicable.
+Reconciling the implementation with the design: not applicable — there is nothing to compare against; the appearance is checked on a live DSH
+(§ Checks, "Check the screen through the DOM").
 
-**Не** копировать сгенерированный `-f html`/`-f jsx` в проект как компонент: это материал для чтения
-структуры и токенов (mb-design Job A). Если у проекта есть свой файл токенов, сравнивать с ним, а не
-заменять.
+**Do not** copy the generated `-f html`/`-f jsx` into the project as a component: it is material for reading
+the structure and the tokens (mb-design Job A). If the project has its own token file, compare against it rather than
+replace it.
 
-### Коммиты
-- Формат: Conventional Commits, scope по области: `dsh-plugin`, `skills`, `scripts`, `docs`
-- Ветки: `feat/memory-bank/...` для работы над набором
-- Ключи тикетов в коде не писать
-- Push — только по явному запросу. Remote: `github.com:ixxvivxxi/memory-bank` (приватный)
+### Commits
+- Format: Conventional Commits, scope by area: `dsh-plugin`, `skills`, `scripts`, `docs`
+- Branches: `feat/memory-bank/...` for work on the set
+- Do not write ticket keys in the code
+- Push — only on an explicit request. Remote: `github.com:ixxvivxxi/memory-bank` (private)
 
-### Changelog / история релизов
-Цель: `CHANGELOG.md` не ведётся; история — в git и `docs/`
+### Changelog / release history
+Target: `CHANGELOG.md` is not maintained; the history is in git and `docs/`
 
-### Под-процедуры, обязательные к загрузке
-<!-- Скилы, которые BUILD/FEATURE обязаны реально загрузить перед написанием кода/тестов. -->
-- Компоненты: нет (React-разметка плагина — функция `h`, без JSX)
-- Тесты: `dsh-plugin/test/COVERAGE.md` — что покрыто и что нет
-- Прочее: `design-system` перед правкой вида панели
+### Sub-procedures that must be loaded
+<!-- Skills that BUILD/FEATURE must actually load before writing code/tests. -->
+- Components: none (the plugin's React markup is the `h` function, without JSX)
+- Tests: `dsh-plugin/test/COVERAGE.md` — what is covered and what is not
+- Other: `design-system` before editing the panel's appearance
 
 ### Feature orchestrator
-`mb-feature`: выключен — в репозитории нет пользовательского UI в вебе
+`mb-feature`: disabled — the repository has no user-facing UI on the web
 
 ## Living documentation
 
-<!-- Документы, которые обязаны обновляться, когда меняется их предмет. -->
+<!-- Documents that must be updated when their subject changes. -->
 
-| Документ | Владеет | Обновлять когда |
+| Document | Owns | Update when |
 |----------|---------|-----------------|
-| `README.md` | как устроен набор, команды, подключение | при изменении структуры или команд |
-| `dsh-plugin/README.md` | как устроен плагин и его ограничения | при изменении поведения панели |
-| `dsh-plugin/test/COVERAGE.md` | что покрыто тестами, что нет | при добавлении/удалении тестов |
-| `docs/plugin-flow.md` | флоу пользователя панели | при изменении интерфейса |
+| `README.md` | how the set is built, the commands, connecting a project | when the structure or the commands change |
+| `dsh-plugin/README.md` | how the plugin is built and its limitations | when the panel's behaviour changes |
+| `dsh-plugin/test/COVERAGE.md` | what is covered by tests, what is not | when tests are added/removed |
+| `docs/plugin-flow.md` | the panel's user flow | when the interface changes |
 
-`archive/`, `reflection/`, progress — история: дописывать, не переписывать.
+`archive/`, `reflection/`, progress — history: append, do not rewrite.
 
 ## Queues
 
-<!-- Источники открытой работы помимо backlog.md — их читает mb-remaining. -->
+<!-- Sources of open work besides backlog.md — mb-remaining reads them. -->
 
-- Схемы ID в backlog: `TD-NNN` (технический долг), `FI-NNN` (идеи), `BK-`/`IN-` не используются.
-  **Парный ID** (`TD-3 / TD-4`) — по-прежнему одна запись: пауза и старт ищутся по первому id.
-- Именованные очереди: `## Tech Debt`, `## Feature Ideas`, `## Closed`. Правило: закрытая запись
-  **переносится** в `## Closed`, а не помечается в открытом разделе — иначе пункт снова предлагается
-  к работе (проверено пятью повторными «взято в работу»).
-- Внешние очереди задач: нет
+- ID schemes in the backlog: `TD-NNN` (tech debt), `FI-NNN` (ideas), `BK-`/`IN-` are not used.
+  **A paired ID** (`TD-3 / TD-4`) is still one record: the hold and the start are looked up by the first id.
+- Named queues: `## Tech Debt`, `## Feature Ideas`, `## Closed`. The rule: a closed record
+  is **moved** to `## Closed` rather than marked in the open section — otherwise the item is again offered
+  for work (verified by five repeated "taken into work").
+- External task queues: none
 
 ---
 
-## Завершение работы и повторные проверки
+## Finishing the work and re-running checks
 
-- До финальной регрессии закончить обязательные review по конвенциям проекта. Затем объявить
-  **source freeze**: после него исправлять только подтверждённые дефекты и нарушения обязательных
-  требований, не начинать необязательную полировку.
-- В итерациях запускать scoped-проверки; полные фазовые и итоговые гейты сохраняются. После изменения
-  оценивать затронутую область и причину повторного прогона, не повторять всё механически.
-- В evidence записывать **команду, дату, окружение, fingerprint проверенного исходного кода (включая
-  релевантные незакоммиченные файлы), результат и лог**. Один commit SHA при изменённом worktree
-  недостаточен.
-- Для REFLECT и документационных изменений можно переиспользовать существующий успешный обязательный
-  гейт, **только если подтверждено**, что релевантный код/config/dependencies/fixtures и окружение не
-  изменились, а лог доступен. Помечать как переиспользованное evidence, не как новый прогон. При
-  отсутствии доказательства, новых изменениях или явном запросе — запускать заново.
-- Новая ошибка обязательного гейта блокирует переход. Известный воспроизведённый baseline и заранее
-  явно исключённая проверка отражаются отдельно, не скрываются и не выдаются за pass.
-- При зависании сначала получить новые факты (runtime error/network/health), не увеличивать таймаут и
-  не повторять гипотезы бесконечно.
+- Before the final regression finish the mandatory reviews per the project's conventions. Then declare
+  a **source freeze**: after it fix only confirmed defects and violations of mandatory
+  requirements, do not start optional polishing.
+- In iterations run scoped checks; the full phase and final gates are kept. After a change
+  assess the affected area and the reason for a re-run, do not repeat everything mechanically.
+- In the evidence record **the command, the date, the environment, the fingerprint of the checked source code (including
+  the relevant uncommitted files), the result and the log**. One commit SHA with a changed worktree
+  is not enough.
+- For REFLECT and documentation changes you may reuse an existing successful mandatory
+  gate, **only if it is confirmed** that the relevant code/config/dependencies/fixtures and the environment have
+  not changed and the log is available. Mark it as reused evidence, not as a new run. If
+  there is no proof, there are new changes or there is an explicit request — run it again.
+- A new failure of a mandatory gate blocks the transition. A known reproduced baseline and a check explicitly
+  excluded in advance are reported separately, not hidden and not passed off as a pass.
+- On a hang, first get new facts (runtime error/network/health), do not raise the timeout and
+  do not repeat hypotheses endlessly.
 
-## Инструменты
+## Tools
 
-1. Перед этапом загрузить skill инструментом `skill`, если он есть в каталоге сессии; иначе прочитать
-   `SKILL.md` через `read` и выполнить процедуру непосредственно. Не требовать конкретного CLI или
-   регистрации slash-команд.
-2. Вопросы — доступным инструментом вопросов или в чате. Работа с файлами — файловыми инструментами,
-   поиск — `glob`/`grep`, команды — `bash`. Не выдумывать отсутствующие API.
-3. Многоагентный `workflow` для Memory Bank не требуется. При делегировании разделять области записи;
-   lead проверяет итоговый diff и проверки. Сохранять чужие незакоммиченные изменения.
-4. Настройки, permissions и hooks другого харнесса сюда не переносятся.
+1. Before a stage load the skill with the `skill` tool if it is in the session catalog; otherwise read
+   `SKILL.md` with `read` and execute the procedure directly. Do not require a specific CLI or
+   slash-command registration.
+2. Questions — with the available question tool or in the chat. File work — with the file tools,
+   search — `glob`/`grep`, commands — `bash`. Do not invent APIs that do not exist.
+3. The multi-agent `workflow` is not needed for Memory Bank. When delegating, separate the write areas;
+   the lead checks the final diff and the checks. Preserve other people's uncommitted changes.
+4. The settings, permissions and hooks of another harness are not carried over here.
 
-## Пример
+## Example
 
 ```text
-mb-go Исправить отображение статуса
+mb-go Fix the status display
 ```
 
-Для мелкой правки этого достаточно: GO сам определит режим (`bug`), проведёт VAN → PLAN → BUILD →
-CHECKS → REVIEW → REFLECT и остановится только на том, что действительно требует вашего решения.
+For a small edit that is enough: GO determines the mode itself (`bug`), runs VAN → PLAN → BUILD →
+CHECKS → REVIEW → REFLECT and stops only at what genuinely needs your decision.
 
-Обычный полный цикл вручную — когда хочется видеть каждый шаг:
+The usual full manual cycle — when you want to see every step:
 
 ```text
-mb-van Исправить отображение статуса
+mb-van Fix the status display
 mb-plan
 mb-build
 mb-review
@@ -362,4 +361,4 @@ mb-reflect
 mb-archive
 ```
 
-Наличие следующей команды в примере не запускает её автоматически.
+The presence of the next command in the example does not start it automatically.

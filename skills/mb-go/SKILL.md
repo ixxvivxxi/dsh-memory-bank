@@ -19,7 +19,7 @@ GO is the same pipeline as running `/mb-van`, `/mb-plan`, `/mb-build`, `/mb-revi
 
 1. **It picks the mode itself** and does not ask which commands to type next.
 2. **It stops at gates, not between stages** — and only where the run has them. When the project's
-   adapter sets `autonomous: да` ([workflow.md](../../memory-bank/workflow.md) § Modes is an example of
+   adapter sets `autonomous: yes` ([workflow.md](../../memory-bank/workflow.md) § Modes is an example of
    one), the run was started with `--autonomous`, its route has no plan or acceptance gate, and the
    questions belong at VAN: ask them once, before implementation, in one list. During implementation,
    settle what can be settled and file the rest to the backlog; ask only when you cannot move, and
@@ -37,7 +37,7 @@ three) moments where the project's process says a human decides.
 ```
 mb-go <task description>
 mb-go --quick <task>      # the user already knows it is small; do not argue
-mb-go <task> и сразу делай всё до архива   # see § If the user asks for no gates
+mb-go <task> and carry it all the way to the archive   # see § If the user asks for no gates
 ```
 
 ## Step 0: Read the run state
@@ -74,9 +74,9 @@ mandatory **Narrow check** line. Then:
 
 `task` and `epic` stop here. Present, in one message:
 
-> **План готов.** <3–6 bullets: files touched, phases, the narrow check command>
+> **The plan is ready.** <3–6 bullets: files touched, phases, the narrow check command>
 >
-> Утвердить — или что поправить?
+> Approve — or what should change?
 
 Record the gate with `mb-run.py gate --kind gate1 --question "..."` (or rely on `done` opening it)
 and **stop**. Your turn ends.
@@ -123,9 +123,9 @@ If the Host exposes `computer_*` tools and the task lands on the desktop — bec
 for the browser, or because the person took up the offer of checking interaction Playwright could not
 assert — this is the point to use them, and **the point to ask**:
 
-> Причина, по которой нужен экран: <браузеру экран недоступен — *что именно* | Playwright не покрывает
-> вот эти взаимодействия — *какие*>. Проверить на реальном экране — снимок и клики мышью и клавиатурой?
-> Данные: <локальная копия | общий dev-стенд>. Разрешаете?
+> The reason this needs the screen: <the browser cannot reach the screen — *what exactly* | Playwright does not cover
+> these interactions — *which ones*>. Check it on the real screen — a screenshot and mouse and keyboard clicks?
+> Data: <local copy | shared dev stand>. Do you allow it?
 
 Driving the desktop and touching data that is not yours are **separate yeses**, and the target data is
 named before the question, never after.
@@ -157,13 +157,13 @@ decision to the human instead of looping.
 
 `task`, `epic` and `refactor` stop here. Present:
 
-> **Готово к приёмке.** <what changed, in the user's terms — not the file list>
+> **Ready for acceptance.** <what changed, in the user's terms — not the file list>
 >
 > <reviewer's notes, if any> · checks: <n>/<n> · diff: <n> files, +<x>/−<y>
 >
-> Принять — или что поправить?
+> Accept — or what should change?
 
-Record the gate and **stop.** On "принять" → `answer --choice approve`; on remarks →
+Record the gate and **stop.** On "accept" → `answer --choice approve`; on remarks →
 `answer --choice reject --note "..."` and return to Step 4.
 
 `bug` and `quick` have no acceptance gate: their route ends at REFLECT.
@@ -186,19 +186,19 @@ Then `mb-run.py finish` and report:
 ```
 GO — <task title>  · mode: <mode>, level <N>
 
-Что сделано: <1–3 предложения по-человечески>
-Проверки: <N/N> пройдено (<команда>)
-Ревью: <approved, замечаний: N> | <self-review — независимого ревью не было>
-Уроки: <новые правила проекта, если есть>
+What was done: <1–3 sentences in plain language>
+Checks: <N/N> passed (<command>)
+Review: <approved, notes: N> | <self-review — no independent review was run>
+Lessons: <new project rules, if any>
 
-Коммит: <sha> — <subject>   (не запушен)
+Commit: <sha> — <subject>   (not pushed)
 
-Следующее: <что осталось, если что-то осталось>
+Next: <what is left, if anything is left>
 ```
 
 ## If the user asks for no gates
 
-"и сразу делай всё до архива" (or `mb-autopilot`-style phrasing for a single task) removes the
+"and carry it all the way to the archive" (or `mb-autopilot`-style phrasing for a single task) removes the
 **prompts**, not the **rules**. Still: choose the mode honestly, still run the review, still record
 gates — but record them as `answer --by agent` with the decision you made and why, so the timeline
 shows an agent's decision rather than an approval nobody gave.

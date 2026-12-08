@@ -1,47 +1,47 @@
-# Рефлексия: осознанный выбор инструмента проверки
+# Reflection: a deliberate choice of the verification instrument
 
-**Задача:** `task` · **Дата:** 2026-12-06 · **Сложность:** Level 2 · **Режим:** `task`
+**Task:** `task` · **Date:** 2026-12-06 · **Complexity:** Level 2 · **Mode:** `task`
 
-## Что сделано
+## What was done
 
-Проверка экрана перестала быть «браузер, а если не вышло — как-нибудь». Появилась триаза
-`mb-build` § Step 5.0: **Playwright** всегда, когда браузер видит экран; **комп** — только когда браузер
-экран не видит вовсе (нет URL, нативное окно, панель внутри хоста, ввод за пределами страницы);
-приёмочный фильтр — когда не видит ни один. Сломанный драйвер — дефект харнесса, а не повод сменить
-инструмент. Выбор записывается в файл задачи вместе с причиной.
+Checking the screen stopped being "the browser, and if that did not work — somehow". A triage appeared in
+`mb-build` § Step 5.0: **Playwright** always, when the browser can see the screen; **the computer** — only when the browser
+cannot see the screen at all (no URL, a native window, a panel inside the host, input outside the page);
+the acceptance filter — when neither can. A broken driver is a defect of the harness, not a reason to change
+the instrument. The choice is recorded in the task file together with the reason.
 
-Отдельно — слепое пятно Playwright: зелёный прогон доказывает поток, а не взаимодействие. Это
-**пробел покрытия, а не основание уйти** на комп; непокрытые взаимодействия называются поимённо.
-Смена инструмента на веб-экране требует **свежего** «да» — прежнее разрешение не переносится.
+Separately — Playwright's blind spot: a green run proves the flow, not the interaction. This is
+**a coverage gap, not a ground to move** to the computer; the uncovered interactions are named explicitly.
+Changing the instrument on a web screen requires a **fresh** "yes" — a previous permission does not carry over.
 
-Живые данные — ось, независимая от инструмента: локальная копия по умолчанию, общий стенд отдельным
-разрешением и без права записи.
+Live data is an axis independent of the instrument: a local copy by default, a shared stand with a separate
+permission and without the right to write.
 
-## Шесть раундов ревью — и один настоящий урок
+## Six review rounds — and one real lesson
 
-Каждый раунд находил утечку в **слое суждения**, а не в перечислении случаев. Корневая ошибка была
-одна и моя: я дал причине пользователя («в Playwright пропускаются интерактивные баги») работать
-разрешением сменить инструмент. Это два разных факта, и я их склеил.
+Every round found a leak in the **judgement layer**, not in the enumeration of cases. The root error was
+one, and mine: I let the user's reason ("Playwright misses interactive bugs") work as a
+permission to change the instrument. These are two different facts, and I glued them together.
 
-Отдельно — три раза подряд я чинил утечку **пересказом** правила во втором файле, и пересказ каждый раз
-расходился с оригиналом. Помогло не формулировать точнее, а **убрать пересказ**.
+Separately — three times in a row I fixed a leak **by restating** the rule in a second file, and the restatement each time
+diverged from the original. What helped was not formulating it more precisely but **removing the restatement**.
 
-И методологическое, самое полезное: я гонял поиск по «фразам-правилам» и по отредактированным файлам.
-Утечки жили в **заголовке шага**, **шаблоне отчёта**, **строке каталога скилов** и в **неedited** `mb-van`.
-Фильтр поиска был слепым пятном, а не шаблон. Смотреть надо по *носителям авторитета*, а не по
-знакомым словам.
+And a methodological one, the most useful: I ran searches over "rule phrases" and over the edited files.
+The leaks lived in a **step heading**, a **report template**, a **skill catalog line** and in the **un-edited** `mb-van`.
+The search filter was a blind spot, not the pattern. You have to look over *the authority carriers*, not over
+familiar words.
 
-## Что осталось (записано как риск, не как долг в тексте)
+## What is left (recorded as a risk, not as debt in the text)
 
-1. **Гейт самоподтверждаемый.** Весь выбор поворачивается на одном суждении агента о собственном экране.
-   `mb-build` требует лишь записать причину. Настоящий рычаг — не проза, а `mb-review`: добавлена строка
-   чек-листа «The verification itself» — читать, *как* проверяли, а не только что.
-2. **Тихий путь — хороший.** Назвать непокрытые взаимодействия дешево, поэтому агент под давлением может
-   не назвать ничего, и «молчание — единственный провал» не сработает. Ловится тем же ревьюером.
-3. **Категории про экран, провал — про задачу.** Задача, задевающая веб-форму и её Tauri-оболочку, не
-   имеет заданного скоупа. Пока не исправлено: если встретится, правило нужно будет уточнить по задаче.
+1. **The gate is self-confirming.** The whole choice turns on the agent's single judgement about its own screen.
+   `mb-build` only requires recording the reason. The real lever — not prose, but `mb-review`: a checklist line
+   "The verification itself" was added — read *how* it was checked, not only what.
+2. **The quiet path is a good one.** Naming the uncovered interactions is cheap, so an agent under pressure may
+   name nothing, and "silence is the only failure" will not fire. The same reviewer catches it.
+3. **The categories are about the screen, the failure — about the task.** A task that touches a web form and its Tauri shell does not
+   have a given scope. Not fixed yet: if it comes up, the rule will have to be refined per task.
 
-## Итог
+## Outcome
 
-Выбор инструмента и выбор данных теперь разделены и осознанны. Больше прозы в `mb-build` не добавлять:
-шесть раундов показали, что каждая новая фраза оставляет цитируемый фрагмент.
+The choice of instrument and the choice of data are now separate and deliberate. Do not add more prose to `mb-build`:
+six rounds showed that every new phrase leaves a quotable fragment.

@@ -9,7 +9,7 @@ Read, check and hand off an OpenPencil design file. This procedure works **stand
 file and a question and it answers. It also plugs into the pipeline — PLAN reads a design file to
 plan a screen, and REVIEW uses it to check that the implementation matches.
 
-**Read `memory-bank/workflow.md` if it exists** — the adapter's **§ Дизайн / OpenPencil** says
+**Read `memory-bank/workflow.md` if it exists** — the adapter's **§ Design / OpenPencil** says
 whether this project uses designs at all, where the files live, and whether they are the source of
 truth or a result to be produced afterwards. This procedure does not require the adapter: used on
 its own, ask for the file and figure the rest out from the repository.
@@ -39,7 +39,7 @@ openpencil --help >/dev/null 2>&1 && openpencil --version || echo "MISSING"
 
 If it is missing, **say so and stop** — do not simulate a design result from the source file's
 appearance, and do not claim any check ran. Installation is a project decision
-(`npm i -D @open-pencil/cli`, or global); the adapter's **§ Дизайн / OpenPencil** may name the
+(`npm i -D @open-pencil/cli`, or global); the adapter's **§ Design / OpenPencil** may name the
 project's own script. Record the missing tool as the reason the step did not happen.
 
 Verify before relying on a flag: `openpencil <cmd> --help`. The CLI is versioned and flags move.

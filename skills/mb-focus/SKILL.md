@@ -16,9 +16,9 @@ Read the task file's **Active Task** section.
 If it shows a real task (not the `*(none)*` placeholder) — that task **is** the current focus. Output just this and **stop**; do not check queues or backlog, the user is already mid-task:
 
 ```
-В ФОКУСЕ: `[task-id]` — Level [N], статус: [Status]
+IN FOCUS: `[task-id]` — Level [N], status: [Status]
 
-Следующий шаг: `/mb-[plan|creative|build|reflect|archive]`
+Next step: `/mb-[plan|creative|build|reflect|archive]`
 ```
 
 Map status → next command the same way each skill's own "State Next Step" does: `VAN complete` → `/mb-plan` (or `/mb-feature` per routing), `PLAN complete` → `/mb-build`, or `/mb-creative` if creative phases were flagged, `BUILD complete` → `/mb-reflect`, `REFLECT complete` → `/mb-archive`.
@@ -54,12 +54,12 @@ Only conclude an item is genuinely open when neither signal fires.
 
 - **One section has an open item** — that module is the focus:
   ```
-  В ФОКУСЕ: [Module name] — [X/Y] сделано
+  IN FOCUS: [Module name] — [X/Y] done
 
-  Следующий по очереди: `[ID]` — [one-line description; if the backlog line is terse, read the
+  Next in the queue: `[ID]` — [one-line description; if the backlog line is terse, read the
   linked roadmap document for the fuller description before writing this]
 
-  Взять в работу — `/mb-van [ID]`
+  Pick it up — `/mb-van [ID]`
   ```
 - **Multiple sections have open items** — show each (name + progress + next ID), then recommend ONE using Step 3's rubric with the **full recommendation block**, not a one-line pick.
 - **Every named section is done, or none exist** — fall through to Step 3.
@@ -112,7 +112,7 @@ Not picked:      <runner-up> — <one line, why not that one>
 ```
 
 Rules for the block:
-- **Name the symptom, not the ID.** "Семь файлов не проверяются типами" reads; "TD-296" does not.
+- **Name the symptom, not the ID.** "Seven files are not type-checked" reads; "TD-296" does not.
 - **Never repeat the backlog line verbatim** — the user can already see it above. Explain it.
 - **Read the candidate's full entry and relevant linked notes before recommending it.** Follow only the links needed to understand the proposal; do not turn FOCUS into a repository audit, live diagnosis or test run. If context is insufficient, say what is missing instead of guessing.
 - **State the evidence status:** current confirmed defect, historical observation not rechecked, unverified risk, or optional improvement. Include the recorded environment/date. Do not present an old local observation as a current production outage, or a coverage gap as broken product behaviour.
@@ -147,18 +147,18 @@ When the list was scaled down for size, say so and point to `memory-bank/backlog
 
 **Worked example of sufficient context** (a historical observation, not a fresh diagnosis):
 
-> **TD-082 — проверить недоступные фотографии врачей на локальном сайте.**
-> **Context:** при локальной проверке 14 ноября три запроса к портретам возвращали HTTP 403 (доступ
-> запрещён); это могло оставлять карточки без фото. Сейчас повторяемость не проверена, проблема на
-> production не подтверждена.
-> **Proposed work:** сначала повторить запросы к проблемным изображениям; если отказ сохранился,
-> проверить права, ссылку public/storage и доступ веб-сервера. Сами фотографии и записи БД не менять.
-> **Expected result:** либо портреты доступны и отображаются, либо зафиксировано, что старый сбой больше
-> не воспроизводится и исправление не требуется.
-> **Why now:** это потенциально заметный посетителям дефект, тогда как другой блок пока ждёт текст и
-> телефон клиента.
-> **Limits / unknowns:** это диагностика локального окружения, не разрешение менять production; текущая
-> причина ещё неизвестна.
+> **TD-082 — check the unreachable doctor photos on the local site.**
+> **Context:** during a local check on 14 November three requests for portraits returned HTTP 403 (access
+> denied); this may have left cards without photos. Repeatability has not been checked yet, and the problem is
+> not confirmed on production.
+> **Proposed work:** first repeat the requests for the problem images; if the refusal persists,
+> check the permissions, the public/storage link and the web server's access. Do not change the photos themselves or DB records.
+> **Expected result:** either the portraits are reachable and displayed, or it is established that the old failure no longer
+> reproduces and no fix is needed.
+> **Why now:** this is a defect potentially noticeable to visitors, while another block is still waiting for the client's text and
+> phone number.
+> **Limits / unknowns:** this is diagnostics of the local environment, not permission to change production; the current
+> cause is still unknown.
 > **Next step:** `/mb-van TD-082`.
 
 The example illustrates the amount of context, not a preferred ID: choose the recommendation from the
@@ -166,23 +166,23 @@ current queue and evidence each time.
 
 ### Every ID carries context — no bare identifiers anywhere in the output
 
-An ID is a lookup key, not a description. The user has not memorized the backlog and will not go read it to understand a list of keys: a line reading `TD-343 (разные браузеры в тестах)` says nothing about whether that matters, what breaks, or what they would be agreeing to.
+An ID is a lookup key, not a description. The user has not memorized the backlog and will not go read it to understand a list of keys: a line reading `TD-343 (different browsers in tests)` says nothing about whether that matters, what breaks, or what they would be agreeing to.
 
 This applies to **every** place an ID appears in this skill's output — the recent list, queue lines, the recommendation, a runner-up, and any inline mention in prose. The full block is required only for the recommended item; everywhere else a single plain-language clause is enough — but it is **never** optional:
 
-- ✗ `TD-285`, `TD-285 (CSS-класс)`, `TD-170 и TD-180 (помечены в бэклоге)`
-- ✓ `TD-285 — тест полугода падал из-за переименованного браузером CSS-значения; вёрстка была цела`
-- ✓ `TD-170 — на шахматке нет карточки с деталями брони при наведении`
+- ✗ `TD-285`, `TD-285 (CSS class)`, `TD-170 and TD-180 (flagged in the backlog)`
+- ✓ `TD-285 — the half-year test failed because the browser renamed a CSS value; the layout was intact`
+- ✓ `TD-170 — the booking grid has no card with booking details on hover`
 
 Rules for these short lines:
 - **Say what is wrong in the user's terms**, not the implementation's.
 - **If the item needs a decision, say so in the same line** — the user must be able to triage without opening a single entry.
 - **Describe why it matters**, not just what the code does — one clause is enough, silence is not.
-- When several related IDs are mentioned together, give each its own clause; never collapse them into "помечены в бэклоге".
+- When several related IDs are mentioned together, give each its own clause; never collapse them into "flagged in the backlog".
 
 A recommendation is not authorization for schema changes, deployments, paid services or paused work. Preserve approval gates. Never start the suggested task automatically.
 
-If the backlog is entirely empty: "Бэклог пуст. Используй `/mb-van`, чтобы начать что-то новое." If ordinary categories are empty but held work exists, say so and mention the held work separately — only say "backlog is clear" when there is no open **or** held work.
+If the backlog is entirely empty: "The backlog is empty. Use `/mb-van` to start something new." If ordinary categories are empty but held work exists, say so and mention the held work separately — only say "backlog is clear" when there is no open **or** held work.
 
 ## ARCHIVE handoff
 
@@ -190,7 +190,7 @@ When called by `/mb-archive`, the final user-facing answer contains the archive 
 
 ## Notes
 
-- This is the **only unprompted place** the backlog gets dumped. When the user later asks "что осталось" as a normal question about *everything* still open across sources, that is `mb-remaining` — full inventory including the detailed held-work list. `mb-remaining` is not the only way to see ordinary open tasks.
+- This is the **only unprompted place** the backlog gets dumped. When the user later asks "what's left" as a normal question about *everything* still open across sources, that is `mb-remaining` — full inventory including the detailed held-work list. `mb-remaining` is not the only way to see ordinary open tasks.
 - Never write to `memory-bank/` from this skill — it only reads and reports. Harvesting is `/mb-archive`'s job.
 
 ---

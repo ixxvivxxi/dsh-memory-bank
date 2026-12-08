@@ -32,9 +32,12 @@ SECTION = re.compile(r"^## (.+)$")
 # A completion marker, not any mention of the words. Three traps found on real data:
 #   "_Closed: TD-051_" in a discovery footer is provenance, not a status;
 #   "was not done (authenticating is out of scope)" is the opposite of done;
-#   "Partially done" / "Word-часть ✅ исправлена … PDF-часть = FI-…" is still open work.
+#   "Partially done" / "Word part ✅ fixed … PDF part = FI-…" is still open work.
 # So: require a ✅ or an explicit Done(…) status, then reject negation and partials.
 DONE_MARK = re.compile(r"✅|resolved-as-stale|\bDone\s*\(|\*\*Done\*\*|—\s*Done\b", re.I)
+# The Russian alternations are kept on purpose: this checker runs against OTHER projects'
+# backlogs, and several of them are written in Russian. Dropping the markers would silently
+# stop catching unfinished work there.
 NOT_DONE = re.compile(
     r"not\s+done|wasn't\s+done|still\s+pending|partially\s+done|partial\b|"
     r"не\s+завершён|частично|остаётся|ещё\s+не|pending\b",
@@ -42,6 +45,7 @@ NOT_DONE = re.compile(
 )
 # A pointer sends the reader elsewhere instead of carrying the body: either ## Closed
 # or the task's own archive file. Both are legitimate resting places for the record.
+# `см.` is the Russian "see": same reason as NOT_DONE above.
 POINTER = re.compile(r"(see|см\.?)\s*`?(?:##\s*Closed|archive/[^`\s]+\.md)", re.I)
 ARCHIVE_PTR = re.compile(r"see\s*`(archive/[^`]+\.md)`", re.I)
 

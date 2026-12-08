@@ -1,39 +1,39 @@
-# TASK ARCHIVE: FI-001 — ссылки на артефакты задачи
+# TASK ARCHIVE: FI-001 — links to the task's artifacts
 
 ## Metadata
 - **Task ID:** FI-001 · **Completed:** 2026-12-07 · **Complexity:** Level 2
 
 ## Summary
 
-В карточке завершённого прогона появились пути к рефлексии и архиву задачи.
+The finished run's card now shows the paths to the task's reflection and archive.
 
 ## Implementation
 
 ### Changes Made
-- `dsh-plugin/index.js` — `artifactsOf()` + поле `artifacts` в `describe()`; поиск по ID пункта и
-  префиксу имени прогона.
-- `dsh-plugin/client.js` — строки «Рефлексия» и «Архив» у завершённого прогона.
-- `dsh-plugin/test/host.test.mjs` — 52 → 54 (артефакты находятся; отсутствие даёт `null`), фикстура
-  научилась создавать вложенные каталоги.
-- `dsh-plugin/test/client.test.mjs` — 80 → 82 (строки есть у завершённого, нет у идущего).
+- `dsh-plugin/index.js` — `artifactsOf()` + the `artifacts` field in `describe()`; the lookup is by the item's ID and the
+  run name's prefix.
+- `dsh-plugin/client.js` — the «Рефлексия» ("Reflection") and «Архив» ("Archive") lines on a finished run.
+- `dsh-plugin/test/host.test.mjs` — 52 → 54 (the artifacts are found; absence gives `null`), the fixture
+  learned to create nested directories.
+- `dsh-plugin/test/client.test.mjs` — 80 → 82 (the lines exist on a finished run, not on a running one).
 
 ### Testing
-- `scripts/test-all.sh`: 46 Python + 136 плагина, 0 fail.
-- Мутация: убрать `artifacts` из `describe()` → падают 2 теста.
+- `scripts/test-all.sh`: 46 Python + 136 plugin, 0 fail.
+- Mutation: remove `artifacts` from `describe()` → 2 tests fail.
 
 ## Documentation
-- `memory-bank/backlog.md` — пункт перенесён в `## Closed`.
+- `memory-bank/backlog.md` — the item moved to `## Closed`.
 
 ## Lessons Learned
-- Имя прогона и имя артефакта расходятся: связывать по ID, не по имени файла.
-- Фикстура должна создавать каталоги, в которые пишет.
+- The run name and the artifact name diverge: link by ID, not by filename.
+- A fixture must create the directories it writes into.
 
 ## References
 - Reflection: [`reflection/reflection-fi-001.md`](../reflection/reflection-fi-001.md)
 
-## Verification (2026-12-07, live DSH через CDP)
+## Verification (2026-12-07, live DSH through CDP)
 
-Прочитано **из DOM**, а не с кадра: карточка завершённого прогона содержит
-`Рефлексия memory-bank/reflection/reflection-…md` и `Архив memory-bank/archive/archive-…md`.
-До этого было три неверных вывода по обрезанным снимкам — исправлено, когда появился
-`--remote-debugging-port`.
+Read **from the DOM**, not from a frame: the finished run's card contains
+`Рефлексия memory-bank/reflection/reflection-…md` ("Reflection …") and `Архив memory-bank/archive/archive-…md` ("Archive …").
+Before that there were three wrong conclusions from cropped screenshots — corrected when
+`--remote-debugging-port` appeared.

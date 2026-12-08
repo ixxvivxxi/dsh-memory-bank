@@ -257,7 +257,7 @@ describe('Client: the state line, and the cross beside it', () => {
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="waiting"/)
     assert.match(html, /your decision is needed/)
-    assert.match(html, /Утверждение плана/, 'it says where the run stands')
+    assert.match(html, /Plan approval/, 'it says where the run stands')
   })
 
   it('takes the state from the gate, not from the status word', () => {
@@ -319,7 +319,7 @@ describe('Client: the state line, and the cross beside it', () => {
     const html = render(captured.tab, { mbSessionId: 's1' })
     assert.match(html, /data-state="running"/)
     assert.match(html, /running/)
-    assert.match(html, /Реализация/)
+    assert.match(html, /Implementation/)
     assert.doesNotMatch(html, /mb-run__run--over/, 'work in progress is not a retired record')
     assert.ok(at(html, 'mb-run__head-row') < at(html, 'mb-run__state'), 'the cross precedes the state line')
   })

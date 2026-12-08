@@ -1,213 +1,212 @@
 # memory-bank
 
-Один набор процедур Memory Bank (`mb-*`) для всех проектов вместо расползающихся копий.
+One set of Memory Bank (`mb-*`) procedures for every project instead of copies drifting apart.
 
-Форк [vanzan01/cursor-memory-bank](https://github.com/vanzan01/cursor-memory-bank), давно ушедший от
-upstream: вместо `.cursor/rules/isolation_rules` с custom modes — обычные **Agent Skills** (`SKILL.md`),
-которые читают DSH, Claude Code, Cursor, Codex и любой другой харнесс, сканирующий `.agents/skills`.
+A fork of [vanzan01/cursor-memory-bank](https://github.com/vanzan01/cursor-memory-bank) that long ago moved away from
+upstream: instead of `.cursor/rules/isolation_rules` with custom modes — plain **Agent Skills** (`SKILL.md`)
+that DSH, Claude Code, Cursor, Codex and any other harness scanning `.agents/skills` can read.
 
-## Устройство
+## Layout
 
 ```
-skills/mb-*/SKILL.md      канонические процедуры этапов — БЕЗ проектной специфики
-templates/workflow.md     шаблон проектного адаптера
-templates/adapters/*.md   готовые адаптеры подключённых проектов (эталон заполнения)
-schemas/run.schema.json   состояние прогона: где задача в конвейере
-schemas/review.schema.json вердикт ревьюера: blocking / notes / passed / plan
-scripts/install.sh        симлинки в .agents/skills/ проекта (для самого репозитория: `scripts/install.sh .`)
-scripts/check-backlog.py  механическая проверка инвариантов backlog.md
-scripts/mb-run.py         машина состояний прогона: start/enter/done/check/gate/answer/review/lesson
-scripts/test-mb-run.py    тесты её правил (35 штук, гоняют реальный скрипт)
-scripts/test-all.sh       все тесты разом: скрипт + плагин
-dsh-plugin/               плагин DSH: панель прогона в правом сайдбаре + инструменты mb_status/mb_run
-dsh-plugin/test/          74 теста плагина (Host + рендер Client) и COVERAGE.md
+skills/mb-*/SKILL.md      the canonical stage procedures — WITHOUT project specifics
+templates/workflow.md     the project adapter template
+schemas/run.schema.json   the run state: where the task is in the pipeline
+schemas/review.schema.json the reviewer's verdict: blocking / notes / passed / plan
+scripts/install.sh        symlinks into the project's .agents/skills/ (for this repository itself: `scripts/install.sh .`)
+scripts/check-backlog.py  a mechanical check of backlog.md invariants
+scripts/mb-run.py         the run state machine: start/enter/done/check/gate/answer/review/lesson
+scripts/test-mb-run.py    tests for its rules (47 of them, driving the real script)
+scripts/test-all.sh       every test at once: the script + the plugin
+dsh-plugin/               the DSH plugin: the run panel in the right sidebar + the mb_status/mb_run tools
+dsh-plugin/test/          148 plugin tests (61 Host + 87 Client rendering) and COVERAGE.md
 ```
 
-**Главное правило:** процедура отвечает на вопрос «как делать этап», адаптер — «чем именно в этом
-проекте». Команды тестов, порты, имена файлов памяти, политика Figma/БД, scope коммитов, changelog и
-схемы ID живут **только** в `memory-bank/workflow.md` конкретного проекта.
+**The main rule:** a procedure answers "how to do the stage", the adapter — "with what exactly, in this
+project". Test commands, ports, memory filenames, the Figma/DB policy, commit scopes, the changelog and
+ID schemes live **only** in a specific project's `memory-bank/workflow.md`.
 
-| Этап | Что делает |
+| Stage | What it does |
 |------|------------|
-| `mb-go` | **Один вход:** сам определяет режим и ведёт маршрут до первого настоящего решения |
-| `mb-design` | **Отдельно от конвейера:** файлы OpenPencil (`.fig`/`.pen`) — посмотреть, выгрузить в код, сверить реализацию, проверить токены и lint |
-| `mb-van` | Инициализация, чтение реального кода, сложность 1–4 и **режим**, маршрутизация; без аргумента — backlog |
-| `mb-plan` | План: файлы, фазы, проверки, критерии и **узкая команда тестов** |
-| `mb-creative` | Дизайн-решения: реальные варианты → выбор → обоснование |
-| `mb-build` | Реализация по фазам; исполнитель гоняет только узкие тесты |
-| `mb-review` | **Отдельный ревьюер** читает дифф и выносит структурированный вердикт |
-| `mb-reflect` | Ретроспектива, наблюдения (не догадки) → TD/FI + **уроки проекта** |
-| `mb-archive` | Архив, harvest backlog, living docs, локальный коммит, сброс памяти |
-| `mb-focus` | Read-only: текущий фокус + одна самодостаточная рекомендация |
-| `mb-remaining` | Read-only: полная инвентаризация всего открытого |
-| `mb-feature` | Full-stack UI-цикл одной командой |
-| `mb-autopilot` | Автономный прогон очереди backlog |
+| `mb-go` | **One entry point:** picks the mode itself and drives the route up to the first real decision |
+| `mb-design` | **Separate from the pipeline:** OpenPencil files (`.fig`/`.pen`) — inspect, export to code, compare the implementation, check tokens and lint |
+| `mb-van` | Initialization, reading the real code, complexity 1–4 and the **mode**, routing; with no argument — the backlog |
+| `mb-plan` | The plan: files, phases, checks, criteria and a **narrow test command** |
+| `mb-creative` | Design decisions: real options → a choice → the rationale |
+| `mb-build` | Implementation by phases; the implementer runs only the narrow tests |
+| `mb-review` | **A separate reviewer** reads the diff and returns a structured verdict |
+| `mb-reflect` | Retrospective, observations (not guesses) → TD/FI + **project lessons** |
+| `mb-archive` | Archive, backlog harvest, living docs, a local commit, resetting the memory |
+| `mb-focus` | Read-only: the current focus + one self-contained recommendation |
+| `mb-remaining` | Read-only: a full inventory of everything open |
+| `mb-feature` | A full-stack UI cycle in one command |
+| `mb-autopilot` | An autonomous run of a backlog queue |
 
-Общий runtime-контракт описан **один раз** — в `mb-van` § Runtime contract; остальные скилы ссылаются на
-него. Раньше он был скопирован в каждый скил каждого проекта (~55 КБ дублей).
+The shared runtime contract is described **once** — in `mb-van` § Runtime contract; the other skills link to
+it. It used to be copied into every skill of every project (~55 KB of duplicates).
 
-## Дизайн: OpenPencil, отдельно от задачи
+## Design: OpenPencil, separate from the task
 
-[OpenPencil](https://openpencil.dev) — открытый (MIT) редактор, который пишет `.fig`/`.pen` и умеет
-работать **без запущенного приложения** через CLI. Поэтому дизайн — это файл в репозитории, который
-читают CI, ревьюер и агент, а не документ за аккаунтом.
+[OpenPencil](https://openpencil.dev) is an open (MIT) editor that writes `.fig`/`.pen` and can
+work **without a running application** through a CLI. So a design is a file in the repository that
+CI, the reviewer and the agent read, not a document behind an account.
 
 ```text
-mb-design design/checkout.fig            # посмотреть: страницы, слои, токены, шрифты
+mb-design design/checkout.fig            # inspect: pages, layers, tokens, fonts
 mb-design design/checkout.fig code       # → HTML / JSX / Storybook / tokens.css
-mb-design design/checkout.fig compare    # реализация против дизайна: два артефакта, названные отличия
-mb-design design/checkout.fig lint       # доступность и консистентность макета
+mb-design design/checkout.fig compare    # the implementation against the design: two artifacts, the differences named
+mb-design design/checkout.fig lint       # the layout's accessibility and consistency
 ```
 
-Скил работает и **сам по себе** — без Memory Bank-задачи, — и как часть потока: PLAN называет файл и
-node ID, REVIEW сверяет реализацию с ними. `code-first` (обычный режим здесь): код — истина, дизайн
-подтягивается после, поэтому сверка на приёмке — информация, а не гейт, пока адаптер не скажет иначе.
+The skill also works **on its own** — without a Memory Bank task — and as part of the flow: PLAN names the file and
+the node ID, REVIEW compares the implementation against them. `code-first` (the usual mode here): the code is the truth, the design
+is brought in afterwards, so the reconciliation at acceptance is information, not a gate, unless the adapter says otherwise.
 
-Команды в скиле проверены на реальном файле (`@open-pencil/cli` v0.17.0): `info`, `pages`, `tree`,
+The commands in the skill were verified on a real file (`@open-pencil/cli` v0.17.0): `info`, `pages`, `tree`,
 `find`, `node --id`, `query`, `fonts`, `variables`, `export`, `tokens`, `lint`, `analyze`, `diff`, `convert`.
-Сгенерированный `export -f html/jsx` — материал для чтения структуры, **не** готовый компонент.
+The generated `export -f html/jsx` is material for reading the structure, **not** a ready component.
 
-## Режимы: процесс по масштабу задачи
+## Modes: the process fits the size of the task
 
-Не каждая правка заслуживает плана, гейта и приёмки. Режим выбирается один раз в VAN:
+Not every edit deserves a plan, a gate and acceptance. The mode is chosen once in VAN:
 
-| Режим | Когда | Остановки |
+| Mode | When | Stops |
 |-------|-------|-----------|
-| `quick` | 1–3 файла, без дизайн-решений | нет; ревью пропускается только при маленьком диффе |
-| `bug` | воспроизводимый дефект | нет: починка проверяется своим тестом |
-| `task` | ограниченная фича | утверждение плана + приёмка |
-| `epic` | многофазное, задевает общие данные | CREATIVE + утверждение плана + приёмка |
-| `refactor` | поведение не меняется | приёмка; тесты зелёные до и после |
+| `quick` | 1–3 files, no design decisions | none; the review is skipped only for a small diff |
+| `bug` | a reproducible defect | none: the fix is verified by its own test |
+| `task` | a bounded feature | plan approval + acceptance |
+| `epic` | multi-phase, touches shared data | CREATIVE + plan approval + acceptance |
+| `refactor` | behaviour does not change | acceptance; tests green before and after |
 
-Мелкая задача — одна команда, без перебора этапов:
+A small task — one command, without stepping through stages:
 
 ```text
-mb-go Исправить отображение статуса
+mb-go Fix the status display
 ```
 
-**Тот, кто пишет код, его не принимает.** `mb-review` запускает отдельного субагента: другой процесс,
-по возможности другая модель, read-only, с чек-листом рисков (деньги, статусы, сбой посередине, повторы,
-права) и вердиктом по схеме. Если субагента нет, ревью честно помечается `by: self` и не выдаётся за
-независимое.
+**Whoever writes the code does not accept it.** `mb-review` runs a separate subagent: another process,
+another model where possible, read-only, with a risk checklist (money, statuses, a failure halfway, retries,
+permissions) and a verdict per the schema. If there is no subagent, the review is honestly marked `by: self` and is not passed off as
+independent.
 
-**Уроки переживают задачу.** REFLECT пишет устойчивые правила в `memory-bank/lessons.md`, а VAN читает
-их целиком на старте следующей задачи. Раньше уроки писались и не читались.
+**Lessons outlive the task.** REFLECT writes durable rules into `memory-bank/lessons.md`, and VAN reads
+them in full when the next task starts. Previously the lessons were written and never read.
 
-## Состояние прогона и панель в DSH
+## The run state and the panel in DSH
 
-Где задача в конвейере, хранится в `memory-bank/.run/<id>.json` (схема — `schemas/run.schema.json`).
-Пишет его только `scripts/mb-run.py`, поэтому скилы, командная строка и GUI не могут разойтись:
+Where the task is in the pipeline is stored in `memory-bank/.run/<id>.json` (the schema is `schemas/run.schema.json`).
+Only `scripts/mb-run.py` writes it, so the skills, the command line and the GUI cannot diverge:
 
 ```bash
 scripts/mb-run.py status ~/projects/profmed
-scripts/mb-run.py done ~/projects/profmed      # стадия завершена → следующая (гейт откроется сам)
-scripts/mb-run.py check ~/projects/profmed --command "scripts/test-all.sh"   # прогон + его настоящий код выхода
+scripts/mb-run.py done ~/projects/profmed      # the stage is done → the next one (the gate opens by itself)
+scripts/mb-run.py check ~/projects/profmed --command "scripts/test-all.sh"   # the run + its real exit code
 scripts/mb-run.py answer ~/projects/profmed --choice approve
 ```
 
-Скрипт отказывает там, где правило нарушается: нельзя войти в реализацию при открытом гейте плана,
-нельзя закрыть «Проверки» без записанного зелёного прогона, нельзя жечь четвёртую попытку без решения
-человека, нельзя записать вердикт не по схеме — и нельзя начать прогон поверх уже существующего файла
-прогона. Завершённый прогон остаётся записью о том, что было (попытки, решение гейта, проверки,
-ревью), поэтому повторная работа над тем же пунктом начинается с `--reopen`: прежняя запись
-переименовывается в `<id>.<n>.json`, а новый прогон занимает то же имя. Из панели это
+The script refuses where a rule would be broken: you cannot enter implementation with the plan gate open,
+you cannot close "Checks" without a recorded green run, you cannot burn a fourth attempt without the person's
+decision, you cannot record a verdict that is not per the schema — and you cannot start a run over an existing run
+file. A finished run remains a record of what happened (attempts, the gate decision, checks,
+the review), so working the same item again starts with `--reopen`: the previous record
+is renamed to `<id>.<n>.json`, and the new run takes the same name. From the panel this is
 `/start <ID> --reopen`.
 
-В DSH плагин `dsh-plugin/` показывает это визуально: вкладка **Memory Bank** в правом сайдбаре —
-маршрут стадий, последние проверки и вердикт ревью, уроки задачи и **рабочие кнопки гейта**
-(«Утвердить план» / «Принять работу» / «Дать ещё попытку», рядом «На доработку»). Над вопросом гейта
-стоит строка «что утверждаем» — проверки и ревью на приёмке, факт записи плана на гейте плана, всё из
-файла прогона. Модель получает `mb_status` (прочитать) и `mb_run` (продвинуть).
-Плагин — только представление: он читает тот же файл, что и скилы.
+In DSH the `dsh-plugin/` plugin shows this visually: a **Memory Bank** tab in the right sidebar —
+the stage route, the latest checks and the review verdict, the task's lessons and **working gate buttons**
+(«Утвердить план» ("Approve plan") / «Принять работу» ("Accept work") / «Дать ещё попытку» ("Allow one more attempt"), next to them «На доработку» ("Back for rework")). Above the gate's question
+stands the "what we are approving" line — the checks and the review at acceptance, the fact that the plan was recorded at the plan gate, all of it from
+the run file. The model gets `mb_status` (read) and `mb_run` (advance).
+The plugin is only a view: it reads the same file as the skills.
 
-Панель показывает «нет активного прогона» и тогда, когда прогона нет вовсе, и тогда, когда задача
-ведётся по прозе `tasks.md`. Пока процедура не вызывала `mb-run.py start`, файла `.run/<id>.json` нет —
-а значит и маршрута, который можно нарисовать. Второго источника правды у панели нет намеренно:
-угадывать стадию из `Status:` в задачи она не будет, иначе панель и скил начнут расходиться.
-`mb-van` (шаг 4) и `mb-go` открывают прогон сами; для уже идущей задачи это одна команда:
+The panel shows "no active run" both when there is no run at all and when the task
+is being driven as prose in `tasks.md`. Until the procedure has called `mb-run.py start`, there is no `.run/<id>.json` file —
+and so no route that can be drawn. The panel deliberately has no second source of truth:
+it will not guess the stage from the `Status:` in the task, otherwise the panel and the skill would start to diverge.
+`mb-van` (step 4) and `mb-go` open the run themselves; for an already running task that is one command:
 
 ```bash
-scripts/mb-run.py start <проект> --title "..." --mode <mode> --level <N>
+scripts/mb-run.py start <project> --title "..." --mode <mode> --level <N>
 ```
 
-`--title` обязателен: прогон без имени не отличить в списке панели. Проект принимается и до
-подкоманды, и после неё — обе формы одинаковы.
+`--title` is required: a run without a name cannot be told apart in the panel's list. The project is accepted both before
+the subcommand and after it — both forms are the same.
 
-`mb_run` принимает те же действия, что и скрипт: `list` (все прогоны проекта — отличить «завершён» от
-«не начинался»), `start`, `enter`, `done`, `gate`, `answer`, `review`, `lesson`, `finish`.
+`mb_run` accepts the same actions as the script: `list` (all the project's runs — to tell "finished" from
+"never started"), `start`, `enter`, `done`, `gate`, `answer`, `review`, `lesson`, `finish`.
 
-## Подключение проекта
+## Connecting a project
 
 ```bash
-# 1. адаптер
-mkdir -p ~/projects/<проект>/memory-bank
-cp templates/workflow.md ~/projects/<проект>/memory-bank/workflow.md
-# заполнить разделы: Memory files, Environment, Checks, Layout, Policies, Living documentation, Queues
+# 1. the adapter
+mkdir -p ~/projects/<project>/memory-bank
+cp templates/workflow.md ~/projects/<project>/memory-bank/workflow.md
+# fill in the sections: Memory files, Environment, Checks, Layout, Policies, Living documentation, Queues
 
-# 2. симлинки на процедуры
-scripts/install.sh ~/projects/<проект>
+# 2. symlinks to the procedures
+scripts/install.sh ~/projects/<project>
 
-# 3. проверка состояния
-scripts/install.sh --check ~/projects/<проект>
+# 3. a state check
+scripts/install.sh --check ~/projects/<project>
 ```
 
-Подключены: `ster-hotels`, `profmed`, `ster-desk` — и **сам этот репозиторий**: его адаптер —
-`memory-bank/workflow.md`, скилы подключены симлинками в `.agents/skills/`, так что работа над плагином
-идёт тем же флоу, что и в проектах, которые он обслуживает.
+Connected: `ster-hotels`, `profmed`, `ster-desk` — and **this repository itself**: its adapter is
+`memory-bank/workflow.md`, the skills are connected by symlinks in `.agents/skills/`, so work on the plugin
+goes through the same flow as in the projects it serves.
 
-Симлинки, а не копии: правка здесь мгновенно видна во всех проектах и во всех харнессах. В git проекта
-попадают только адаптер и сами симлинки (как ссылки) — на свежем клоне достаточно запустить `install.sh`.
+Symlinks, not copies: an edit here is instantly visible in every project and in every harness. Only the adapter
+and the symlinks themselves (as links) get into the project's git — on a fresh clone, running `install.sh` is enough.
 
-`install.sh` **никогда не перезаписывает настоящий каталог** на месте скила: он сообщает `DIVERGED` и
-показывает diff, чтобы расхождение можно было разобрать осознанно. `--unlink` снимает только свои ссылки.
+`install.sh` **never overwrites a real directory** in a skill's place: it reports `DIVERGED` and
+shows a diff, so the divergence can be taken apart deliberately. `--unlink` removes only its own links.
 
-## Механические проверки
+## Mechanical checks
 
-Правила в prose агент может пропустить — и пропускал: в одном проекте накопилось 93 нарушения
-инвариантов backlog при уже написанном правиле в `mb-archive`. Поэтому часть правил проверяется файлом:
+The agent can miss a rule written in prose — and it did: in one project 93 violations of the backlog
+invariants piled up even though the rule was already written in `mb-archive`. That is why some rules are checked by a file:
 
 ```bash
-scripts/test-all.sh                    # машина состояний + плагин DSH, обе группы
+scripts/test-all.sh                    # the state machine + the DSH plugin, both groups
 scripts/check-backlog.py ~/projects/ster-hotels ~/projects/profmed ~/projects/ster-desk
-scripts/check-backlog.py --quiet <project>   # только exit code, для CI
+scripts/check-backlog.py --quiet <project>   # exit code only, for CI
 ```
 
-Ловит: завершённые пункты, оставшиеся в открытой секции; отсутствие twin в `## Closed`; строки очереди,
-которые всё ещё несут тело задачи вместо указателя; дубли записей. Ничего не правит — перенос записи
-требует слияния полного текста, это решение ARCHIVE.
+It catches: finished items left in an open section; a missing twin in `## Closed`; queue lines
+that still carry the task body instead of a pointer; duplicate records. It fixes nothing — moving a record
+requires merging the full text, which is ARCHIVE's decision.
 
-## Где что править
+## Where to change what
 
-| Хочу изменить… | Куда |
+| I want to change… | Where |
 |---|---|
-| Процедуру этапа, гейт, формулировку правила | `skills/mb-*/SKILL.md` здесь — затронет все проекты |
-| Маршрут, лимит попыток, правила гейтов | `scripts/mb-run.py` (+ тест) и `schemas/run.schema.json` |
-| Формат вердикта ревьюера | `schemas/review.schema.json` |
-| Что показывает панель | `dsh-plugin/client.js` (и `index.js` для инструментов) |
-| Политику дизайна проекта | `### Дизайн / OpenPencil` в адаптере (`none`/`code-first`/`design-first`/`paused`) |
-| Команду тестов, порт, путь, политику Figma/БД, scope коммитов | `memory-bank/workflow.md` в проекте |
-| Добавить проект | адаптер + `install.sh` |
+| A stage procedure, a gate, the wording of a rule | `skills/mb-*/SKILL.md` here — it affects every project |
+| The route, the attempt limit, the gate rules | `scripts/mb-run.py` (+ the test) and `schemas/run.schema.json` |
+| The format of the reviewer's verdict | `schemas/review.schema.json` |
+| What the panel shows | `dsh-plugin/client.js` (and `index.js` for the tools) |
+| The project's design policy | `### Design / OpenPencil` in the adapter (`none`/`code-first`/`design-first`/`paused`) |
+| The test command, a port, a path, the Figma/DB policy, commit scopes | `memory-bank/workflow.md` in the project |
+| Add a project | the adapter + `install.sh` |
 
-Не добавлять в `skills/` имена файлов вроде `activeContext.md` как требование, конкретные команды
-(`pnpm test:web`, `ember t`), порты, названия модулей или ID-схемы. Всё это — параметры адаптера.
-Проверка на ревью: «будет ли эта строка верна для Laravel-проекта так же, как для Ember?» Если нет — она
-принадлежит адаптеру.
+Do not add filenames like `activeContext.md` to `skills/` as a requirement, nor specific commands
+(`pnpm test:web`, `ember t`), ports, module names or ID schemes. All of that is adapter parameters.
+The review check: "would this line be as true for a Laravel project as for an Ember one?" If not, it
+belongs to the adapter.
 
-## Отличия проектов, которые адаптер обязан выразить
+## Project differences the adapter must express
 
-Реальные расхождения, найденные при консолидации (не выдуманные параметры):
+Real divergences found during consolidation (not invented parameters):
 
-- **Имя файла контекста:** `activeContext.md` (hotels, desk) vs `context.md` (profmed).
-- **REFLECT-гейт:** hotels/desk переиспользуют подтверждённое evidence; profmed требует свежего полного
-  PHPUnit. Обе нормы легитимны — это политика проекта, а не противоречие.
-- **Level 3 UI:** `mb-feature` (hotels, desk) vs PLAN → CREATIVE → BUILD (profmed, оркестратор выключен).
-- **Scope коммитов:** `client`/`server` vs без scope vs `web`/`api`.
-- **Changelog:** `CHANGELOG.md` vs `docs/ai/changelog.md` vs `src/data/releases.ts` + версия.
-- **Figma:** code-first с отложенной публикацией vs пауза vs не используется.
-- **Схема БД:** свободные изменения с миграцией+probe vs согласование общей базы vs нумерованная
-  миграция с probe.
+- **Context filename:** `activeContext.md` (hotels, desk) vs `context.md` (profmed).
+- **REFLECT gate:** hotels/desk reuse confirmed evidence; profmed requires a fresh full
+  PHPUnit. Both norms are legitimate — it is the project's policy, not a contradiction.
+- **Level 3 UI:** `mb-feature` (hotels, desk) vs PLAN → CREATIVE → BUILD (profmed, the orchestrator turned off).
+- **Commit scopes:** `client`/`server` vs no scope vs `web`/`api`.
+- **Changelog:** `CHANGELOG.md` vs `docs/ai/changelog.md` vs `src/data/releases.ts` + a version.
+- **Figma:** code-first with deferred publication vs paused vs not used.
+- **DB schema:** free changes with a migration+probe vs approval of the shared database vs a numbered
+  migration with a probe.
 
-## Происхождение
+## Origin
 
-Upstream заморожен (последний коммит в `main` — 7 января 2026). Этот форк от него не зависит и развивается
-самостоятельно. Обзор альтернатив на декабрь 2026 — в [docs/landscape.md](docs/landscape.md).
+Upstream is frozen (the last commit to `main` is 7 January 2026). This fork does not depend on it and develops
+independently. A survey of alternatives as of December 2026 is in [docs/landscape.md](docs/landscape.md).

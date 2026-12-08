@@ -1,34 +1,34 @@
-# Рефлексия: имя разговора при старте задачи
+# Reflection: the chat name when a task starts
 
-**Задача:** `bug` · **Дата:** 2026-12-04 · **Сложность:** Level 2 · **Режим:** `bug`
+**Task:** `bug` · **Date:** 2026-12-04 · **Complexity:** Level 2 · **Mode:** `bug`
 
-## Что сделано
+## What was done
 
-Кнопка старта создавала прогон и молча оставляла разговор «Untitled»: заголовок в GUI выводится из
-первого сообщения человека, а кнопка такого сообщения не пишет. Хост теперь сам называет чат через
-`sessionTitle.rename(session, title)` — по формату VAN, шаг 0.0, с обрезкой по **байтам** UTF-8 с
-запасом на многоточие.
+The start button created a run and silently left the conversation "Untitled": the title in the GUI is derived from
+the person's first message, and the button writes no such message. The Host now names the chat itself through
+`sessionTitle.rename(session, title)` — per the VAN format, step 0.0, with truncation by UTF-8 **bytes** with
+room for an ellipsis.
 
-Попутно выяснилось, что `mb-run.py` **не имел команды записи проверок**: `done --stage checks`
-требовал `run.checks.passed`, а писать этот блок было нечем — только тесты писали его в JSON руками.
-Добавлена `mb-run.py check`, которая реально прогоняет команду и пишет её собственный код выхода.
+Along the way it turned out that `mb-run.py` **had no command to record checks**: `done --stage checks`
+required `run.checks.passed`, while there was no way to write that block — only the tests wrote it into the JSON by hand.
+`mb-run.py check` was added, which actually runs the command and writes its own exit code.
 
-## Что прошло хорошо
+## What went well
 
-- Ревьюер отдельным процессом отверг первую версию тремя блокерами — и все три были настоящими.
-  Главный: документированный путь `--exit-code 0 --passed` был **отклонён** тем же стражем, который
-  вводился ради честности. Код и процедура проверялись порознь, а не друг о друга.
-- Мутационная проверка стражей: пять из них сначала выживали при удалении с зелёным набором.
+- The reviewer, as a separate process, rejected the first version with three blockers — and all three were real.
+  The main one: the documented path `--exit-code 0 --passed` was **rejected** by the very guard that was
+  introduced for honesty's sake. The code and the procedure were checked separately, not against each other.
+- Mutation-checking the guards: five of them at first survived deletion with a green suite.
 
-## Что можно было лучше
+## What could have been better
 
-- Первая версия `source`-различения отсутствовала вовсе: `--exit-code 0` записывал зелёную стадию без
-  единого доказательства — ровно та дыра, ради которой фича делалась. Ревьюер поймал.
-- `source: reported` во второй итерации всё равно остался только в JSON: человек в панели и в
-  `status` видел «проверки пройдены». Поле, введённое ради различия, видно только открыв файл.
-  Исправлено третьим заходом — теперь помечено и в `status`, и в панели.
+- The first version of the `source` distinction was absent entirely: `--exit-code 0` recorded a green stage without
+  a single piece of evidence — exactly the hole the feature was built to close. The reviewer caught it.
+- `source: reported` in the second iteration still remained only in the JSON: the person in the panel and in
+  `status` saw "checks passed". A field introduced for a distinction is visible only by opening the file.
+  Fixed in the third pass — it is now marked both in `status` and in the panel.
 
-## Итог
+## Outcome
 
-Два дефекта файла состояния и один UI-дефект закрыты; каждое новое правило проверено удалением самого
-правила.
+Two defects of the state file and one UI defect are closed; each new rule was verified by deleting the rule
+itself.

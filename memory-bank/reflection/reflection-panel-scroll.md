@@ -1,36 +1,36 @@
-# Рефлексия: панель не прокручивалась
+# Reflection: the panel did not scroll
 
-**Задача:** `bug` · **Дата:** 2026-12-04 · **Сложность:** Level 1 · **Режим:** `bug`
+**Task:** `bug` · **Date:** 2026-12-04 · **Complexity:** Level 1 · **Mode:** `bug`
 
-## Что сделано
+## What was done
 
-Низ панели Memory Bank обрезался: при завершённом прогоне список бэклога и кнопка «В работу» были
-недостижимы. Причин было две, и обе в CSS.
+The bottom of the Memory Bank panel was cut off: with a finished run the backlog list and the «В работу» ("Take into work") button were
+unreachable. There were two causes, and both were in the CSS.
 
-1. Хост сайдбара отдаёт вкладке фиксированную высоту с `overflow: hidden`. Корень панели был
-   `height: 100%` **без** `overflow`, поэтому всё, что не влезло, обрезал контейнер.
-2. `.mb-run__next` и `.mb-run__backlog` одновременно просили `flex: 1 1 auto`, конкурировали за
-   остаток места, и список сжимался до ~8px.
+1. The sidebar host gives the tab a fixed height with `overflow: hidden`. The panel's root was
+   `height: 100%` **without** `overflow`, so whatever did not fit was clipped by the container.
+2. `.mb-run__next` and `.mb-run__backlog` both asked for `flex: 1 1 auto`, competed for
+   the remaining space, and the list shrank to ~8px.
 
-Теперь панель — единственный скролл-контейнер (`overflow-y: auto`), а регионы берут естественную
-высоту (`flex: none`).
+Now the panel is the only scroll container (`overflow-y: auto`), and the regions take their natural
+height (`flex: none`).
 
-## Что прошло хорошо
+## What went well
 
-- Собрал стенд из **реального** CSS панели внутри копии `.tabBody` и мерил headless Chrome:
-  до правки `maxScroll: 0`, после — `2096`, кнопка внутри видимой области.
-- Промежуточный вариант (ограниченный список с `max-height: 40vh` и своим скроллом) отбросил по
-  измерению: второй скролл перехватывает колесо и оставляет пустую полосу.
+- I built a stand from the panel's **real** CSS inside a copy of `.tabBody` and measured it in headless Chrome:
+  before the edit `maxScroll: 0`, after it — `2096`, the button inside the visible area.
+- An intermediate option (a limited list with `max-height: 40vh` and its own scroll) I rejected by
+  measurement: a second scroll intercepts the wheel and leaves an empty strip.
 
-## Что можно было лучше
+## What could have been better
 
-- **Повторил уже записанный урок.** Комментарий с бэктиками внутри шаблонной строки CSS дал
-  `SyntaxError` и уронил весь бандл. Правило лежало в `lessons.md` — я его не перечитал перед
-  правкой CSS. Теперь `node --check` в правиле.
-- Первая версия тестов читала `STYLES` из исходника: удаление `el.textContent = STYLES` оставляло
-  набор зелёным. Ревьюер это поймал; вынес `attachStyles()` и проверяю прикрепление по-настоящему.
+- **I repeated a lesson already recorded.** A comment with backticks inside a CSS template string produced
+  a `SyntaxError` and took down the whole bundle. The rule was in `lessons.md` — I did not re-read it before
+  the CSS edit. Now `node --check` is in the rule.
+- The first version of the tests read `STYLES` from the source: deleting `el.textContent = STYLES` left
+  the suite green. The reviewer caught it; I extracted `attachStyles()` and check the attachment for real.
 
-## Итог
+## Outcome
 
-Одна правка CSS плюс три теста, каждый проверен удалением правила. Обрезки контента нет, второй
-скролл не появился.
+One CSS edit plus three tests, each verified by deleting the rule. There is no clipping of the content, and a second
+scroll did not appear.

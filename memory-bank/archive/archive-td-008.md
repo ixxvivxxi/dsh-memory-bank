@@ -1,73 +1,73 @@
-# TASK ARCHIVE: TD-008 — повторный старт не стирает прогон
+# TASK ARCHIVE: TD-008 — a repeat start does not erase the run
 
 ## Metadata
 - **Task ID:** TD-008
 - **Completed:** 2026-12-07
-- **Complexity:** Level 1 — Quick Fix (режим прогона `task`, три раунда ревью)
+- **Complexity:** Level 1 — Quick Fix (the run mode `task`, three review rounds)
 
 ## Summary
 
-Второй старт того же пункта из панели больше не перезаписывает файл прогона: `start` отказывает с
-названием файла, статуса и стадии, а повтор делается кнопкой **«Ещё раз»** на карточке пункта или
-`/start <ID> --reopen`; прежняя запись переименовывается в `<slug>.<n>.json` и остаётся рядом.
-Панель передаёт флаг в обоих путях старта, инструмент `mb_run` объявляет его в `parameters`.
+A second start of the same item from the panel no longer overwrites the run file: `start` refuses with the
+name of the file, the status and the stage, and a repeat is done with the **«Ещё раз»** ("Once more") button on the item's card or
+`/start <ID> --reopen`; the previous record is renamed to `<slug>.<n>.json` and stays alongside.
+The panel passes the flag on both start paths, and the `mb_run` tool declares it in `parameters`.
 
 ## Requirements
 
-Из бэклога: повторный старт того же пункта перезаписывает файл прогона, стирая историю завершённого
-прогона (`.run/` не в git, восстановить нечем). Ожидаемо: `start` отказывает по занятому имени; повтор
-через `--reopen` сохраняет прежнюю запись.
+From the backlog: a repeat start of the same item overwrites the run file, wiping the history of the finished
+run (`.run/` is not in git, there is nothing to restore from). Expected: `start` refuses on a taken name; a repeat
+through `--reopen` keeps the previous record.
 
 ## Implementation
 
 ### Changes Made
 
-| Файл | Что |
+| File | What |
 |---|---|
-| `scripts/mb-run.py` | `cmd_start`: отказ, если `<slug>.json` существует (статус, стадия, путь, подсказка); флаг `--reopen` — прежний файл переименовывается в `<slug>.<n>.json`; docstring описывает оба правила |
-| `scripts/test-mb-run.py` | 41 → 43: отказ по завершённому (файл байт-в-байт) и `--reopen` с сохранением прежней записи |
-| `dsh-plugin/index.js` | панель передаёт `--reopen` в обоих путях (`/start … --reopen`, `mb_run` с `reopen: true`), флаг вырезается из заголовка, `reopen` объявлен в `parameters` инструмента |
-| `dsh-plugin/client.js` | на карточке пункта — кнопка «Ещё раз» рядом с «В работу»; `run()` дописывает аргументы к команде |
-| `dsh-plugin/test/host.test.mjs` | 47 → 48: повтор через панель сохраняет прежнюю запись |
-| `dsh-plugin/test/client.test.mjs` | → 71: карточка предлагает повтор и передаёт `--reopen` |
-| `README.md`, `dsh-plugin/README.md`, `dsh-plugin/test/COVERAGE.md` | правило и счётчики |
+| `scripts/mb-run.py` | `cmd_start`: a refusal if `<slug>.json` exists (the status, the stage, the path, a hint); the `--reopen` flag — the previous file is renamed to `<slug>.<n>.json`; the docstring describes both rules |
+| `scripts/test-mb-run.py` | 41 → 43: the refusal on a finished one (the file byte-for-byte) and `--reopen` keeping the previous record |
+| `dsh-plugin/index.js` | the panel passes `--reopen` on both paths (`/start … --reopen`, `mb_run` with `reopen: true`), the flag is cut out of the title, `reopen` is declared in the tool's `parameters` |
+| `dsh-plugin/client.js` | on the item's card — a «Ещё раз» ("Once more") button next to «В работу» ("Take into work"); `run()` appends the arguments to the command |
+| `dsh-plugin/test/host.test.mjs` | 47 → 48: a repeat through the panel keeps the previous record |
+| `dsh-plugin/test/client.test.mjs` | → 71: the card offers a repeat and passes `--reopen` |
+| `README.md`, `dsh-plugin/README.md`, `dsh-plugin/test/COVERAGE.md` | the rule and the counters |
 
 ### Architecture Decisions
 
-**Отказ + явный повтор, а не тихая перезапись и не «назовите иначе».** План первой версии предлагал
-«повтор под другим названием» — ревьюер показал, что из панели это невыполнимо: она всегда стартует
-пункт по заголовку. Поэтому появился `--reopen`, который **сохраняет** прежний файл, а не удаляет его.
+**A refusal + an explicit repeat, not a silent overwrite and not "name it differently".** The first version's plan proposed
+"a repeat under another name" — the reviewer showed that this is not workable from the panel: it always starts
+the item by its title. Hence `--reopen`, which **keeps** the previous file rather than deleting it.
 
 ### Testing
 
-- `scripts/test-all.sh`: **43 Python + 119 плагина, 0 fail** — `source: executed`, запись прогона
-  2026-12-07 06:53 UTC; исполняемые файлы после неё не менялись (сверено `find -newer` и хешами).
-- Мутации: убрать переименование → падает python-тест; убрать флаг из argv панели → падает host-тест;
-  убрать `--reopen` с кнопки → падает client-тест; отключить отказ → падает тест на перезапись.
-- Сквозь панель: «В работу» → успех; повтор → отказ; «Ещё раз» → успех, `td-008.json` + `td-008.2.json`,
-  сохранённая запись `cancelled`.
-- Ревью: три раунда, последний — `approved`, 0 блокирующих.
+- `scripts/test-all.sh`: **43 Python + 119 plugin, 0 fail** — `source: executed`, the run record
+  2026-12-07 06:53 UTC; the executable files did not change after it (verified with `find -newer` and hashes).
+- Mutations: remove the rename → the python test fails; remove the flag from the panel's argv → the host test fails;
+  remove `--reopen` from the button → the client test fails; disable the refusal → the overwrite test fails.
+- Through the panel: "Take into work" → success; a repeat → a refusal; "Once more" → success, `td-008.json` + `td-008.2.json`,
+  the saved record `cancelled`.
+- Review: three rounds, the last — `approved`, 0 blocking.
 
 ## Documentation
 
-- `README.md` — правило старта: отказ по занятому файлу, повтор через `--reopen`.
-- `dsh-plugin/README.md` — как повторять пункт из панели.
-- `dsh-plugin/test/COVERAGE.md` — 43 / 48 / 71 и новые гарантии.
-- `memory-bank/lessons.md` — два урока.
+- `README.md` — the start rule: a refusal on a taken file, a repeat through `--reopen`.
+- `dsh-plugin/README.md` — how to repeat an item from the panel.
+- `dsh-plugin/test/COVERAGE.md` — 43 / 48 / 71 and the new guarantees.
+- `memory-bank/lessons.md` — two lessons.
 
 ## Lessons Learned
 
-1. Защита, которая отрезает единственный путь пользователя, — это поломка, а не защита.
-2. Числа тестов в записях подтверждать последним прогоном: дважды было записано 117 вместо 119.
+1. A guard that cuts off the user's only path is a breakage, not a guard.
+2. Confirm the test numbers in the records with the last run: twice 117 was recorded instead of 119.
 
 ## Tech Debt & Follow-ups Added to Backlog
 
-- **TD-009** — пункт с парным ID (`TD-3 / TD-4`) стартует, хотя помечен «нужно решение» (найдено
-  ревьюером, воспроизведено, дефект предшествующий).
-- **TD-010** — кириллический заголовок даёт slug `task`.
-- `FI-004` перенесена в «Feature Ideas» (ошибочно лежала в Tech Debt).
+- **TD-009** — an item with a paired ID (`TD-3 / TD-4`) starts even though it is marked "needs a decision" (found by
+  the reviewer, reproduced, a pre-existing defect).
+- **TD-010** — a Cyrillic title gives the slug `task`.
+- `FI-004` was moved to "Feature Ideas" (it had lain in Tech Debt by mistake).
 
 ## References
 
 - Reflection: [`reflection/reflection-td-008.md`](../reflection/reflection-td-008.md)
-- Запись задачи: [`tasks/td-008.md`](../tasks/td-008.md)
+- Task record: [`tasks/td-008.md`](../tasks/td-008.md)

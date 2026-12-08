@@ -24,7 +24,7 @@ Read relevant source files to understand the existing structure before planning.
 
 Use the adapter's **§ Layout** to find them; do not guess directory names from another stack.
 
-**Carry VAN's `Существующее / Переиспользуем / Принятый способ` block forward.** If VAN skipped it (a Level 1
+**Carry VAN's `Existing / Reuse / Accepted way` block forward.** If VAN skipped it (a Level 1
 task that then grew, or a task that came in by ID without a fresh VAN), produce it now — the plan is where a
 fork becomes concrete, because the next step writes file paths into a checklist.
 
@@ -38,9 +38,9 @@ While writing the plan, for every **new** file the task will create, name the ex
 against:
 
 ```
-Новые файлы и их основание:
-  - <путь нового файла> — не нашлось <что искали>; в проекте нет места для этого
-    (или: написал бы рядом с <существующий файл>, но он <конкретное ограничение>)
+New files and their justification:
+  - <path of the new file> — <what was searched for> was not found; the project has no place for this
+    (or: would have written it next to <existing file>, but it <specific limitation>)
 ```
 
 Extend-by-default applies here with teeth:
@@ -60,7 +60,7 @@ formatter, so this task adds one at `<path>`, and the two existing ad-hoc format
 
 ## Step 2.5: Clarifying Questions
 
-**Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6 for the full Autonomous Decision Rule and standing guardrails). A hand-typed stage command from a live user means asking is the default; apply auto mode for `/mb-autopilot`, an unattended `/mb-feature` pipeline, or an explicit "не спрашивай".
+**Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6 for the full Autonomous Decision Rule and standing guardrails). A hand-typed stage command from a live user means asking is the default; apply auto mode for `/mb-autopilot`, an unattended `/mb-feature` pipeline, or an explicit "don't ask".
 
 Identify gaps that would change the plan, file list, or success criteria:
 
@@ -131,7 +131,7 @@ Two rules that make it usable:
 
 ### When the task touches a designed screen
 
-If the project keeps OpenPencil design files (the adapter's **§ Дизайн / OpenPencil**), the plan names
+If the project keeps OpenPencil design files (the adapter's **§ Design / OpenPencil**), the plan names
 them, and names them **precisely**:
 
 - the file path (`design/checkout.fig`),

@@ -1,4 +1,4 @@
-# TASK ARCHIVE: Переработать UI панели Memory Bank
+# TASK ARCHIVE: Rework the Memory Bank panel UI
 
 ## Metadata
 - **Task ID:** `ui-memory-bank`
@@ -7,78 +7,78 @@
 
 ## Summary
 
-Панель Memory Bank показывает не «журнал прогона», а ответ на вопрос «что происходит сейчас»:
-строка состояния первой, крестик — в правом верхнем углу при любом состоянии, завершённый прогон
-приглушён и ставит «что дальше» первым, таймлайн честно говорит, сколько стадий действительно
-измерено.
+The Memory Bank panel shows not a "run log" but an answer to the question "what is happening now":
+the state line first, the cross in the top right corner in any state, a finished run
+dimmed and putting "what's next" first, the timeline honestly saying how many stages are actually
+measured.
 
 ## Requirements
 
-По скриншоту закрытого прогона (задача «осознанный выбор инструмента проверки»):
+From a screenshot of a closed run (the task "a deliberate choice of the verification instrument"):
 
-1. крестик закрытия — не в правом углу, а сиротой под заголовком;
-2. непонятно, задача в работе или нет;
-3. визуально не воспринимается, что происходит сейчас (таймлайн почти пуст).
+1. the close cross is not in the right corner but an orphan under the heading;
+2. it is unclear whether the task is in progress or not;
+3. it is not visually apparent what is happening now (the timeline is almost empty).
 
-Человек дополнительно согласовал: понизить UI-правки такого размера до `quick`/`bug` — вынесено в
-`TD-002`, к этой задаче не относится.
+The person additionally agreed: lower UI edits of this size to `quick`/`bug` — carried out to
+`TD-002`, not part of this task.
 
 ## Implementation
 
 ### Changes Made
 
-| Файл | Что изменилось |
+| File | What changed |
 |---|---|
-| `dsh-plugin/client.js` | Правило `.mb-run__head-row` (класс компонент ставил, а стиля не было — из-за этого крестик падал в колонку под заголовком); строка состояния `data-state` с глифом, глаголом, местом и возрастом стадии, состояние берётся **из гейта**; крестик при любом состоянии с честной подписью у открытого гейта; `mb-run__run--over` для завершённого/отменённого; блок «что дальше» переехал **перед** карточкой; сводка таймлайна «N из M стадий с временем»; стадия без измеренного времени не рисует полосу; легенда только по фактическим цветам; ось и легенда без отступа 176px; маршрут — подпись (✓ вместо ✓ в кружке, `▸` у текущей); мёртвый `.mb-run__pill--live` удалён |
-| `dsh-plugin/test/client.test.mjs` | 34 → 46 проверок: крестик в строке заголовка **и** правило CSS, `data-state` по каждому состоянию (включая `cancelled` и `blocked` по лимиту), три «что дальше» раньше карточки/уроков, «стадия без времени не рисует полосу», честная легенда, состояние из гейта, а не из слова статуса |
-| `dsh-plugin/test/COVERAGE.md` | Список клиентских проверок обновлён |
-| `dsh-plugin/README.md` | Что показывает вкладка |
-| `docs/plugin-flow.md` | Флоу C переписан под новый вид + раздел «Что изменилось в виде» |
-| `memory-bank/tasks.md`, `context.md`, `backlog.md`, `lessons.md` | Память задачи, четыре урока, рефлексия |
+| `dsh-plugin/client.js` | The `.mb-run__head-row` rule (the component set the class but there was no style — that is why the cross fell into a column under the heading); the state line `data-state` with a glyph, a verb, the place and the age of the stage, the state is taken **from the gate**; the cross in any state with an honest label on an open gate; `mb-run__run--over` for finished/cancelled; the "what's next" block moved **before** the card; the timeline summary "N of M stages with a time"; a stage with no measured time draws no bar; the legend only over the actual colours; the axis and the legend without the 176px offset; the route as a caption (✓ instead of ✓ in a circle, `▸` on the current one); the dead `.mb-run__pill--live` removed |
+| `dsh-plugin/test/client.test.mjs` | 34 → 46 checks: the cross in the header row **and** the CSS rule, `data-state` for each state (including `cancelled` and `blocked` on the limit), the three "what's next" cases before the card/lessons, "a stage without a time draws no bar", an honest legend, the state from the gate rather than from the status word |
+| `dsh-plugin/test/COVERAGE.md` | The list of client checks updated |
+| `dsh-plugin/README.md` | What the tab shows |
+| `docs/plugin-flow.md` | Flow C rewritten for the new look + a "What changed visually" section |
+| `memory-bank/tasks.md`, `context.md`, `backlog.md`, `lessons.md` | The task's memory, four lessons, the reflection |
 
-Хост (`dsh-plugin/index.js`), машина состояний (`scripts/mb-run.py`) и схемы **не менялись**.
+The Host (`dsh-plugin/index.js`), the state machine (`scripts/mb-run.py`) and the schemas **did not change**.
 
 ### Architecture Decisions
 
-Решение из [creative-panel-ui.md](../creative/creative-panel-ui.md): статус переезжает в шапку одной
-строкой (вариант B), плюс время из варианта A и разведение маршрута и таймлайна из варианта C.
-Предложения независимо дали две модели (Qwen 3.7 Max, DeepSeek V4 Pro); третья (GLM 5.3) упала без
-результата. Отклонено: отдельная «карточка сейчас» (третий источник статуса и новый цвет в теме) и
-схлопывание названий стадий в точки (потеря смысла в 420px).
+The decision from [creative-panel-ui.md](../creative/creative-panel-ui.md): the status moves into the header as one
+line (option B), plus the time from option A and the separation of the route from the timeline from option C.
+The proposals were given independently by two models (Qwen 3.7 Max, DeepSeek V4 Pro); the third (GLM 5.3) failed without a
+result. Rejected: a separate "now" card (a third source of status and a new colour in the theme) and
+collapsing the stage names into dots (a loss of meaning at 420px).
 
 ### Testing
 
-- `scripts/test-all.sh` — **exit 0**, 86 тестов плагина (было 74) + 35 Python, 2026-12-06, рабочее
-  дерево с незакоммиченной правкой; повторно — после замечаний ревьюера, тоже exit 0.
-- Мутационная проверка: каждая новая защита отключалась по отдельности и набор падал (крестик только
-  для `finished`, `data-state` из слова статуса, гейт не влияет на состояние, «что дальше» после
-  карточки, сводка убрана, легенда всегда полная, полосы у необработанных стадий, отсутствие
-  CSS-правила шапки, `cancelled` как `running`, лимит как `waiting`).
-- Независимое ревью (отдельный субагент, DeepSeek V4 Pro): **approved**, блокирующих 0, замечаний 6;
-  два замечания закрыты кодом (сторожа на `cancelled` и на лимит попыток).
-- **Ручная проверка — прокси, не живое приложение:** компоненты панели отрисованы в headless Chrome на
-  420px в трёх состояниях (finished / waiting / running). Поллинг раз в 4 с, ховер, нажатие крестика и
-  круг «кнопка → команда → перерисовка» **не проверены** — `TD-001`.
+- `scripts/test-all.sh` — **exit 0**, 86 plugin tests (was 74) + 35 Python, 2026-12-06, the working
+  tree with an uncommitted edit; again — after the reviewer's notes, also exit 0.
+- Mutation check: each new guard was disabled separately and the suite failed (the cross only
+  for `finished`, `data-state` from the status word, the gate not affecting the state, "what's next" after
+  the card, the summary removed, the legend always full, bars on unprocessed stages, the absence of the
+  header's CSS rule, `cancelled` as `running`, the limit as `waiting`).
+- An independent review (a separate subagent, DeepSeek V4 Pro): **approved**, 0 blocking, 6 notes;
+  two notes were closed by code (guards for `cancelled` and for the attempt limit).
+- **A manual check — a proxy, not the live application:** the panel components were rendered in headless Chrome at
+  420px in three states (finished / waiting / running). Polling every 4 s, hover, pressing the cross and the
+  loop "button → command → redraw" were **not checked** — `TD-001`.
 
 ## Documentation
 
-- `docs/plugin-flow.md` — флоу C переписан; добавлен раздел «Что изменилось в виде».
-- `dsh-plugin/README.md` — описание вкладки.
-- `dsh-plugin/test/COVERAGE.md` — состав клиентских проверок.
+- `docs/plugin-flow.md` — flow C rewritten; a "What changed visually" section added.
+- `dsh-plugin/README.md` — a description of the tab.
+- `dsh-plugin/test/COVERAGE.md` — the composition of the client checks.
 
 ## Lessons Learned
 
-См. [reflection-ui-memory-bank.md](../reflection/reflection-ui-memory-bank.md). В `lessons.md` ушли
-четыре: `/g` в проверках текста ломает совпадение; мутация с синтаксической ошибкой печатает
-`tests 0 / fail 0` и не падает; класс в разметке без правила в стилях — невидимый баг вёрстки;
-панель можно отрисовать без DSH через `instance.components` и `instance.styles.STYLES`.
+See [reflection-ui-memory-bank.md](../reflection/reflection-ui-memory-bank.md). Four went to `lessons.md`:
+`/g` in text checks breaks the match; a mutation with a syntax error prints
+`tests 0 / fail 0` and does not fail; a class in the markup without a rule in the styles — an invisible layout bug;
+the panel can be rendered without DSH through `instance.components` and `instance.styles.STYLES`.
 
 ## Tech Debt & Follow-ups Added to Backlog
 
-- `TD-001` — панель не проверена в живом DSH (поллинг, ховер, крестик, круг «кнопка → команда»).
-- `TD-002` — понизить UI-правки такого размера до `quick`/`bug` (согласовано человеком).
-- `FI-001` — ссылка на артефакты задачи (reflection/archive) в карточке прогона.
-- `FI-002` — «Уроки этой задачи» под раскрытие в завершённом прогоне.
+- `TD-001` — the panel has not been checked in a live DSH (polling, hover, the cross, the loop "button → command").
+- `TD-002` — lower UI edits of this size to `quick`/`bug` (agreed with the person).
+- `FI-001` — a link to the task's artifacts (reflection/archive) in the run card.
+- `FI-002` — "Lessons of this task" behind a disclosure in a finished run.
 
 ## References
 

@@ -292,8 +292,8 @@ window.__ModuleLoader__.load({
       },
         h('span', {
           className: `mb-run__chip ${stateClass} mb-run__chip--mark-${mark}`,
-          title: stage.attempt && stage.attempt.note ? stage.attempt.note : stage.title,
-        }, MARK[mark] || '○', ' ', stage.title))
+          title: stage.attempt && stage.attempt.note ? stage.attempt.note : stageTitle(stage.stage),
+        }, MARK[mark] || '○', ' ', stageTitle(stage.stage)))
     }
 
     /** Where the run stands, as data. Re-read on demand; nothing here is derived by guesswork. */
@@ -461,7 +461,7 @@ window.__ModuleLoader__.load({
       // finished thing instead of a stage nobody is on any more.
       const where = run.status === 'finished' || run.status === 'cancelled'
         ? null
-        : run.stageTitle || run.stage
+        : stageTitle(run.stage)
       const stateKind = gate
         ? (gate.kind === 'limit' ? 'blocked' : 'waiting')
         : run.status === 'finished' ? 'finished'
@@ -992,6 +992,17 @@ window.__ModuleLoader__.load({
       waitForDecision: 'Waiting for a person: {dur}',
       total: 'Total {dur}',
       failure: 'failure',
+      stageVan: 'Refinement',
+      stagePlan: 'Plan',
+      stageCreative: 'Design decisions',
+      stageGate1: 'Plan approval',
+      stageBuild: 'Implementation',
+      stageChecks: 'Checks',
+      stageReview: 'Review',
+      stageGate2: 'Acceptance',
+      stageReflect: 'Retrospective',
+      stageArchive: 'Archive',
+      stageDone: 'Done',
       stageLegend: 'stage',
       stage: 'stage',
       stages: 'stages',
@@ -1122,6 +1133,17 @@ window.__ModuleLoader__.load({
       waitForDecision: 'Ожидание решения человека: {dur}',
       total: 'Всего {dur}',
       failure: 'неудача',
+      stageVan: 'Уточнение',
+      stagePlan: 'План',
+      stageCreative: 'Дизайн-решения',
+      stageGate1: 'Утверждение плана',
+      stageBuild: 'Реализация',
+      stageChecks: 'Проверки',
+      stageReview: 'Ревью',
+      stageGate2: 'Приёмка',
+      stageReflect: 'Ретроспектива',
+      stageArchive: 'Архив',
+      stageDone: 'Готово',
       stageLegend: 'стадия',
       stage: 'стадия',
       stages: 'стадии',
@@ -1191,6 +1213,17 @@ window.__ModuleLoader__.load({
       return many
     }
 
+    /** The stage's own name in the active locale, from its key (never the Host's label). */
+    const STAGE_KEY = {
+      van: 'stageVan', plan: 'stagePlan', creative: 'stageCreative', gate1: 'stageGate1',
+      build: 'stageBuild', checks: 'stageChecks', review: 'stageReview', gate2: 'stageGate2',
+      reflect: 'stageReflect', archive: 'stageArchive', done: 'stageDone',
+    }
+    function stageTitle(stage) {
+      const key = STAGE_KEY[stage]
+      return key ? T(key) : String(stage || '')
+    }
+
     /** A compact duration: 40 с, 3 мин, 1 ч 12 мин. */
     function duration(ms) {
       const seconds = Math.max(0, Math.round(ms / 1000))
@@ -1228,7 +1261,7 @@ window.__ModuleLoader__.load({
       const start = Math.min(...candidates)
       const end = Math.max(...candidates, run.openGate ? Date.now() : 0)
       const span = Math.max(end - start, 1)
-      const titles = new Map((run.route || []).map((s) => [s.stage, s.title]))
+      const titles = new Map((run.route || []).map((s) => [s.stage, stageTitle(s.stage)]))
       const pct = (value) => `${((value - start) / span) * 100}%`
       // A minimum width is needed to see a short attempt; clamping keeps that minimum
       // from pushing the last bar past the track's right edge.
@@ -1508,7 +1541,7 @@ window.__ModuleLoader__.load({
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
       components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun, stageTitle },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.
@@ -1628,7 +1661,7 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'mb-run__btn', onClick: open,
             title: T('openTimeline'),
             style: { marginBottom: 6 },
-          }, run.openGate ? '● ' : '○ ', `Memory Bank: ${run.stageTitle}`, run.openGate ? T('needsDecisionSuffix') : '')
+          }, run.openGate ? '● ' : '○ ', `Memory Bank: ${stageTitle(run.stage)}`, run.openGate ? T('needsDecisionSuffix') : '')
         }), 'mb-run: composer strip')
       },
     }

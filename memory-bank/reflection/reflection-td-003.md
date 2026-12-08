@@ -1,4 +1,4 @@
-# Reflection: Режим выбирается по изменению
+# Reflection: The mode is chosen by the change
 
 **Task ID:** `td-003`
 **Date:** 2026-12-06
@@ -6,77 +6,77 @@
 
 ## Summary
 
-Режим прогона больше не выводится из уровня сложности. Правило в `mb-van` § Step 4.5 заменено таблицей
-«что задача меняет → режим»: схема, миграция, права, новый сервис или впервые видимое человеку
-поведение — `task`/`epic` со своими гейтами; дефект с воспроизводимым симптомом — `bug`; поведение не
-меняется — `refactor`; вид, текст, документы, тесты или конфиг в 1–3 файлах — `quick`. Уровень остаётся
-оценкой объёма и должен с решением согласиться: расхождение — сигнал, что одно из двух прочитано
-неверно. В `workflow.md` § Modes добавлен `mode_by_change`, запускающее звено панели принимает
-`--mode`/`--level` и передаёт их в `mb-run.py`, отказывая уровню вне 1–4.
+The run mode is no longer derived from the complexity level. The rule in `mb-van` § Step 4.5 is replaced with a table
+"what the task changes → the mode": a schema, a migration, permissions, a new service or a behaviour first
+visible to a person — `task`/`epic` with their gates; a defect with a reproducible symptom — `bug`; the behaviour does not
+change — `refactor`; appearance, text, documents, tests or config in 1–3 files — `quick`. The level remains an
+estimate of size and must agree with the decision: a divergence is a signal that one of the two was read
+wrong. `mode_by_change` was added to `workflow.md` § Modes, and the panel's launching layer accepts
+`--mode`/`--level` and passes them to `mb-run.py`, refusing a level outside 1–4.
 
-**Пропуск, который надо назвать первым:** живой панели это не касается — правка в правилах, скрипте и
-хендлере, проверена тестами и полным набором. Реального щелчка по кнопке старта с флагами не было.
+**The gap that must be named first:** this does not touch the live panel — the edit is in the rules, the script and
+the handler, checked by tests and the full suite. There was no real click on the start button with the flags.
 
 ## Plan vs. Reality
 
-- План называл § Step 4.5, § Modes, `index.js` и `test-mb-run.py`. По ходу добавились `mb-autopilot`
-  и `mb-build` (ревьюер нашёл в них остатки «уровень → режим») и `host.test.mjs` (флаги старта —
-  их следовало назвать в плане).
-- Два замечания round 1 закрыты кодом, три round 2 — после: `/mb-feature` больше не привязан к уровню,
-  счётчики тестов верны, `--level -1` остаётся известным косметическим краем.
+- The plan named § Step 4.5, § Modes, `index.js` and `test-mb-run.py`. Along the way `mb-autopilot`
+  and `mb-build` were added (the reviewer found remnants of "level → mode" in them) and `host.test.mjs` (the start flags —
+  they should have been named in the plan).
+- Two round 1 notes were closed by code, three round 2 ones — later: `/mb-feature` is no longer bound to the level,
+  the test counters are correct, `--level -1` remains a known cosmetic edge.
 
 ## What Went Well
 
-- **Правило проверено тем же классом ошибки, который породил задачу.** В `ui-memory-bank` автономный VAN
-  выбрал `task` по уровню 3 — значит, тест не может ограничиваться «правило записано»: в
-  `test-mb-run.py` появились три теста маршрута, и мутация «`quick` по маршруту `task`» падает.
-- **Мутации поймали настоящую дыру:** удаление проверки уровня не роняло ни одного теста, пока я не
-  добавил тест на отказ — то есть до мутации «страховка» была не страховкой.
-- **Ревьюер нашёл то, чего я не искал:** остатки в `mb-autopilot` и `mb-build`, которые вывели бы старое
-  правило в будущую автономную прогонку. Поиск по фразе «правило» их не находил — находил поиск по
-  *носителям авторитета* (списки маршрутов и заголовки шагов).
+- **The rule was verified by the same class of error that gave birth to the task.** In `ui-memory-bank` the autonomous VAN
+  chose `task` by level 3 — so a test cannot be limited to "the rule is recorded": in
+  `test-mb-run.py` three route tests appeared, and the mutation "`quick` on the `task` route" fails.
+- **Mutations caught a real hole:** removing the level check did not fail a single test until I
+  added a test for the refusal — that is, before the mutation the "safety net" was not a safety net.
+- **The reviewer found what I was not looking for:** remnants in `mb-autopilot` and `mb-build` that would have carried the old
+  rule into a future autonomous run. A search for the phrase "rule" did not find them — a search over the
+  *authority carriers* (route lists and step headings) did.
 
 ## Challenges
 
-- **Я сам на минуту завершил рабочий прогон, чтобы освободить проект для собственного теста.** Правильный
-  способ: снимок `memory-bank/.run/<id>.json` до теста и восстановление после. Прогон восстановлен, но
-  иначе легко потерять историю стадий.
-- **Восстановленный файл проставил `checks` для стадии `review`** — раннер отказывает «checks belong to
-  stage 'checks'», и это правильно. Запись выровнена вручную по снимку.
-- **Счётчики тестов в документации разъезжаются быстрее, чем пишутся.** Трижды: 86 → 91 → 94. Считать
-  их — заведомо устаревшая затея, но неточность ловится ревьюером и отнимает раунд.
+- **I myself, for a minute, finished a working run to free the project for my own test.** The right
+  way: a snapshot of `memory-bank/.run/<id>.json` before the test and a restore after it. The run was restored, but
+  otherwise it is easy to lose the history of the stages.
+- **The restored file set `checks` for the `review` stage** — the runner refuses with "checks belong to
+  stage 'checks'", and that is right. The record was aligned by hand against the snapshot.
+- **The test counters in the documentation drift faster than they are written.** Three times: 86 → 91 → 94. Counting
+  them is a foredoomed venture, but an inaccuracy is caught by the reviewer and costs a round.
 
 ## Lessons Learned
 
-- **Сохранение правила — это его повторение.** Правило «эффект, а не уровень» жило ещё в двух файлах
-  (`mb-autopilot`, `mb-build`), и только поиск по носителям авторитета его нашёл.
-- **Мутация безопаснее слова «тест добавил»:** удалить проверку и убедиться, что набор падает, — это
-  минута; доверие к тесту без мутации — это тот же отсутствующий тест.
-- **Собственный тест на `start` не запускать при активном прогоне.** Снять снимок `.run/<id>.json`,
-  прогнать в копии проекта, восстановить — иначе тест отнимает у человека его прогон.
+- **Saving a rule means repeating it.** The rule "the effect, not the level" lived in two more files
+  (`mb-autopilot`, `mb-build`), and only a search over the authority carriers found it.
+- **A mutation is safer than the word "test added":** delete a check and make sure the suite fails — that is
+  a minute; trusting a test without a mutation is the same as that test being absent.
+- **Do not run your own test on `start` while a run is active.** Take a snapshot of `.run/<id>.json`,
+  run it in a copy of the project, restore — otherwise the test takes away the person's run.
 
 ## Process Improvements
 
-- Для правок в правилах скилов план должен называть **поиск по носителям авторитета** как отдельный шаг
-  фазы, а не рассчитывать на ревьюера.
-- Итоговый прогон набора после ревью-фиксов запускать до закрытия стадии `review`: проверить, какая
-  стадия активна. `mb-run.py check` принимает только `checks`.
+- For edits to the skills' rules the plan must name **a search over the authority carriers** as a separate step
+  of the phase, rather than counting on the reviewer.
+- Run the final suite after the review fixes before closing the `review` stage: check which
+  stage is active. `mb-run.py check` accepts only `checks`.
 
 ## Technical Improvements / Follow-ups
 
-- **TD — косметический край `--level -1`**: флаг с минусом не разбирается, остаётся в названии задачи,
-  уровень уходит в умолчание. Воспроизведение: `start задача --level -1` в панели, заголовок прогона
-  содержит «--level -1».
+- **TD — the cosmetic edge `--level -1`**: a flag with a minus is not parsed, it stays in the task name, and
+  the level falls back to the default. Reproduction: `start задача --level -1` in the panel, the run's title
+  contains "--level -1".
 
 ## Feature Ideas
 
-- **Значение режима в бэклоге.** Если у пункта бэклога записан режим (`_Mode: quick_`), старт из панели
-  может брать его, не полагаясь на строку `--mode`. Наблюдение: панель сейчас угадывает умолчание, а
-  запись бэклога уже знает, что это за работа.
+- **The mode's value in the backlog.** If a backlog item records the mode (`_Mode: quick_`), a start from the panel
+  could take it rather than relying on the `--mode` line. Observation: the panel currently guesses the default, while
+  the backlog entry already knows what kind of work this is.
 
 ## Next Steps
 
-1. ARCHIVE: забрать TD выше, обновить живые документы, сделать локальный коммит (push по запросу).
-2. Отдельно решить судьбу чужой незакоммиченной правки `client.js` — она попадёт в коммит задачи, если
-   не разложить иначе.
-3. `TD-001` — живая проверка панели в DSH, по-прежнему открыт.
+1. ARCHIVE: pick up the TD above, update the living documents, make a local commit (push on request).
+2. Separately decide the fate of someone else's uncommitted edit to `client.js` — it will land in the task's commit if
+   it is not laid out differently.
+3. `TD-001` — a live check of the panel in DSH, still open.

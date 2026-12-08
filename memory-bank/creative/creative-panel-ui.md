@@ -1,75 +1,75 @@
-# CREATIVE — вид панели Memory Bank
+# CREATIVE — the look of the Memory Bank panel
 
-Задача `ui-memory-bank`. Вопрос: что показать в узкой (~420px) панели, чтобы по одному взгляду было
-понятно «что происходит прямо сейчас», а закрытие прогона не спорило с заголовком.
+The task `ui-memory-bank`. The question: what to show in a narrow (~420px) panel so that at a single glance it is
+clear "what is happening right now", and so that closing a run does not fight the heading.
 
-## Что показал скриншот (факт, не мнение)
+## What the screenshot showed (a fact, not an opinion)
 
-- Крестик — **второй строкой слева, под заголовком**, отдельным элементом. В CSS `.mb-run__head-row`
-  отсутствует вовсе, поэтому `justify-content: space-between` не работает и кнопка встаёт в колонку
+- The cross — **on the second line on the left, under the heading**, as a separate element. In the CSS `.mb-run__head-row`
+  is absent entirely, so `justify-content: space-between` does not work and the button stands in a
   `flex-direction: column`.
-- Статус — **пилюля «готово»** в ряду таких же серых пилюль (`task`, `уровень 2`). Завершённый прогон
-  визуально неотличим от работающего: живой маршрут из 8 ✓-чипов, таймлайн, факты.
-- Таймлайн: **8 строк, 5 из них «0 с» с засечкой** в 0,6 % ширины. Единственная настоящая полоса —
-  «Уточнение 38 с». «Всего 3 мин» на оси против 38 с в единственной полосе.
-- Вторая половина панели — три абзаца уроков, которые на «сейчас» не отвечают вообще.
+- The status — **a "done" pill** in a row of equally grey pills (`task`, `уровень 2` — "level 2"). A finished run
+  is visually indistinguishable from a running one: a live route of 8 ✓ chips, a timeline, the facts.
+- The timeline: **8 rows, 5 of them "0 s" with a tick** at 0.6 % of the width. The only real bar —
+  "Refinement 38 s". "3 min in total" on the axis against 38 s in the only bar.
+- The second half of the panel — three paragraphs of lessons that do not answer "now" at all.
 
-## Три варианта
+## Three options
 
-Предложения независимо дали три модели дизайна (Qwen 3.7 Max, DeepSeek V4 Pro, GLM 5.3 — третья
-упала, вариантов два, их идеи ниже).
+The proposals were given independently by three design models (Qwen 3.7 Max, DeepSeek V4 Pro, GLM 5.3 — the third
+failed, there are two options, their ideas below).
 
-### A. «Строка сейчас» (heartbeat / Now card)
+### A. "The now line" (heartbeat / Now card)
 
-Один блок сразу под заголовком, всегда. В нём: глагол состояния, название текущей стадии, время в ней
-(`иду на «Реализации» · 2 мин` / `нужно ваше решение · Приёмка · ждёт 3 мин` / `завершено за 3 мин`),
-для гейта — вопрос и кнопки. Движение (точка/полоса) — только у состояний «идёт» и «ждёт».
+One block right under the heading, always. In it: the state verb, the current stage's name, the time in it
+(`иду на «Реализации» · 2 мин` — "I am on 'Implementation' · 2 min" / `нужно ваше решение · Приёмка · ждёт 3 мин` — "your decision is needed · Acceptance · waiting 3 min" / `завершено за 3 мин` — "finished in 3 min"),
+for a gate — the question and the buttons. Motion (a dot/bar) — only for the "running" and "waiting" states.
 
-**Плюсы.** Отвечает ровно на заданный вопрос, на первом экране.
-**Минусы.** Добавляет третий элемент статуса к пилюле и чипам — риск «три источника правды»;
-процент — новый цвет (amber) в теме, которого у DSH нет в наборе; движение спорно для гейта
-(гейт — не процесс, он статичен, и мигание читается как «что-то падает»).
+**Pros.** It answers exactly the question asked, on the first screen.
+**Cons.** It adds a third status element to the pill and the chips — a risk of "three sources of truth";
+the percentage — a new colour (amber) in the theme, which DSH does not have in its set; motion is questionable for a gate
+(a gate is not a process, it is static, and blinking reads as "something is crashing").
 
-### B. «Заголовок = состояние» (header carries the state)
+### B. "The heading = the state" (header carries the state)
 
-Статус переезжает из пилюли в **строку под заголовком**: `<маркер> <состояние> · <где> · <сколько>`.
-При `waiting`/`blocked` строка получает акцентную рамку слева и кнопки прямо в ней. При `finished`
-она зелёная, а весь блок прогона гаснет (нейтральная карточка), и первым же становится «что дальше».
-Один источник статуса, без нового цвета и без анимации.
+The status moves out of the pill into **a line under the heading**: `<marker> <state> · <where> · <how long>`.
+With `waiting`/`blocked` the line gets an accent frame on the left and the buttons right in it. With `finished`
+it is green, the whole run block fades (a neutral card), and "what's next" becomes the first thing.
+One source of status, no new colour and no animation.
 
-**Плюсы.** Чисто, дёшево, и встаёт на то, что уже есть (`.mb-run__meta`).
-**Минусы.** «Идёт» и «завершено» различаются цветом и словом, а не формой — на периферии зрения слабее.
+**Pros.** Clean, cheap, and it rests on what already exists (`.mb-run__meta`).
+**Cons.** "Running" and "finished" differ by colour and word, not by shape — weaker in peripheral vision.
 
-### C. «Фаза и состояние раздельно» (current stage as the anchor)
+### C. "Phase and state separately" (current stage as the anchor)
 
-Двухуровневая шапка: строка <mark>состояния</mark> + отдельно строка **текущей фазы** с прогрессом
-(«Стадия 5 из 8 · Проверки»), а маршрут схлопывается в компактную полосу узлов (точки/иконки, не
-названия). Таймлайн превращается в «позвоночник» из узлов, а полноценный Gantt остаётся только когда
-реальных стадий ≥ 3.
+A two-level header: a <mark>state</mark> line + separately a line for the **current phase** with progress
+("Stage 5 of 8 · Checks"), while the route collapses into a compact strip of nodes (dots/icons, not
+names). The timeline becomes a "spine" of nodes, and a full Gantt remains only when there are
+≥ 3 real stages.
 
-**Плюсы.** Маршрут и таймлайн перестают дублировать друг друга.
-**Минусы.** Схлопывание названий стадий в точки требует новых иконок и подсказок — это большая правка
-в узкой панели; «Фаза 5 из 8» вторая строка, конкурирующая с состоянием; на sub-420px точки теряют
-смысл.
+**Pros.** The route and the timeline stop duplicating each other.
+**Cons.** Collapsing the stage names into dots requires new icons and tooltips — a big edit
+in a narrow panel; "Phase 5 of 8" is a second line competing with the state; below 420px the dots lose
+their meaning.
 
-## Решение
+## Decision
 
-Берём **B как основу, с одной идеей из A и одной из C**:
+Take **B as the basis, with one idea from A and one from C**:
 
-1. Из B — статус уходит в шапку одной строкой, `waiting` получает акцентную рамку и кнопки, `finished`
-   гасит карточку прогона. Один источник статуса: пилюля `mb-run__pill` для статуса больше не нужна.
-2. Из A — в строку состояния добавлено **время**: «на стадии 2 мин» есть уже сейчас, но выведено
-   пилюлей; оно становится частью той же фразы.
-3. Из C — **маршрут и таймлайн больше не повторяют друг друга** в одном экране: маршрут остаётся
-   названиями (в них вся польза), а таймлайн **сворачивается в сводку** («6 стадий · 3 с», «полоса-
-   легенда»), когда почти всё нулевое, и остаётся полноценным Gantt, когда есть ≥ 2 стадий с реальным
-   временем. Пустые засечки в 0,6 % убираем: стадия без измеренного времени рисуется прочерком, а не
-   призрачной полосой.
+1. From B — the status moves into the header as one line, `waiting` gets an accent frame and the buttons, `finished`
+   fades the run card. One source of status: the `mb-run__pill` pill for the status is no longer needed.
+2. From A — **the time** is added to the state line: "on the stage for 2 min" exists already, but is output
+   as a pill; it becomes part of the same phrase.
+3. From C — **the route and the timeline no longer repeat each other** on one screen: the route keeps
+   the names (all the value is in them), while the timeline **collapses into a summary** ("6 stages · 3 s", a "legend
+   bar") when almost everything is zero, and remains a full Gantt when there are ≥ 2 stages with real
+   time. The empty ticks at 0.6 % are removed: a stage with no measured time is drawn as a dash, not
+   as a ghost bar.
 
-Почему не A целиком: новый цвет и анимация в теме, которой нет, плюс это третье место со статусом.
-Почему не C целиком: точки вместо названий стадий в 420px — потеря смысла ради формы.
+Why not A in full: a new colour and animation in a theme that has none, plus it is a third place with the status.
+Why not C in full: dots instead of stage names at 420px — a loss of meaning for the sake of form.
 
-## Чего этот выбор НЕ решает
+## What this choice does NOT solve
 
-- Гейт по-прежнему нужно отвечать в чате, если нажатие кнопки не разбудило агента — это флоу, не вид.
-- Таймлайн остаётся бесполезным для очень коротких прогонов (тогда просто сводка).
+- A gate still has to be answered in the chat if pressing the button does not wake the agent — that is the flow, not the look.
+- The timeline remains useless for very short runs (then just the summary).

@@ -1,6 +1,6 @@
 ---
 name: mb-remaining
-description: "Read-only full inventory of everything still open across every tracked source — client queues, phases, tech debt, ideas and on-hold work. Use for 'что осталось' / 'what's left'."
+description: "Read-only full inventory of everything still open across every tracked source — client queues, phases, tech debt, ideas and on-hold work. Use for 'what's left' in any language."
 ---
 
 # REMAINING — Everything still open
@@ -29,10 +29,10 @@ Apply the same done-detection as [mb-focus](../mb-focus/SKILL.md) Step 2 for que
 
 Group open items into:
 
-1. **Активная задача** (only if Active Task is not empty) — id, level, status.
-2. **Заблокировано на клиенте / внешнем ответе** — items whose own text names a blocker. One line each: id — what is blocking it, in plain terms (not just "TBD": say what is actually missing).
-3. **Отложено по решению пользователя** — items explicitly deferred by the user's own prior instruction. Distinguish this from blocked: "I don't want this now" is not "I can't do this without info".
-4. **Открытые вопросы** — the literal question list, merged across sources and de-duplicated.
+1. **Active task** (only if Active Task is not empty) — id, level, status.
+2. **Blocked on the client / an external answer** — items whose own text names a blocker. One line each: id — what is blocking it, in plain terms (not just "TBD": say what is actually missing).
+3. **Deferred by the user's decision** — items explicitly deferred by the user's own prior instruction. Distinguish this from blocked: "I don't want this now" is not "I can't do this without info".
+4. **Open questions** — the literal question list, merged across sources and de-duplicated.
 5. **Tech Debt** — every open `TD-NNN`, id + one-line description. Full list, no cap.
 6. **Feature Ideas** — every open `FI-NNN`, same treatment.
 7. **Module queues** — per queue, the open items in order, with progress.
@@ -50,7 +50,7 @@ End with a short prompt for what to pick up next. Do not recommend one over anot
 
 ---
 
-**Usage:** `/mb-remaining`, or ask "что осталось" / "what's left" in chat.
+**Usage:** `/mb-remaining`, or ask "what's left" in chat.
 
 ## Related procedures
 

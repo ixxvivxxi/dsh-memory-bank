@@ -1,236 +1,236 @@
-# Чем утверждать: суть гейта в сайдбаре
+# What you are approving: the subject of the gate in the sidebar
 
-**Уровень:** 2 — небольшое расширение (одна карточка в `client.js`, два маркера в `index.js`,
-абзац в `mb-plan`).
-**Режим:** `task` — добавляется то, что человек видит и по чему впервые решает.
-**ID задачи:** `gate-subject` — ID в бэклоге нет, пункт найден на экране, а не в очереди.
+**Level:** 2 — a small extension (one card in `client.js`, two markers in `index.js`,
+a paragraph in `mb-plan`).
+**Mode:** `task` — adding what a person sees and first decides by.
+**Task ID:** `gate-subject` — there is no ID in the backlog; the item was found on the screen, not in the queue.
 
-## Цель
+## Goal
 
-Когда панель просит решение, она обязана сказать, **что** утверждается. Сейчас просит вслепую.
+When the panel asks for a decision, it must say **what** is being approved. Today it asks blind.
 
-## Что видно на коде (VAN, на текущем `client.js`)
+## What is visible in the code (VAN, on the current `client.js`)
 
-Рендер блока гейта через `instance.components`/`mountPanel` (проба, а не догадка):
+Rendering the gate block through `instance.components`/`mountPanel` (a probe, not a guess):
 
-| Гейт | Что показывает блок решения |
+| Gate | What the decision block shows |
 |---|---|
-| `gate1` | «Нужно утвердить план» + вопрос по умолчанию «Утвердить план, прежде чем начинать реализацию?» |
-| `gate2` | «Нужно принять работу» + «Принять результат?»; **факты проверок и ревью стоят ниже блока и без охвата в узкой панели не видны** |
-| `limit` | «Попытки исчерпаны» + «Дать ещё одну?» — по эсфакту всё равно рисуется «Утвердить / На доработку» |
-| `question` | Вопрос, бывает настоящим («Какую базу брать для проверки?») — тут слепоты нет |
+| `gate1` | «Нужно утвердить план» ("The plan needs approval") + the default question «Утвердить план, прежде чем начинать реализацию?» ("Approve the plan before implementation starts?") |
+| `gate2` | «Нужно принять работу» ("The work needs accepting") + «Принять результат?» ("Accept the result?"); **the facts of the checks and review stand below the block and are not visible in a narrow panel without scrolling** |
+| `limit` | «Попытки исчерпаны» ("Attempts are exhausted") + «Дать ещё одну?» ("Allow one more?") — in effect it still draws "Approve / Back for rework" |
+| `question` | A question, sometimes a real one («Какую базу брать для проверки?» — "Which database should be used for the check?") — here there is no blindness |
 
-Проблема не в объёме текста (список файлов плана в панель не влезет и не нужен), а в том, что
-для двух главных гейтов **на экране нет ни одного факта о предмете решения**: для плана — что в нём
-(фазы/файлы/успех), для приёмки — проходит ли работа проверки и ревью.
+The problem is not the amount of text (the plan's file list will not fit in the panel and is not needed), but that
+for the two main gates **the screen has not a single fact about the subject of the decision**: for the plan — what is in it
+(phases/files/success), for acceptance — whether the work passes the checks and the review.
 
-## Существующее / переиспользуем / принятый способ
+## Existing / reuse / accepted way
 
 ```
-Существующее:   client.js:564 «Факты» (Проверки / Ревью) уже рисует то, по чему принимают работу,
-                client.js:376 gateTitle/verb по kind, index.js:321 describe() уже отдаёт
-                checks/review/route — новых данных с сервера почти не нужно.
-                mb-plan уже пишет разделы «Файлы / Фазы / Успех» в tasks.md (см. tasks.md:17-43).
-Переиспользуем: сами компоненты карточки гейта и блок «Факты»: те же строки — внутрь блока
-                решения, без нового формата и без второго рендера.
-Принятый способ: панель показывает то, что уже лежит в файле прогона и в tasks.md;
-                «нет данных» — это строка «не записано», а не молчание и не заглушка.
+Existing:        client.js:564 "Facts" (Checks / Review) already draws what the work is accepted by,
+                 client.js:376 gateTitle/verb by kind, index.js:321 describe() already returns
+                 checks/review/route — almost no new data is needed from the server.
+                 mb-plan already writes the "Files / Phases / Success" sections into tasks.md (see tasks.md:17-43).
+Reuse:           the gate card components themselves and the "Facts" block: the same lines — inside the decision
+                 block, without a new format and without a second render.
+Accepted way:    the panel shows what already lies in the run file and in tasks.md;
+                 "no data" is the line "not recorded", not silence and not a placeholder.
 ```
 
 ## Scope
 
-1. **`gate1` (план).** Вопрос — вокруг сути плана: режим/маршрут уже на экране; добавить одно
-   предложение цели из активной задачи и число пунктов плана («6 фаз», счётом, не текстом).
-2. **`gate2` (приёмка).** Строку проверок и строку ревью поднять в блок решения; при отсутствии
-   — «Проверки: не записаны», «Ревью: не проведено» (это и есть повод не принимать).
-3. **`limit`.** Кнопки должны называть действие: «Дать ещё попытку» вместо «Утвердить».
-4. **`question`.** Как есть.
-5. **Имя гейта в одной функции** (`gateTitle`/verb/действия/aria) — сейчас `limit` рисует
-   «Утвердить/На доработку», что расходится с текстом под кнопками.
+1. **`gate1` (the plan).** The question — around the essence of the plan: the mode/route is already on the screen; add one
+   sentence of the goal from the active task and the number of plan items ("6 phases", as a count, not as text).
+2. **`gate2` (acceptance).** Raise the checks line and the review line into the decision block; if they are absent
+   — "Checks: not recorded", "Review: not performed" (this is exactly the reason not to accept).
+3. **`limit`.** The buttons must name the action: "Allow one more attempt" instead of "Approve".
+4. **`question`.** As it is.
+5. **The gate's name in one function** (`gateTitle`/verb/actions/aria) — today `limit` draws
+   "Approve / Back for rework", which diverges from the text under the buttons.
 
-**Не в scope:** email/уведомления, `review.json` с полным списком замечаний в панели (мелким шрифтом,
-и требует решать, где ему храниться), правка View, tailwind/дизайн-токены.
+**Not in scope:** email/notifications, a `review.json` with the full list of notes in the panel (in small type,
+and it requires deciding where to store it), editing the View, tailwind/design tokens.
 
-## Откуда данные
+## Where the data comes from
 
-- `run.review` (verdict/blocking/notes/round) и `run.checks` (passed/command/source) — уже в ответе
-  `describe()`; попадают в панель **внутрь** блока решения.
-- **Цель из tasks.md:** новый маленький маршрут Host `/mb-run/subject?project=…` (или поле в
-  `/mb-run/status`): читает `memory-bank/tasks.md`, вырезает абзац под `### Description` /
-  `## Цель` и ограничивает 300 символами. Общее добавление маркера в **`mb-plan`** — чтобы в
-  будущих task-прогонах появился однострочный `_Суть:_`.
-- **Число пунктов плана** — не из tasks.md (там markdown-структура, а не факт прогона): Host считает
-  `attempts`? Нет. Честнее показать **длину плана**, записанную в прогон при `gate1` (новый
-  необязательный элемент `gate.subject`), но это повышение схемы; **в этом прогоне — отказ**, план
-  показывает только цель/фазу, а не счёт.
+- `run.review` (verdict/blocking/notes/round) and `run.checks` (passed/command/source) — already in the answer of
+  `describe()`; they land in the panel **inside** the decision block.
+- **The goal from tasks.md:** a new small Host route `/mb-run/subject?project=…` (or a field in
+  `/mb-run/status`): reads `memory-bank/tasks.md`, cuts out the paragraph under `### Description` /
+  `## Goal` and limits it to 300 characters. A shared addition of the marker in **`mb-plan`** — so that in
+  future task runs a one-line `_Essence:_` appears.
+- **The number of plan items** — not from tasks.md (that has a markdown structure, not a run fact): does the Host count
+  `attempts`? No. It is more honest to show the **length of the plan** recorded into the run at `gate1` (a new
+  optional `gate.subject` element), but that is a schema bump; **in this run — a refusal**, the plan
+  shows only the goal/phase, not the count.
 
-## Проверки
+## Checks
 
-- `scripts/test-all.sh` (Python 38 + плагин) — обязательный гейт.
-- Новые тесты Client: в блоке `gate2` видно строку «проверки/ревью» (и мутация: убрать их оттуда —
-  тест падает); `limit` называет действие «Дать ещё попытку»; при отсутствии проверок — «не записаны».
-- Render через `instance.components` (как `ui-memory-bank`), на реальной ширине панели.
+- `scripts/test-all.sh` (Python 38 + the plugin) — the mandatory gate.
+- New Client tests: in the `gate2` block the "checks/review" line is visible (and a mutation: remove them from there —
+  the test fails); `limit` names the action "Allow one more attempt"; when there are no checks — "not recorded".
+- A render through `instance.components` (like `ui-memory-bank`), at the panel's real width.
 
-## Успех
+## Success
 
-- [ ] Под заголовком любого гейта видно, что именно решается, из данных файла прогона или tasks.md.
-- [ ] `gate2` показывает проверки и ревью до кнопок, а не под ними.
-- [ ] `limit` предлагает «Дать ещё попытку» (и не называет это утверждением).
-- [ ] `question` остаётся прямым вопросом.
-- [ ] `scripts/test-all.sh` зелёный.
+- [ ] Under the heading of any gate it is visible what exactly is being decided, from the data of the run file or tasks.md.
+- [ ] `gate2` shows the checks and the review before the buttons, not under them.
+- [ ] `limit` offers "Allow one more attempt" (and does not call it approval).
+- [ ] `question` remains a direct question.
+- [ ] `scripts/test-all.sh` green.
 
 ## Assumptions
 
-- Направление «факты о предмете» (мой рекомендованный вариант); если нужен список файлов плана в панели —
-  это следующий пункт, не этот.
+- The direction "facts about the subject" (my recommended option); if a list of the plan's files is needed in the panel —
+  that is the next item, not this one.
 
-## Заметки
+## Notes
 
-- Найдено при VAN: `client.js:447-464` «К решению» в подвале карточки **дублирует** блок решения
-  (он ниже), и приглушённый `mb-run__run--over` превращает приёмку в серый текст. В scope не входит,
-  вынести в `### Notes` при отчёте.
+- Found during VAN: `client.js:447-464` "To the decision" in the card's footer **duplicates** the decision block
+  (which is below), and the dimmed `mb-run__run--over` turns acceptance into grey text. Not in scope;
+  to be carried into `### Notes` in the report.
 ---
 
 **Status:** REFLECT complete
 
 ## Build Results
 
-**Status:** BUILD complete, CHECKS PASS (2026-12-07, локальное дерево, fingerprint — незакоммиченные
+**Status:** BUILD complete, CHECKS PASS (2026-12-07, local tree, the fingerprint — uncommitted
 `client.js`/`index.js`/`test/*` + `scripts/mb-run.py`).
 
-### Что сделано
+### What was done
 
 - **`dsh-plugin/client.js`**
-  - В блок решения добавлена строка `mb-run__subject` — «чем утверждаем», из данных файла прогона:
-    `gate2` → «проверки пройдены / заявлены / упали / не записаны · ревью принято, замечаний N /
-    не проведено / не принято: N блокирующих · самопроверка»; `gate1` → есть ли записанный план;
-    `question` — без строки (вопрос сам и есть предмет).
-  - `approveLabel(kind)`: «Утвердить план» / «Принять работу» / «Дать ещё попытку»; отказ на лимите —
-    «Не надо, остановить».
-  - Удалён дублирующий «К решению» в подвале карточки (блок решения стоит выше) и его `revealGate`.
-  - Строка — подпись: 13/20, вторичные чернила (снимок до правки показал, что основными чернилами она
-    читается вторым заголовком и давит вопрос).
-- **`dsh-plugin/index.js`** — комментарий у запуска запускающего звена (порядок аргументов теперь
-  честно важен).
-- **`scripts/mb-run.py`** — `split_project`: проект принимается до и после подкоманды; `--title`
-  обязателен; защита от `checks: null`. **Найдено на этой же задаче:** `start <проект> --title …`
-  (форма из README и всех процедур) не разбирался и выходил с кодом 0, не записав прогон.
-- **Тесты:** `test-mb-run.py` 38 → 41 (`PipelineIntegrityTests`: оба порядка аргументов, отказ без
-  `--title`); `host.test.mjs` 43 → 44 (`mb_run` двигает прогон — порядок аргументов инструмента);
-  `client.test.mjs` 51 → 59 (строка предмета в блоке до кнопок, «не записаны», «заявлены»,
-  «самопроверка», план записан/нет, названия кнопок, вопрос без строки).
+  - The `mb-run__subject` line was added to the decision block — "what we are approving", from the data of the run file:
+    `gate2` → "checks passed / reported / failed / not recorded · review accepted, N notes /
+    not performed / not accepted: N blocking · self-check"; `gate1` → whether a plan is recorded;
+    `question` — without the line (the question is itself the subject).
+  - `approveLabel(kind)`: "Approve plan" / "Accept work" / "Allow one more attempt"; the refusal on the limit —
+    "No, stop it".
+  - The duplicating "To the decision" in the card's footer was removed (the decision block stands above) along with its `revealGate`.
+  - The line — a caption: 13/20, secondary ink (a screenshot before the edit showed that in the primary ink it
+    reads as a second heading and presses on the question).
+- **`dsh-plugin/index.js`** — a comment at the launch of the launching link (the argument order is now
+  genuinely important).
+- **`scripts/mb-run.py`** — `split_project`: the project is accepted before and after the subcommand; `--title`
+  is required; protection against `checks: null`. **Found on this same task:** `start <project> --title …`
+  (the form from the README and all the procedures) was not parsed and exited with code 0 without writing a run.
+- **Tests:** `test-mb-run.py` 38 → 41 (`PipelineIntegrityTests`: both argument orders, the refusal without
+  `--title`); `host.test.mjs` 43 → 44 (`mb_run` advances the run — the tool's argument order);
+  `client.test.mjs` 51 → 59 (the subject line in the block before the buttons, "not recorded", "reported",
+  "self-check", the plan recorded/not, the button names, the question without the line).
 
-### Мутации (каждая новая защита должна падать)
+### Mutations (every new guard must fail)
 
-| Правка | Падает |
+| Edit | Fails |
 |---|---|
-| нет строки предмета (`false && …`) | 4 |
-| `limit` говорит «Утвердить» | 1 |
-| молчание вместо «не записаны» | 1 |
-| `split_project` всегда `None` (только порядок после) | 15 py + 8 host |
-| снять `gate &&` у блока решения | 18 |
-| `--title` снова необязателен | 1 |
+| no subject line (`false && …`) | 4 |
+| `limit` says "Approve" | 1 |
+| silence instead of "not recorded" | 1 |
+| `split_project` always `None` (only the order after) | 15 py + 8 host |
+| remove `gate &&` from the decision block | 18 |
+| `--title` optional again | 1 |
 
-### Проверки
+### Checks
 
-- `scripts/test-all.sh` — **41 Python + 103 плагина, всё зелёное на тот момент** (дважды: после первой сборки и после
-  правки вида; второе — запись `source: executed` в прогон).
-- Сужающий прогон: `node --test dsh-plugin/test/client.test.mjs` — 59/59.
+- `scripts/test-all.sh` — **41 Python + 103 plugin, all green at that moment** (twice: after the first build and after
+  the visual edit; the second — a `source: executed` record in the run).
+- Narrow run: `node --test dsh-plugin/test/client.test.mjs` — 59/59.
 
-### Проверка на экране (названа по факту)
+### Verification on screen (named by fact)
 
-- **Инструмент 2 (рабочий стол) не сработал:** `grim` — «compositor doesn't support
-  wlr-screencopy», `import -window root` — без файла; `design_audit` в этой сессии не видит файлы
-  рабочей области. Разрешение было дано, инструмента нет — не выдаю за проверку.
-- **Дополнено позже:** плагин `dsh-computer-use` всё же дал живой экран через свой хелпер
-  (`xw.py screenshot`, KDE Wayland portal) — и именно он нашёл настоящий дефект: у прогона без гейта
-  рисовалась пустая рамка решения, а часть этапов была без значков. Ошибка была в моём суждении
-  «экран недоступен»: не сработали `grim`/`import`, но портал работает. Рендер ниже — исходная
-  проверка, её вывод был верным лишь потому, что состояние было с гейтом.
-- **Сделано вместо этого:** панель отрисована из **живого состояния прогона** (`.run/task.json`,
-  гейт `gate2`, реальный `openGate`) через `instance.components` + `instance.styles.STYLES`
-  в настоящий Chrome (headless, ширина панели 420 px). Снимок: `.audit/panel.png` (gitignored).
-- **Что увидел снимок:** строка предмета внутри блока решения, над вопросом и кнопками; кнопка
-  «Принять работу»; дублирующего «К решению» нет; ниже — блок «Проверки / Ревью» (для завершённого
-  прогона он уместен, но теперь он не единственное место, где видно доказательства).
-- **Не проверено этой проверкой:** живые ховер/фокус, поллинг 4 с, нажатие гейта (не нажимал
-  настоящий гейт). Это по-прежнему `TD-001` в `backlog.md`.
+- **Instrument 2 (desktop) did not work:** `grim` — "compositor doesn't support
+  wlr-screencopy", `import -window root` — no file; `design_audit` in this session does not see the workspace
+  files. Permission was given, the instrument is absent — I do not pass this off as a check.
+- **Added later:** the `dsh-computer-use` plugin did give a live screen through its helper
+  (`xw.py screenshot`, KDE Wayland portal) — and it is exactly what found the real defect: on a run with no gate
+  an empty decision frame was drawn, and some stages had no glyphs. The error was in my judgement
+  "the screen is unreachable": `grim`/`import` did not work, but the portal does. The render below is the original
+  check; its conclusion was correct only because the state had a gate.
+- **Done instead:** the panel was rendered from the **live state of the run** (`.run/task.json`,
+  gate `gate2`, a real `openGate`) through `instance.components` + `instance.styles.STYLES`
+  in a real Chrome (headless, panel width 420 px). The screenshot: `.audit/panel.png` (gitignored).
+- **What the screenshot showed:** the subject line inside the decision block, above the question and the buttons; the button
+  "Accept work"; no duplicating "To the decision"; below — the "Checks / Review" block (for a finished
+  run it is appropriate, but now it is not the only place where the evidence is visible).
+- **Not checked by that check:** live hover/focus, polling every 4 s, pressing the gate (I did not press
+  a real gate). That is still `TD-001` in `backlog.md`.
 
 ### Deviations
 
-1. **Обещанного в плане вывода «цель плана из tasks.md» нет.** План раздела «Цель» я написал сам
-   в `tasks/gate-subject.md`, которого `describe()` не читает; читать `tasks.md` из Host — новый
-   маршрут, который не входил в согласованное направление. Вместо него строка `gate1` честно говорит,
-   что план записан в файле задачи (фазы, файлы, критерии). Кто не знает этой конвенции — читает
-   `tasks.md`; на экране видно, **что** план существует.
-2. **Обнаружен и починен дефект вне плана:** `mb-run.py start <проект> …` молча ничего не делал
-   (README/процедуры/панель пишут именно так). Молчание принималось за успех — на этой же задаче.
-   Чинил, потому что гейт записывается этим же файлом.
-3. **Гейт проверки BUILD не добавлен.** Пробная защита «build не закрывается без `--note`» отвергла
-   19 существующих тестов (они законно закрывают build без заметки), а мой единственный шумный случай
-   закрытия был моей же ошибкой прогона. Вернул как было, записал как долг.
+1. **The "plan goal from tasks.md" output promised in the plan is not there.** I wrote the "Goal" section myself
+   in `tasks/gate-subject.md`, which `describe()` does not read; reading `tasks.md` from the Host is a new
+   route that was not part of the agreed direction. Instead, the `gate1` line honestly says
+   that the plan is recorded in the task file (phases, files, criteria). Whoever does not know this convention reads
+   `tasks.md`; the screen shows **that** the plan exists.
+2. **A defect outside the plan was found and fixed:** `mb-run.py start <project> …` silently did nothing
+   (the README/procedures/panel write exactly that). Silence was taken for success — on this same task.
+   I fixed it because the gate is recorded by this same file.
+3. **No BUILD check gate was added.** A trial guard "build does not close without `--note`" rejected
+   19 existing tests (they legitimately close build without a note), and my single noisy closing case
+   was my own run mistake. I returned it as it was and recorded it as debt.
 
-## Post-review change (2026-12-07, до приёмки)
+## Post-review change (2026-12-07, before acceptance)
 
-Живой экран (скриншот через хелпер плагина `dsh-computer-use` → `xw.py screenshot`, KDE Wayland portal)
-показал то, чего не видел ни один тест: **состояние рисовалось пустой рамкой, маршрут без части значков**.
-Причина не в новой строке, а в бандле: в STYLES лежало `content: '✓'` — обратная кавычка в CSS-литерале
-рвала весь клиентский бандл, браузер держал старую версию, а строковые тесты этого не видят.
+The live screen (a screenshot through the `dsh-computer-use` plugin helper → `xw.py screenshot`, KDE Wayland portal)
+showed what no test had seen: **the state was drawn as an empty frame, the route without some glyphs**.
+The cause was not the new line but the bundle: `content: '✓'` lay in STYLES — a backtick in a CSS literal
+broke the whole client bundle, the browser kept the old version, and string tests do not see that.
 
-- Все значки маршрута теперь в разметке (`RouteStep`: ✓ / ▸ / ✕ / ○ / —), без `::before` через строку.
-- Гейт, который прошли, помечен как **решение** (`mb-run__chip--mark-decision`), а не как «сделанная работа»:
-  сначала это был только класс в разметке (снова урок «класс есть, правила нет» — поймал ревьюер), затем
-  и правило в STYLES с другим цветом, и тест, который проверяет обе половины.
-- Новые тесты: бандл парсится как в браузере; в STYLES нет обратной кавычки; каждый этап имеет значок;
-  решение не выдаётся за stage-работу. `client.test.mjs` 51 → 59 (первая сборка), затем 62, затем 65.
-- Снимок после правки: `.audit/panel2.png` — все этапы с метками, gate1 = решение, «Приёмка» ▸, блок
-  решения с «проверки пройдены · ревью принято, замечаний 4» и кнопкой «Принять работу».
-- Полный набор после правки: **41 Python + 113 плагина, зелёные**; после разбора замечаний
-  ревьюера — см. следующий раздел (итоговые числа там).
+- All route glyphs are now in the markup (`RouteStep`: ✓ / ▸ / ✕ / ○ / —), without `::before` through a string.
+- A gate that was passed is marked as a **decision** (`mb-run__chip--mark-decision`), not as "work done":
+  at first it was only a class in the markup (the lesson "the class is there, the rule is not" again — the reviewer caught it), then
+  also a rule in STYLES with another colour, and a test that checks both halves.
+- New tests: the bundle parses as it does in a browser; STYLES has no backtick; every stage has a glyph;
+  a decision is not passed off as stage work. `client.test.mjs` 51 → 59 (the first build), then 62, then 65.
+- The screenshot after the edit: `.audit/panel2.png` — all stages with markers, gate1 = decision, "Acceptance" ▸, the decision
+  block with "checks passed · review accepted, 4 notes" and the "Accept work" button.
+- The full suite after the edit: **41 Python + 113 plugin, green**; after working through the reviewer's
+  notes — see the next section (the final numbers are there).
 
-## Разбор замечаний ревью (раунд 1, verdict `changes`, 3 блокирующих)
+## Working through the review notes (round 1, verdict `changes`, 3 blocking)
 
-Вердикт: `by: deepseek-v4.1-flash-1017 (independent subagent)`, записан в прогон; файл вердикта в `.run/` не оставлен — не-run JSON там ломает машину состояний.
+Verdict: `by: deepseek-v4.1-flash-1017 (independent subagent)`, recorded into the run; the verdict file was not left in `.run/` — a non-run JSON there breaks the state machine.
 
-1. **Блок решения рендерился без `gate &&`** — регрессия, которую я внёс при переписывании блока:
-   у прогона без гейта появлялась пустая рамка с «Утвердить». Возвращена одна защита на весь блок;
-   добавлен тест на три состояния без гейта (running/finished/cancelled). Мутация: снять защиту → 18
-   падений.
-2. **Значок решения был классом без правила** (тот же урок, что уже записан в `lessons.md`). Теперь
-   `mb-run__chip--mark-decision` имеет собственный цвет, а тест проверяет и разметку, и правило, и
-   отличие от цвета завершённого этапа. Мутация: цвет как у done → 1 падение.
-3. **`--title` стал обязательным, а процедуры старта его не передавали** (`mb-go` § Step 1,
-   `mb-review` § «review существующей ветки», пустой `/start` из панели). Процедуры обновлены,
-   панель на пустой `/start` отвечает «Назовите задачу», а не создаёт безымянный прогон. Тест
-   host: мутация (вернуть старый путь) → 1 падение.
-4. Из notes закрыто: мёртвые стражи в `main` и неиспользуемый `timedelta`; тавтологичный
-   `doesNotMatch` в тесте STYLES; расхождение счётчиков тестов — исправлено здесь и в контексте.
+1. **The decision block rendered without `gate &&`** — a regression I introduced while rewriting the block:
+   on a run with no gate an empty frame with "Approve" appeared. One guard was returned for the whole block;
+   a test was added for the three states without a gate (running/finished/cancelled). Mutation: remove the guard → 18
+   failures.
+2. **The decision glyph was a class without a rule** (the same lesson already recorded in `lessons.md`). Now
+   `mb-run__chip--mark-decision` has its own colour, and the test checks the markup, the rule and
+   the difference from the finished stage's colour. Mutation: colour as for done → 1 failure.
+3. **`--title` became required, and the start procedures did not pass it** (`mb-go` § Step 1,
+   `mb-review` § "review of an existing branch", an empty `/start` from the panel). The procedures are updated, and
+   the panel answers an empty `/start` with "Name the task" rather than creating a nameless run. The host
+   test: mutation (return the old path) → 1 failure.
+4. Closed from the notes: dead guards in `main` and the unused `timedelta`; a tautological
+   `doesNotMatch` in the STYLES test; a divergence of the test counters — fixed here and in the context.
 
-### Раунд 2 (`changes`, 1 блокирующий — `from_fix`)
+### Round 2 (`changes`, 1 blocking — `from_fix`)
 
-Три раунда-1 подтверждены как исправленные (мутации: снять `gate &&` → 18 падений; цвет решения
-как у done → 1; удалить правило совсем → 1; вернуть старый путь `/start` → 1; снова необязательный
-`--title` → 1).
+The three round-1 items are confirmed fixed (mutations: remove `gate &&` → 18 failures; the decision colour
+as for done → 1; delete the rule entirely → 1; return the old `/start` path → 1; `--title` optional
+again → 1).
 
-Новый блокер — порядок фактов: «проверки пройдены · ревью не принято» под вопросом «Принять
-результат?» читается как «прошло». Исправлено: в строке первым идёт тот факт, который отвечает
-на вопрос (плохая сторона), хорошая — второй. Тест на смешанный случай; мутация «всегда проверки
-первыми» → 1 падение. `client.test.mjs` 65 → 67.
+A new blocker — the order of the facts: "checks passed · review not accepted" under the question "Accept the
+result?" reads as "it passed". Fixed: the fact that answers the question goes first in the line
+(the bad side), the good one — second. A test for the mixed case; the mutation "always the checks
+first" → 1 failure. `client.test.mjs` 65 → 67.
 
 ## Reflection
 
-[reflection-gate-subject.md](../reflection/reflection-gate-subject.md). Главное: экран нашёл то, чего не
-видели 59 зелёных тестов (пустое состояние из-за обратной кавычки в CSS), а ревью — регрессию, которую
-я внёс сам (снятый `gate &&`). Добавлено 5 уроков; две первые догадки о долгах не воспроизвелись и
-записаны как «проверено и снято».
+[reflection-gate-subject.md](../reflection/reflection-gate-subject.md). The main thing: the screen found what
+59 green tests did not see (the empty state because of a backtick in the CSS), and the review — a regression I
+introduced myself (the removed `gate &&`). 5 lessons were added; the first two guesses about the debts did not reproduce and
+are recorded as "checked and dismissed".
 
-**Осталось перед архивом:** TD (посторонний JSON в `.run/` валит `status`; статус `skipped` после снятия
-лимита), FI (история решений в панели), три примечания ревью раунда 3.
+**Left before the archive:** TD (a foreign JSON in `.run/` breaks `status`; the `skipped` status after the limit is
+lifted), FI (the decision history in the panel), three notes from review round 3.
 
-### Правка на REFLECT — решение человека
+### Edit at REFLECT — the person's decision
 
-Живой экран после приёмки показал склейку ответа команды с уведомлением о пробуждении
-(«…now at reflect (running)Агент получил задачу…»). Исправлено в REFLECT (`mb-run__answer`,
-`white-space: pre-wrap`, тест + мутация). Человек выбрал **«оставить как есть»** (2026-12-07):
-правка принята без нового раунда ревью, прогон закрыт через приёмку. Проверки для этого дерева:
-**41 Python + 114 плагина, зелёные** (`scripts/test-all.sh`, source: executed).
+The live screen after acceptance showed the command's answer glued to the wake-up notification
+("…now at reflect (running)The agent received the task…"). Fixed at REFLECT (`mb-run__answer`,
+`white-space: pre-wrap`, test + mutation). The person chose **"leave it as it is"** (2026-12-07):
+the edit was accepted without a new review round, and the run was closed through acceptance. The checks for this tree:
+**41 Python + 114 plugin, green** (`scripts/test-all.sh`, source: executed).

@@ -1,38 +1,38 @@
-# Рефлексия: шаг проверки на экране
+# Reflection: the on-screen verification step
 
-**Задача:** `task` · **Дата:** 2026-12-04 · **Сложность:** Level 1 · **Режим:** `task`
+**Task:** `task` · **Date:** 2026-12-04 · **Complexity:** Level 1 · **Mode:** `task`
 
-## Что сделано
+## What was done
 
-В харнессе появился `dsh-computer-use` — снимок экрана, мышь и клавиатура по-настоящему. Добавлено
-правило: визуальная проверка на экране разрешена, но **спрашивать перед первым действием** в каждом
-разговоре; исключение — только прямое «да» в этом же разговоре или буквальная фраза в адаптере проекта.
+`dsh-computer-use` appeared in the harness — a screen capture, a mouse and a keyboard for real. A
+rule was added: a visual on-screen check is allowed, but **ask before the first action** in every
+conversation; the exception — only a direct "yes" in this same conversation or a literal phrase in the project's adapter.
 
-Правило легло в `mb-build` § Step 5 (единственное место, где оно определено), указатели — в `mb-go`
-(Step 4a, перед ревью), `mb-feature`, `mb-design` и в адаптер `memory-bank/workflow.md`.
+The rule landed in `mb-build` § Step 5 (the only place where it is defined), with pointers — in `mb-go`
+(Step 4a, before the review), `mb-feature`, `mb-design` and in the adapter `memory-bank/workflow.md`.
 
-## Четыре раунда ревью, и каждый что-то нашёл
+## Four review rounds, and each one found something
 
-1. **Отсылка не туда и открытый перечень.** Я сослался на § Policies, а параграф лежал в § Checks, и
-   перечислил инструменты с «…» над запретом, который не терпит открытого перечня.
-2. **Формула координат.** Во всех копиях было `image_xy * scale`, а контракт плагина —
-   `region_xy + image_xy * scale_xy`. Для узкой панели снимать надо по области, где сокращённая формула
-   промахивается.
-3. **Придуманная ссылка.** Я сослался на правило из `~/.dsh/AGENTS.md`, которого там нет. Ревьюер его
-   прочитал; я — нет.
-4. **Ловушка в собственном тексте.** Заметка «когда-нибудь здесь появится „спрашивать не нужно“» стояла в
-   адаптере в настоящем времени — то есть была готова цитатой для исключения, которое сама же описывала.
+1. **A reference to the wrong place and an open list.** I referenced § Policies, while the paragraph lay in § Checks, and
+   I listed the instruments with "…" over a prohibition that does not tolerate an open list.
+2. **The coordinate formula.** In all the copies it was `image_xy * scale`, while the plugin's contract is
+   `region_xy + image_xy * scale_xy`. For a narrow panel you have to capture by region, where the shortened formula
+   misses.
+3. **An invented reference.** I referenced a rule from `~/.dsh/AGENTS.md` that is not there. The reviewer read it;
+   I — did not.
+4. **A trap in my own text.** The note "one day 'no need to ask' will appear here" stood in the
+   adapter in the present tense — that is, it was ready as a quote for the exception it itself described.
 
-## Главный урок
+## The main lesson
 
-Правило с исключением должно быть **определено в одном файле**, а все остальные — только ссылаться.
-Три раунда подряд я переписывал пересказ исключения в `mb-go`, и три раза он расходился с оригиналом.
-Помогло не формулировать точнее, а **убрать пересказ**.
+A rule with an exception must be **defined in one file**, and all the others must only reference it.
+Three rounds in a row I rewrote the restatement of the exception in `mb-go`, and three times it diverged from the original.
+What helped was not formulating it more precisely but **removing the restatement**.
 
-Второй урок: ссылка — это утверждение факта. Цитировать документ, не прочитав его, — та же ошибка, что
-и утверждать результат непроведённой проверки.
+A second lesson: a link is a statement of fact. Quoting a document without having read it is the same mistake as
+claiming the result of a check that was not performed.
 
-## Итог
+## Outcome
 
-Правило есть, оно одно и непротиворечиво; `mb-design`, работающий в обход `mb-build`, получил
-собственную ссылку на него.
+The rule exists, it is single and consistent; `mb-design`, which works bypassing `mb-build`, got
+its own reference to it.

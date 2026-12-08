@@ -1,49 +1,49 @@
-# Рефлексия: таймлайн выполнения задачи
+# Reflection: the task timeline
 
-**Задача:** `task` · **Дата:** 2026-12-04 · **Сложность:** Level 3 · **Режим:** `task`
+**Task:** `task` · **Date:** 2026-12-04 · **Complexity:** Level 3 · **Mode:** `task`
 
-## Что сделано
+## What was done
 
-Панель рисует прогон как диаграмму Ганта: строка на стадию, длительность, полоса на каждую попытку,
-красный бар у неудачи, штриховка у ожидания решения человека, ось и легенда.
+The panel draws the run as a Gantt chart: a row per stage, the duration, a bar per attempt,
+a red bar on a failure, hatching while waiting for a person's decision, an axis and a legend.
 
-Корень работы — в машине состояний: `mb-run.py` **никогда не записывал `ms`**, хотя поле было в схеме.
-Длительность приходилось выводить из меток, а закрытие стадии и открытие следующей пишут одну и ту же
-секунду — поэтому всё закрытое получало нулевую ширину. Теперь раннер пишет измеренное время, а панель
-кладёт на ось именно его.
+The root of the work is in the state machine: `mb-run.py` **never recorded `ms`**, although the field was in the schema.
+The duration had to be derived from the timestamps, while closing a stage and opening the next one record the same
+second — so everything closed got a zero width. Now the runner records the measured time, and the panel
+puts exactly that on the axis.
 
-## Что прошло хорошо
+## What went well
 
-- Ревьюер был отдельным процессом и нашёл пять настоящих дефектов, включая тот, что я считал исправленным
-  («решённый гейт не рисуется»: хост просто не отдавал время открытия).
-- Мутационная проверка: после второго ревью я откатывал строку хоста и убеждался, что host-тест падает.
-  Без этого тест на решённый гейт проходил на фикстуре, которой в жизни не бывает.
-- `design_audit` поймал отступ в долях процента от `margin-left: auto`, который глазом не виден.
+- The reviewer was a separate process and found five real defects, including the one I considered fixed
+  ("a decided gate is not drawn": the host simply did not return the opening time).
+- A mutation check: after the second review I reverted the host line and made sure the host test fails.
+  Without that, the test for a decided gate passed on a fixture that never occurs in real life.
+- `design_audit` caught an offset of a fraction of a percent from `margin-left: auto` that is invisible to the eye.
 
-## Что было тяжелее, чем ожидалось
+## What was harder than expected
 
-**Сборка длинного дерева `h(...)` руками.** Трижды ошибка в закрывающей скобке не падала, а тихо
-выкидывала часть дерева — ось и легенда считались, но не рендерились. Обнаружилось только потому, что
-я смотрел на скриншот, а не на тесты. Лечилось вынесением частей в переменные.
+**Assembling a long `h(...)` tree by hand.** Three times an error in a closing bracket did not fail but silently
+dropped part of the tree — the axis and the legend were computed but not rendered. It was discovered only because
+I was looking at the screenshot rather than at the tests. The cure was extracting the parts into variables.
 
-**Разделение «запись файла» и «живое измерение».** Прогресс стадии — это `Date.now()`, а диаграмма — это
-записи файла. Я дважды пытался их согласовать, и оба раза портил одно ради другого. Правильный ответ:
-это разные величины, и расхождение между ними законно.
+**Separating "the file's record" from "the live measurement".** A stage's progress is `Date.now()`, while the chart is the
+file's records. Twice I tried to reconcile them, and both times I spoiled one for the other. The right answer:
+these are different quantities, and a divergence between them is legitimate.
 
-## Что осталось (записано в ревью)
+## What is left (recorded in the review)
 
-- `×2` на стадии не учитывает, что последняя попытка ещё идёт: стадия с одной открытой попыткой
-  покажет «×1» без пометки.
-- Панель не перерисовывается сама, пока идёт стадия: возраст обновляется при следующем чтении файла.
+- The `×2` on a stage does not account for the last attempt still running: a stage with one open attempt
+  will show "×1" without a mark.
+- The panel does not redraw itself while a stage is running: the age updates on the next reading of the file.
 
-## Уроки → `lessons.md`
+## Lessons → `lessons.md`
 
-Четыре правила записаны (время как факт; клиентский тест не доказывает данные хоста; длинную разметку
-собирать по частям; бэктики внутри шаблонной строки CSS рвут JS).
+Four rules were recorded (time as a fact; a client test does not prove the host's data; assemble long markup
+piece by piece; backticks inside a CSS template string break JS).
 
-## Проверка «через точку входа»
+## The check "through the entry point"
 
-**Не выполнена.** Панель проверена рендером и скриншотом реальных данных, но **в живом DSH её не
-открывали**: правки Host-части требуют перезапуска, а у этой сессии доступа к странице нет. Это
-зафиксированный пробел, а не «проверено»: перед тем как считать задачу закрытой для людей, вкладку надо
-открыть в приложении.
+**Not performed.** The panel was checked by rendering and by a screenshot of real data, but **it was never opened in a live DSH**: edits to the Host
+part require a restart, and this session has no access to the page. This is
+a recorded gap, not a "checked": before the task can be considered closed for people, the tab has to be
+opened in the application.

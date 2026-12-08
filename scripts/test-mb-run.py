@@ -339,15 +339,15 @@ class PipelineTests(unittest.TestCase):
     def test_the_run_keeps_the_request_as_it_was_given(self):
         # FI-004: the title is shortened for a list; the request is what the agent reads when the
         # chat it was started from is not the one it runs in.
-        run = Run(mode="quick", level=1, title="Коротко")
+        run = Run(mode="quick", level=1, title="Short note")
         try:
             run.ok("finish", "--cancelled")
         finally:
             run.close()
-        r2 = Run(mode="quick", level=1, title="Коротко")
+        r2 = Run(mode="quick", level=1, title="Short note")
         try:
             run2 = r2.state()
-            assert run2["request"] == "Коротко", "without --request the title stands in"
+            assert run2["request"] == "Short note", "without --request the title stands in"
         finally:
             r2.close()
 
@@ -591,7 +591,7 @@ class PipelineIntegrityTests(unittest.TestCase):
             (project / "memory-bank").mkdir()
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "start", str(project),
-                 "--title", "Документированная форма", "--mode", "task", "--level", "2"],
+                 "--title", "Documented form", "--mode", "task", "--level", "2"],
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -613,7 +613,7 @@ class PipelineIntegrityTests(unittest.TestCase):
 
     def test_a_build_with_work_behind_it_closes_as_before(self):
         self._run_to_build()
-        self.run.ok("done", "--note", "реализовано, 6 тестов")
+        self.run.ok("done", "--note", "implemented, 6 tests")
         self.assertEqual(self.run.state()["stage"], "checks")
 
 

@@ -1,114 +1,114 @@
-# Уроки — правила этого репозитория
+# Lessons — the rules of this repository
 
-- Тесты плагина гоняют ту же регистрацию, что Host и браузер: поддельный контекст обязан
-  отказывать в обращении к неподключённому сервису, иначе тест зелёный, а в DSH падает.
-- Тренер токенов: в светлой теме DSH `bg-layer-1/2/3` белые — поверхность карточки строится на
+- The plugin's tests drive the same registration as the Host and the browser: a fake context must
+  refuse access to a service that is not connected, otherwise the test is green but it crashes in DSH.
+- The token trainer: in the light DSH theme `bg-layer-1/2/3` are white — the card surface is built from
   `card-fill` + `border-l2`.
-- Сообщение агенту обязано иметь `id`, `role: 'user'` и свой `source.kind`; без `id` сессия
-  повреждается на replay.
-- Правка Host не видна до перезапуска DSH — F5 обновляет только клиент.
-- **Время — факт, а не вывод.** Закрытие стадии и открытие следующей пишут одну секунду, поэтому
-  длительность нельзя получить вычитанием: её пишет раннер (`ms`). Всё, что строится на разнице
-  меток, рисует точки вместо полос.
-- **Клиентский тест не доказывает, что хост отдаёт данные.** Тест подставил `gateOpenedAt`, которого
-  хост для решённого гейта не возвращал, и был зелёным на фикстуре, невозможной в жизни. Проверка
-  мутацией (откатить строку хоста и увидеть падение) — единственный способ это поймать.
-- **Длинную разметку `h(...)` собирать по частям в переменные**, а не одной цепочкой: три раза подряд
-  ошибка в закрывающей скобке тихо выкидывала часть дерева (ось и легенду), и увидеть это можно было
-  только посмотрев на рендер.
-- **Бэктики и `${` в шаблонной строке CSS рвут JS.** Заметно сразу по `SyntaxError`, но только если
-  запустить проверку. Правило уже было записано — и я всё равно повторил ошибку: комментарий с
-  `` `flex: 1` `` уронил весь бандл. Перед правкой `client.js`: `node --check dsh-plugin/client.js`.
-- **Проверка мутацией — часть теста, а не роскошь.** Два новых стража в `mb-run.py` жили с зелёным
-  набором: удаляешь — 27/27 проходят. Каждый страж в новой ветке удалять и убеждаться, что набор
-  падает.
-- **Починил баг — ищи, чем его чинили.** У стража «`--passed` противоречит `--exit-code`»
-  параллельно был документированный путь, который этот же страж и отклонял: код и процедуры
-  проверять друг о друга, а не по отдельности.
-- **`argparse`: у подкоманды уже занят `dest='command'`.** Опция с тем же `dest` молча затирает имя
-  подкоманды — отсюда `KeyError: 'true'`. Давать опциям свой `dest`.
-- **Сервис заголовков сессий считает байты UTF-8** (`maxTitleBytes: 80`), а не символы: кириллица
-  кончается вдвое быстрее. Обрезку делать самому, по границе слова, с запасом на многоточие.
-- **Запись, которую никто не читает, не существует.** `source: reported` сначала был только в JSON —
-  человек видел «проверки пройдены». Поле, введённое, чтобы отличать факт от заявления, обязано
-  выйти в `status` и в панель.
-- **CSS-скролл проверять измерением, а не чтением.** Панель живёт в контейнере с `overflow: hidden`,
-  и корень `height: 100%` без `overflow-y` просто обрезает низ. Стенд из реального CSS панели плюс
-  headless Chrome (`scrollTop = scrollHeight`, кнопка попала в видимую область) отвечает за минуту.
-- **Два скролла в узкой панели — это баг.** Список со своим скроллом внутри скроллящейся панели
-  перехватывает колесо и оставляет пустую полосу. Один скролл на панель, регионы — `flex: none`.
-- **Правило с исключением определять в одном файле, остальные — только ссылаются.** Три раунда подряд
-  пересказ исключения в `mb-go` расходился с оригиналом в `mb-build`. Помогает не точнейшая
-  формулировка, а отсутствие пересказа: указатель вместо пересказа.
-- **Ссылка — это утверждение факта.** Сослаться на правило, не прочитав документ, — та же ошибка, что
-  доложить непроведённую проверку. В том же заходе я придумал правило из `~/.dsh/AGENTS.md`, которого
-  там нет.
-- **Поиск по словам не находит утечек в носителях авторитета.** Заголовок шага, шаблон отчёта, строка
-  описания скила и неedited-файл (например `mb-van`, от которого наследуют все) несут ту же силу, что и
-  «фраза-правило». Искать по структуре и по *файлам под наследованием*, а не по знакомым словам и
-  отредактированным файлам.
-- **Пересказ правила во втором файле расходится с оригиналом — рано или поздно.** Четыре раунда из шести
-  я чинил утечку пересказом в `mb-go`/`mb-feature`/`mb-design`. Помогает указатель, а не точная копия.
-- **Причину пользователя не превращать в разрешение.** «Playwright пропускает интерактивные баги» —
-  основание **повысить покрытие**, а не сменить инструмент. Склеивание этих двух фактов и породило
-  главную ошибку этой задачи.
-- **Флаги `/…/g` в проверках текста калечат смысл.** `/gmkey--failed/` не совпадает с
-  `mb-run__gkey--failed`: два `doesNotMatch` были зелёными на непроверенном тексте, а `match` падал с
-  невнятной причиной. Проверку по фрагменту писать без `g`.
-- **Мутация, ломающая синтаксис, — не мутация.** `node --test` на нерабочем файле печатает
-  `tests 0 / fail 0` и не падает; после каждой проверки мутацией смотреть `node --check` и ненулевое
+- A message to the agent must have an `id`, `role: 'user'` and its own `source.kind`; without an `id` the session
+  gets corrupted on replay.
+- A Host edit is not visible until DSH restarts — F5 refreshes only the client.
+- **Time is a fact, not an inference.** Closing a stage and opening the next one record the same second, so
+  the duration cannot be obtained by subtraction: the runner writes it (`ms`). Anything built on the difference between
+  timestamps draws dots instead of bars.
+- **A client test does not prove that the host serves the data.** The test supplied a `gateOpenedAt` that
+  the host did not return for a decided gate, and was green on a fixture impossible in real life. A mutation
+  check (revert the host line and see it fail) is the only way to catch this.
+- **Assemble long `h(...)` markup into variables piece by piece**, not as one chain: three times in a row
+  an error in a closing bracket silently dropped part of the tree (the axis and the legend), and the only way to see it
+  was to look at the render.
+- **Backticks and `${` in a CSS template string break JS.** It shows up immediately as a `SyntaxError`, but only if
+  the check is actually run. The rule had already been recorded — and I repeated the mistake anyway: a comment with
+  `` `flex: 1` `` took down the whole bundle. Before editing `client.js`: `node --check dsh-plugin/client.js`.
+- **A mutation check is part of the test, not a luxury.** Two new guards in `mb-run.py` lived with a green
+  suite: delete one and 27/27 still pass. Delete every guard in a new branch and make sure the suite
+  fails.
+- **Fixed a bug — look for what was used to fix it.** Next to the guard "`--passed` contradicts `--exit-code`"
+  there was, at the same time, a documented path that this same guard rejected: check the code and the procedures
+  against each other, not separately.
+- **`argparse`: a subcommand already occupies `dest='command'`.** An option with the same `dest` silently overwrites the subcommand
+  name — hence `KeyError: 'true'`. Give options their own `dest`.
+- **The session title service counts UTF-8 bytes** (`maxTitleBytes: 80`), not characters: Cyrillic
+  runs out twice as fast. Do the truncation yourself, at a word boundary, with room for an ellipsis.
+- **A record nobody reads does not exist.** `source: reported` was at first only in the JSON —
+  the person saw "checks passed". A field introduced to tell a fact from a claim must
+  come out in `status` and in the panel.
+- **Check CSS scrolling by measuring, not by reading.** The panel lives in a container with `overflow: hidden`,
+  and a root with `height: 100%` and no `overflow-y` simply cuts off the bottom. A stand made of the panel's real CSS plus
+  headless Chrome (`scrollTop = scrollHeight`, the button landed in the visible area) answers it in a minute.
+- **Two scrolls in a narrow panel is a bug.** A list with its own scroll inside a scrolling panel
+  intercepts the wheel and leaves an empty strip. One scroll per panel, the regions — `flex: none`.
+- **Define a rule with an exception in one file, the rest only link to it.** Three rounds in a row
+  a restatement of the exception in `mb-go` diverged from the original in `mb-build`. What helps is not the most precise
+  wording but the absence of a restatement: a pointer instead of a restatement.
+- **A link is a statement of fact.** Linking to a rule without having read the document is the same mistake as
+  reporting a check that was not run. In that same pass I invented a rule from `~/.dsh/AGENTS.md` that
+  is not there.
+- **Searching by words does not find leaks in authority carriers.** A step heading, a report template, a skill's
+  description line and a file that was not edited (for example `mb-van`, from which all inherit) carry the same force as
+  a "rule phrase". Search by structure and by *files under inheritance*, not by familiar words and
+  edited files.
+- **A restatement of a rule in a second file diverges from the original — sooner or later.** In four of the six rounds
+  I fixed a leak with a restatement in `mb-go`/`mb-feature`/`mb-design`. A pointer helps, not an exact copy.
+- **Do not turn the user's reason into a permission.** "Playwright misses interactive bugs" is
+  grounds to **raise coverage**, not to switch the instrument. Gluing these two facts together produced
+  the main mistake of that task.
+- **`/…/g` flags in text checks cripple the meaning.** `/gmkey--failed/` does not match
+  `mb-run__gkey--failed`: two `doesNotMatch` were green on unchecked text, and `match` failed with
+  an unclear reason. Write a check on a fragment without `g`.
+- **A mutation that breaks the syntax is not a mutation.** `node --test` on a broken file prints
+  `tests 0 / fail 0` and does not fail; after every mutation check look at `node --check` and a non-zero
   `ℹ tests`.
-- **Класс есть в разметке, правила нет — это невидимый баг вёрстки.** `.mb-run__head-row` ставился
-  компонентом, но в `STYLES` отсутствовал, и крестик падал под заголовок. Утверждать обе половины:
-  элемент в HTML и правило в стилях.
-- **Панель можно отрисовать без живого DSH.** Компоненты отдаются через `instance.components`, CSS —
-  через `instance.styles.STYLES`: статический HTML в headless Chrome шириной реальной панели отвечает
-  на вопросы вёрстки за минуту (нашёл трёхстрочную легенду и перенос времени).
-- **Сохранение правила — это его повторение.** Решив «режим по изменению, а не по уровню», я поправил
-  один файл; старое правило осталось в `mb-autopilot` и `mb-build`, и нашёл его только поиск по
-  носителям авторитета (списки маршрутов, заголовки шагов), а не по слову «правило».
-- **Свой тест на `start` не запускать при активном прогоне.** Он упадёт на «run is still active»;
-  снять снимок `memory-bank/.run/<id>.json`, прогнать в копии проекта, восстановить — иначе тест
-  отнимает у человека его прогон. Ещё раз и так же: `mb-run.py check` принимает только стадию `checks`.
-- **«Экран недоступен» — вывод после перебора средств, а не после первой неудачи.** Я объявил это,
-  когда `grim` и `import -window root` не сработали, — а у `dsh-computer-use` есть свой хелпер
-  (`node_modules/dsh-computer-use/xw.py screenshot <path>`), который берёт снимок через портал KDE
-  Wayland. Этот снимок и нашёл настоящий дефект (пустое состояние). Перед выводом — назвать, что
-  именно пробовал.
-- **Живой экран — единственное, что видит прогон состояний, которых нет в фикстурах.** Правка
-  существующей разметки (новая строка в блоке) молча сняла внешнее условие `gate &&`; 59 тестов
-  зелёные, пустая рамка с кнопкой «Утвердить» видна только на экране без открытого гейта.
-- **Обратная кавычка в `STYLES` не видна строковым тестом, а ломает весь бандл.** Захват литерала
-  останавливается на первой кавычке, поэтому проверка «в STYLES нет `` ` ``» тавтологична. Ловит
-  `new Function(source)` (бандл парсится как в браузере) — и только потом смотреть строки.
-- **`argparse` + «проект до подкоманды»: форма из документации — отдельный тест.** README, процедуры
-  и панель пишут `start <проект> --title …`; чистый `subparsers` этого не разбирает и выходит с 0,
-  не сделав ничего. Свой разбор — и тест именно на документированную форму из `tmp`-проекта.
-- **Многострочная правка через `str.replace` — только с проверкой, что шаблон ещё есть.** Пять раз
-  замена молча ничего не сделала (шаблон устарел после предыдущей правки), а один раз вырезала
-  строку. После каждой правки: `grep` затронутого места + `node --check`, и не переписывать
-  многострочные блоки, если можно править по индексам строк с проверкой.
-- **Файлы памяти править на месте, никогда не перезаписывать целиком.** Дважды за проект сплошная
-  запись (`tasks.md`, `backlog.md`) стёрла историю, которую никто не просил трогать: таблицу
-  «Recently Completed» с архивами и блоки пунктов бэклога. Сначала `git checkout --` файла, потом
-  `edit` по якорю с `assert s.count(anchor) == 1`; после — `git diff` и убедиться, что удалённых
-  строк нет, кроме той, которую правили.
-- **«Гейт открыт» — это утверждение команды, а не картинки.** Один раз я написал «гейт открыт» после
-  `status` в уме: пользователь видел панель без кнопки. Перед любой фразой про гейт — строка
-  `GATE OPEN` из `python3 scripts/mb-run.py status <проект>`; без неё фраза ложная.
-- **Флаги в строке старта панели: разбирается только первый.** Шаблоны `--mode`/`--level` начинаются
-  с `^|\s` и берут первое совпадение, поэтому `start X --level 4 --level -1` — это уровень 4 и флаг
-  в заголовке (TD-007). Проверять любой новый флаг набором написаний: в конце, в начале, `=`,
-  два подряд — и тестом на отказ, а не только на успех.
-- **Защита, которая отрезает путь, — это не защита, а поломка.** Перед «отказом» спросить: как человек
-  полу́чит то, что раньше получал? Для панели Memory Bank `start` всегда идёт по заголовку пункта, а не
-  по `--id`, поэтому «запустите под другим названием» там невыполнимо: нужен явный `--reopen`, который
-  сохраняет прежнюю запись рядом.
-- **Числа в записях подтверждать последним прогоном, а не памятью.** Дважды за задачу запись утверждала
-  число тестов, которое уже было неверным (117 против 119); ловили ревьюеры. После каждого раунда:
-  `scripts/test-all.sh` → переписать числа в записи задачи, контексте и COVERAGE, потом гейт.
-- **Экран проверяется по DOM, кадр — только для вида.** Трижды подряд вывод по обрезанному снимку
-  («блока нет», «панель не отрисована», «кнопки нет») был опровергнут одним `querySelector`. Открытый
-  `--remote-debugging-port` даёт `document`, `fetch` и консоль страницы; кнопку искать по тексту,
-  проверять `getBoundingClientRect()` и нажимать `element.click()` — это и есть поведение пользователя,
-  а не догадка по пикселям.
+- **The class is in the markup but the rule is missing — that is an invisible layout bug.** `.mb-run__head-row` was set by
+  the component but absent from `STYLES`, and the cross fell under the header. Assert both halves:
+  the element in the HTML and the rule in the styles.
+- **The panel can be rendered without a live DSH.** The components are exposed through `instance.components`, the CSS —
+  through `instance.styles.STYLES`: static HTML in headless Chrome at the real panel's width answers
+  layout questions in a minute (it found the three-line legend and the wrapping time).
+- **Saving a rule means repeating it.** Having decided "the mode follows the change, not the level", I fixed
+  one file; the old rule remained in `mb-autopilot` and `mb-build`, and only a search over the
+  authority carriers (route lists, step headings) found it, not a search for the word "rule".
+- **Do not run your own test on `start` while a run is active.** It will fail with "run is still active";
+  take a snapshot of `memory-bank/.run/<id>.json`, run it in a copy of the project, restore — otherwise the test
+  takes away the person's run. Once more, and the same way: `mb-run.py check` accepts only the `checks` stage.
+- **"The screen is unreachable" is a conclusion after exhausting the means, not after the first failure.** I declared it
+  when `grim` and `import -window root` did not work — while `dsh-computer-use` has its own helper
+  (`node_modules/dsh-computer-use/xw.py screenshot <path>`) that captures through the KDE Wayland
+  portal. That screenshot is what found the real defect (the empty state). Before the conclusion — name what
+  exactly you tried.
+- **The live screen is the only thing that sees runs of states that are not in the fixtures.** An edit to
+  existing markup (a new line in a block) silently removed the outer `gate &&` condition; 59 tests
+  green, while the empty frame with the "Approve" button is visible only on a screen with no open gate.
+- **A backtick in `STYLES` is invisible to a string test, yet breaks the whole bundle.** The capture of the literal
+  stops at the first backtick, so the check "there is no `` ` `` in STYLES" is a tautology. What catches it is
+  `new Function(source)` (the bundle parses as it does in a browser) — and only then look at the strings.
+- **`argparse` + "the project before the subcommand": the documented form needs its own test.** The README, the procedures
+  and the panel write `start <project> --title …`; a plain `subparsers` does not parse that and exits with 0
+  having done nothing. A custom parse — and a test specifically for the documented form from a `tmp` project.
+- **A multi-line edit through `str.replace` — only with a check that the pattern is still there.** Five times
+  the replacement silently did nothing (the pattern went stale after the previous edit), and once it cut
+  a line out. After every edit: `grep` the affected place + `node --check`, and do not rewrite
+  multi-line blocks if you can edit by line indices with verification.
+- **Edit memory files in place, never overwrite them wholesale.** Twice in the project a full
+  write (`tasks.md`, `backlog.md`) wiped history that nobody asked to touch: the
+  "Recently Completed" table with the archives and the backlog item blocks. First `git checkout --` the file, then
+  `edit` by anchor with `assert s.count(anchor) == 1`; after that — `git diff` and make sure there are no deleted
+  lines except the one being edited.
+- **"The gate is open" is a statement made by a command, not by a picture.** Once I wrote "the gate is open" after
+  `status` done in my head: the user saw a panel with no button. Before any phrase about the gate — the line
+  `GATE OPEN` from `python3 scripts/mb-run.py status <project>`; without it the phrase is false.
+- **Flags in the panel's start line: only the first one is parsed.** The `--mode`/`--level` patterns start
+  with `^|\s` and take the first match, so `start X --level 4 --level -1` is level 4 and a flag
+  in the title (TD-007). Check any new flag with a set of spellings: at the end, at the start, `=`,
+  two in a row — and with a test for the refusal, not only for success.
+- **A guard that cuts off the path is not a guard, it is a breakage.** Before a "refusal", ask: how will the person
+  get what they used to get? For the Memory Bank panel `start` always goes by the item's title, not
+  by `--id`, so "start it under another name" is not workable there: an explicit `--reopen` is needed, which
+  keeps the previous record alongside.
+- **Confirm the numbers in the records with the last run, not from memory.** Twice in the task a record claimed a
+  number of tests that was already wrong (117 against 119); the reviewers caught it. After every round:
+  `scripts/test-all.sh` → rewrite the numbers in the task record, the context and COVERAGE, then the gate.
+- **Check the screen through the DOM, the frame — only for the look.** Three times in a row a conclusion from a cropped screenshot
+  ("there is no block", "the panel is not rendered", "there is no button") was disproved by a single `querySelector`. An open
+  `--remote-debugging-port` gives `document`, `fetch` and the page's console; find the button by its text,
+  check `getBoundingClientRect()` and press `element.click()` — that is the user's behaviour,
+  not a guess from pixels.

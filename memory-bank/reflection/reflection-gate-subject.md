@@ -1,4 +1,4 @@
-# Reflection: Чем утверждать — суть гейта в сайдбаре
+# Reflection: What you are approving — the subject of the gate in the sidebar
 
 **Task ID:** gate-subject
 **Date:** 2026-12-07
@@ -6,95 +6,95 @@
 
 ## Summary
 
-Панель Memory Bank просила решение вслепую: заголовок гейта называл действие («Нужно принять
-работу»), но не предмет. Теперь в блоке решения над вопросом стоит строка «что утверждаем», собранная
-только из файла прогона: на приёмке — проверки и вердикт ревью, на гейте плана — факт записи плана;
-при расхождении первым идёт факт, который отвечает на вопрос («ревью не принято: 3 блокирующих ·
-проверки пройдены»). Кнопки названы по действию («Утвердить план» / «Принять работу» / «Дать ещё
-попытку»), дублирующий «К решению» убран.
+The Memory Bank panel asked for a decision blind: the gate's heading named the action («Нужно принять
+работу» — "The work needs accepting") but not the subject. Now, in the decision block above the question, stands the "what we are approving" line, assembled
+only from the run file: at acceptance — the checks and the review verdict, at the plan gate — the fact that the plan was recorded;
+on a divergence the fact that answers the question goes first («ревью не принято: 3 блокирующих ·
+проверки пройдены» — "review not accepted: 3 blocking · checks passed"). The buttons are named by the action («Утвердить план» ("Approve plan") / «Принять работу» ("Accept work") / «Дать ещё
+попытку» ("Allow one more attempt")), and the duplicating «К решению» ("To the decision") was removed.
 
-Попутно найдено и исправлено: `mb-run.py start <проект> --title …` — форма из README и всех
-процедур — молча выходил с кодом 0, не записав прогон; обратная кавычка в CSS-литерале рвала весь
-клиентский бандл (живой экран показал пустое состояние); часть этапов маршрута рисовалась без значка.
+Found and fixed along the way: `mb-run.py start <project> --title …` — the form from the README and all the
+procedures — silently exited with code 0 without writing a run; a backtick in a CSS literal broke the whole
+client bundle (the live screen showed the empty state); some stages of the route were drawn without a glyph.
 
-## План против реальности
+## Plan vs. reality
 
-| План | Как вышло |
+| Plan | How it turned out |
 |---|---|
-| Цель плана из `tasks.md` в панели | **Не сделано.** Читать `tasks.md` из Host — новый маршрут, которого в согласованном направлении не было. Строка честно говорит «план записан в файле задачи» |
-| Проверки и ревью в блоке решения | Сделано; при расхождении плохой факт идёт первым |
-| `limit` → «Дать ещё попытку» | Сделано |
-| — | Сверх плана: разбор аргументов `mb-run.py`, обязательный `--title`, значки маршрута в разметке, гермотичный бандл |
-| — | Добавлено на REFLECT (по решению человека): ответ команды в панели больше не склеивается с уведомлением о пробуждении агента в одну строку — `mb-run__answer` + `white-space: pre-wrap`. Ревью раунда 3 видело предыдущую версию дерева: без ревью, решение «оставить как есть» принято человеком явно (2026-12-07). |
+| The plan's goal from `tasks.md` in the panel | **Not done.** Reading `tasks.md` from the Host is a new route that was not in the agreed direction. The line honestly says "the plan is recorded in the task file" |
+| The checks and the review in the decision block | Done; on a divergence the bad fact goes first |
+| `limit` → "Allow one more attempt" | Done |
+| — | Beyond the plan: parsing `mb-run.py`'s arguments, a required `--title`, the route glyphs in the markup, a hermetic bundle |
+| — | Added at REFLECT (by the person's decision): the command's answer in the panel no longer glues to the agent wake-up notification into one line — `mb-run__answer` + `white-space: pre-wrap`. Review round 3 saw the previous version of the tree: without a review, the "leave it as it is" decision was taken by the person explicitly (2026-12-07). |
 
-## Что получилось хорошо
+## What went well
 
-- **Не выдумывать содержимое.** Вместо «цели плана», которую панель не может знать, строка говорит
-  то, что файл прогона действительно содержит, и прямо называет отсутствие («не записаны»).
-- **Мутация как часть каждой защиты.** Пять мутаций на раунд ревью: снять `gate &&` → 18 падений;
-  цвет решения как у done → 1; вернуть старый `/start` → 1; «всегда проверки первыми» → 2;
-  необязательный `--title` → 1.
-- **Ревью поймало то, что тесты пропустили трижды:** потерянный `gate &&` (регрессия из моей же
-  правки), класс без правила, и документированный старт без `--title`.
+- **Do not invent the content.** Instead of "the plan's goal", which the panel cannot know, the line says
+  what the run file really contains, and names the absence directly ("not recorded").
+- **A mutation as part of every guard.** Five mutations per review round: remove `gate &&` → 18 failures;
+  the decision colour as for done → 1; return the old `/start` → 1; "always the checks first" → 2;
+  an optional `--title` → 1.
+- **The review caught what the tests missed three times:** the lost `gate &&` (a regression from my own
+  edit), a class without a rule, and the documented start without `--title`.
 
-## Что было тяжелее ожидаемого
+## What was harder than expected
 
-- **Правка через `str.replace` по многострочным блокам.** Полдюжины раз замена не срабатывала
-  (шаблон устаревал после первой же правки), одна сработала — и вырезала строку. Почти весь этот
-  участок работы ушёл на балансировку скобок вместо логики.
-- **`argparse` и порядок «проект до подкоманды».** Первая попытка (`nargs='?'` + свой разбор) молча
-  сломала всё: проект из документации уходил в позицию подкоманды. Понадобилось лексически посчитать
-  баланс скобок, чтобы понять, что дело не в скобках.
-- **Чувствительность строковых проверок.** Строковый тест «в STYLES нет обратной кавычки» тавтологичен
-  по построению: захват останавливается на первой кавычке. Ловит только `new Function(source)`.
+- **Editing multi-line blocks through `str.replace`.** Half a dozen times the replacement did not fire
+  (the pattern went stale after the very first edit), once it did — and cut out a line. Almost this entire
+  section of the work went on balancing brackets instead of logic.
+- **`argparse` and the "project before the subcommand" order.** The first attempt (`nargs='?'` + a custom parse) silently
+  broke everything: the documented project went into the subcommand's position. It took a lexical count of
+  the bracket balance to understand that the brackets were not the problem.
+- **The sensitivity of string checks.** The string test "there is no backtick in STYLES" is tautological
+  by construction: the capture stops at the first backtick. Only `new Function(source)` catches it.
 
-## Выученные уроки
+## Lessons learned
 
-См. `memory-bank/lessons.md` (добавлены 5, самое важное — про «экран сказал недоступен» и про
+See `memory-bank/lessons.md` (5 added, the most important — about "the screen said unreachable" and about
 `argparse`).
 
-## Улучшения процесса
+## Process improvements
 
-- **Проверка на экране должна быть объявлена по факту, а не по инструменту.** Я объявил экран
-  недоступным по двум неудавшимся захватам, хотя у плагина свой хелпер с портальным захватом.
-  Правило: перед выводом «экран недоступен» — проверить, что пробовал весь набор доступных средств,
-  и назвать их в отчёте.
-- **Регрессия, внесённая своей же правкой, — отдельный класс дефекта.** Потерянный `gate &&` появился
-  при переписывании блока ради новой строки. Правка существующей разметки обязана сохранять её
-  внешние условия (`gate &&`) и получать тест на состояние **без** нового условия.
+- **The on-screen check must be declared by fact, not by instrument.** I declared the screen
+  unreachable after two failed captures, although the plugin has its own helper with a portal capture.
+  The rule: before concluding "the screen is unreachable" — check that you tried the whole set of available means,
+  and name them in the report.
+- **A regression introduced by one's own edit is a separate class of defect.** The lost `gate &&` appeared
+  while rewriting the block for the new line. An edit to existing markup must preserve its
+  outer conditions (`gate &&`) and get a test for the state **without** the new condition.
 
-## Технические улучшения / долги
+## Technical improvements / debt
 
-Только наблюдения, каждое с командой. Две мои первые догадки о долгах **не воспроизвелись** —
-они записаны ниже как проверенные-и-снятые, а не как долги.
+Only observations, each with a command. My first two guesses about debt **did not reproduce** —
+they are recorded below as checked-and-dismissed, not as debt.
 
-- **TD — файл в `.run/` без поля `version` валит статус всего прогона.** Наблюдение и
-  воспроизведение: `echo '{"not":"a run"}' > memory-bank/.run/probe-bad.json &&
+- **TD — a file in `.run/` without a `version` field breaks the status of the whole run.** The observation and the
+  reproduction: `echo '{"not":"a run"}' > memory-bank/.run/probe-bad.json &&
   python3 scripts/mb-run.py status .` → `refused: …probe-bad.json: run format version None`.
-  Любой посторонний JSON в `.run/` (вердикт ревьюера, черновик) делает панель и `status`
-  неработоспособными. Обход сейчас — соглашение писать вердикт вне `.run/`.
-- **TD — статус «Реализация» зачёркнут (skipped) после снятия лимита попыток.** Наблюдение на живом
-  прогоне после приёмки: `python3 scripts/mb-run.py status .` и попытки показывают
-  `build | skipped | attempt budget raised by user`; панель рисует этот статус зачёркнутым
-  (`RouteStep`: `attempt.status === 'skipped'`). Это делает сам `mb-run.py answer --choice continue`,
-  а панель читает буквально. Нужно решить, что означает «этап пропущен из-за бюджета» в маршруте.
-- **TD-001 (существующий)** — панель в живом DSH проверена снимками и кликами по вкладкам;
-  ховер, фокус, поллинг 4 с и нажатие настоящего гейта кнопкой — нет.
-- **Примечание ревью (продукт, не долг):** «заявленная» проверка (`source: reported`) считается
-  зелёной при сортировке фактов — прогон на заявлении о проверке представлен как приемлемый.
-  Решает человек.
-- **Проверено и снято (не долг):** «`checks: null` ломает `mb-run.py check`» — не воспроизводится:
-  `echo '{"checks":null}'` в прогоне на стадии checks, затем `mb-run.py check --command true` → exit 0,
-  PASS. Вторая моя догадка о том же месте тоже не подтвердилась. Именно так выглядит долг, записанный
-  по рассуждению, а не по запуску.
+  Any foreign JSON in `.run/` (a reviewer's verdict, a draft) makes the panel and `status`
+  inoperable. The workaround today is the convention of writing the verdict outside `.run/`.
+- **TD — the "Implementation" status is struck through (skipped) after the attempt limit is lifted.** Observation on a live
+  run after acceptance: `python3 scripts/mb-run.py status .` and the attempts show
+  `build | skipped | attempt budget raised by user`; the panel draws that status struck through
+  (`RouteStep`: `attempt.status === 'skipped'`). `mb-run.py answer --choice continue` itself does this,
+  and the panel reads it literally. A decision is needed on what "the stage was skipped because of the budget" means in the route.
+- **TD-001 (existing)** — the panel in a live DSH was checked with screenshots and clicks over the tabs;
+  hover, focus, polling every 4 s and pressing a real gate with the button — were not.
+- **A review note (product, not debt):** a "reported" check (`source: reported`) counts as
+  green when sorting the facts — a run on a claim about a check is presented as acceptable.
+  The person decides.
+- **Checked and dismissed (not debt):** "`checks: null` breaks `mb-run.py check`" — does not reproduce:
+  `echo '{"checks":null}'` into a run at the checks stage, then `mb-run.py check --command true` → exit 0,
+  PASS. My second guess about the same place was not confirmed either. This is exactly what debt recorded
+  from reasoning rather than from a run looks like.
 
-## Идеи фич
+## Feature ideas
 
-- Показывать на гейте плана **хэш/длину** плана из `tasks.md` (счётчик фаз), если появится маршрут
-  чтения памяти — тогда «план записан» станет «план: 4 фазы».
-- История решений в панели (`who/when/choice`) — из флоу B `docs/plugin-flow.md`, пункт 3.
+- Show at the plan gate the **hash/length** of the plan from `tasks.md` (a phase counter), if a memory-reading route
+  appears — then "the plan is recorded" will become "the plan: 4 phases".
+- The decision history in the panel (`who/when/choice`) — from flow B of `docs/plugin-flow.md`, item 3.
 
-## Следующие шаги
+## Next steps
 
-`/mb-archive`: закрыть пункт (ID нет — задача с экрана), вынести TD/FI в `backlog.md`, локальный коммит
-(`changes` не касаются `memory-bank/.run` и `verdict`'ов).
+`/mb-archive`: close the item (there is no ID — the task came from the screen), carry the TD/FI into `backlog.md`, a local commit
+(`changes` do not touch `memory-bank/.run` and `verdict`s).

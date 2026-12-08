@@ -181,7 +181,7 @@ def require_active(project: Path) -> tuple[Path, dict[str, Any]]:
 
 
 # A gate a person must answer. The run can be told not to stop at them: the Memory Bank adapter
-# declares `autonomous: да` where the person wants the agent to carry the task through and be asked
+# declares `autonomous: yes` where the person wants the agent to carry the task through and be asked
 # only for something it cannot do on its own — access to a screen someone else is using.
 PERSON_GATES = {"gate1", "gate2"}
 
@@ -359,7 +359,7 @@ def spend_attempt(path: Path, run: dict[str, Any], stage: str, force: bool) -> b
     run["status"] = "blocked"
     run["gate"] = {
         "kind": "limit",
-        "question": f"Попыток реализации: {used} из {limit}. Дать ещё одну?",
+        "question": f"Implementation attempts: {used} of {limit}. Allow one more?",
         "openedAt": now(),
         "decision": None,
     }
@@ -495,9 +495,9 @@ def gate_default(kind: str) -> str:
     panel speak; an agent that wants a specific question passes --question.
     """
     return {
-        "gate1": "Утвердить план, прежде чем начинать реализацию?",
-        "gate2": "Принять результат?",
-        "limit": "Попытки реализации исчерпаны — дать ещё одну?",
+        "gate1": "Approve the plan before implementation starts?",
+        "gate2": "Accept the result?",
+        "limit": "Implementation attempts are exhausted — allow one more?",
     }.get(kind, "")
 
 

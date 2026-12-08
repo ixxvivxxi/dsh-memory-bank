@@ -37,12 +37,12 @@ The runtime rules below apply everywhere in this workflow; every other `mb-*` sk
 
 The session title the GUI generates from the first message is unreadable; the user has to rename every chat by hand. Set the title yourself, in the user's language, before doing any work:
 
-**Format: `<ID> <краткое описание>`** when the task carries an identifier — `TD-170 ошибка валюты в счёте`, `FI-097 колонка наборов в группе`.
+**Format: `<ID> <short description>`** when the task carries an identifier — `TD-170 currency error on the invoice`, `FI-097 set column in the group`.
 
 - **ID** — exactly as the user, the backlog or the project's task queue writes it. Never invent one: no ID in the request or backlog → straight to the description form.
-- **Description** — 2–6 words on what the task actually is, not on the VAN invocation. `FI-097` is `колонка наборов в группе`, not `mb-van FI-097`.
-- **No ID** — the description alone, still understandable to someone scrolling the chat list a week later: `починить сортировку счетов в списке`, not `исправить баг` or `доработка`.
-- Drop stop-words and the "нужно/надо" framing; keep the domain nouns the user would search by.
+- **Description** — 2–6 words on what the task actually is, not on the VAN invocation. `FI-097` is `set column in the group`, not `mb-van FI-097`.
+- **No ID** — the description alone, still understandable to someone scrolling the chat list a week later: `fix invoice sorting in the list`, not `fix bug` or `follow-up`.
+- Drop stop-words and the "need to / must" framing; keep the domain nouns the user would search by.
 
 ## Step 0.5: Handle Special Inputs
 
@@ -51,24 +51,24 @@ The session title the GUI generates from the first message is unreadable; the us
 Read `memory-bank/backlog.md` and output:
 
 ```
-BACKLOG — что осталось
+BACKLOG — what's left
 
 Tech Debt ([N] items):
-  TD-001  <человеческое название> — <что не так и почему это важно>  → /mb-van TD-001
+  TD-001  <human-readable title> — <what is wrong and why it matters>  → /mb-van TD-001
   ...
 
 Feature Ideas ([N] items):
-  FI-001  <человеческое название> — <какую возможность добавляет>
+  FI-001  <human-readable title> — <what capability it adds>
   ...
 
-Чтобы взять в работу: `/mb-van TD-001` или опиши задачу словами.
+To take one on: `/mb-van TD-001`, or describe the task in your own words.
 ```
 
 **An ID alone is not a description.** The user cannot triage `TD-170` without reading the entry — every line needs a plain-language clause saying what is wrong (or what the feature adds) in their terms, plus whether it needs a decision. If the list is long, trim the number of lines rather than trimming the context out of each one; a list of bare keys is not a useful answer even when it is complete.
 
 Then **stop** — do not proceed to Step 1. Showing the backlog IS the response.
 
-**If the user asks "что осталось" / "what's left" across every tracked source** (client queues, phases, tech debt, ideas, on-hold) — that is `mb-remaining`, not this dump. Load it instead.
+**If the user asks "what's left" across every tracked source** (client queues, phases, tech debt, ideas, on-hold) — that is `mb-remaining`, not this dump. Load it instead.
 
 ---
 
@@ -143,17 +143,17 @@ obvious home for the thing you need, say so — that is a real finding, not perm
 ### Write down what you found — this block goes into the task record
 
 ```
-Существующее:   <файл:строка — готовое решение проблемы, или "не найдено">
-Переиспользуем: <расширяем X параметром/слотом | берём Y как есть | строим своё,
-                 потому что Z>
-Принятый способ: <как это уже делается в соседних модулях; если я сделаю иначе — почему>
+Existing:        <file:line — a ready solution to the problem, or "not found">
+Reuse:           <extend X with a parameter/slot | take Y as is | build our own,
+                 because Z>
+Accepted way:    <how this is already done in neighbouring modules; if I do it differently — why>
 ```
 
 Rules for the block:
 
-- **"Не найдено" requires the searches.** Name what you searched for before you claim the project has
+- **"Not found" requires the searches.** Name what you searched for before you claim the project has
   nothing; a missing result is only meaningful when the query was right.
-- **"Строим своё" needs a reason that survives a second reader.** "The existing one is bound to
+- **"Building our own" needs a reason that survives a second reader.** "The existing one is bound to
   `activeFilter` and cannot do a `#hash` anchor" is a reason. "It was faster" is not. If the existing
   primitive is 90 % right, the default is to extend it — a parameter, a slot, a callback — not to fork it.
 - **Extension changes existing call sites.** When the plan is "parameterize the shared thing", say who else
@@ -169,7 +169,7 @@ adds a component, an endpoint, a helper, a formatter or a user-visible behaviour
 
 **Default is asking, not auto mode.** When the user is live in the conversation and steering this task — the normal case for a hand-typed `/mb-van` — apply the action bias below: a misread costs a redone task and the user's trust, while a one-line question costs seconds. Ask.
 
-**Auto mode applies only to unattended runs:** `/mb-autopilot` (whose whole point is not asking), `/mb-feature` when it runs its full pipeline without the user, or when the user has explicitly said "не спрашивай", "решай сам" or similar for this task. In those cases — and in a batch schedule — apply the Autonomous Decision Rule instead of stopping to wait for an answer.
+**Auto mode applies only to unattended runs:** `/mb-autopilot` (whose whole point is not asking), `/mb-feature` when it runs its full pipeline without the user, or when the user has explicitly said "don't ask", "decide yourself" or similar for this task. In those cases — and in a batch schedule — apply the Autonomous Decision Rule instead of stopping to wait for an answer.
 
 This split is not advisory. A standing "never ask" default is wrong for interactive work: the worst defects come from guessing which screen or entity the user means, not from bad code.
 
@@ -289,7 +289,7 @@ approved.
 The project's adapter **§ Modes** may settle the choice itself (`mode_by_change`); where it does, the
 adapter wins and this table only supplies the default.
 
-If the adapter's **§ Modes** sets `autonomous: да`, start the run with `--autonomous`: the run has no
+If the adapter's **§ Modes** sets `autonomous: yes`, start the run with `--autonomous`: the run has no
 plan or acceptance gate and the agent carries it to the archive itself. Autonomy is about the *gates*, not
 about silence — the questions move to the front:
 

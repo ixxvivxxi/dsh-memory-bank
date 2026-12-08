@@ -53,21 +53,21 @@ If the module is unclear, list the actual directories from the adapter's layout 
 Before writing any file, produce a comparison summary:
 
 ```
-ОЦЕНКА: <module> / <screen>
+ASSESSMENT: <module> / <screen>
 
-Требование:
-  [что просит пользователь — дословно из ввода]
+Requirement:
+  [what the user is asking for — verbatim from the input]
 
-Текущий код:
-  Бэкенд: [что есть / чего нет: эндпоинты, формы ответа, миграции]
-  Фронтенд: [что есть / чего нет: экраны, компоненты, маршруты, типы]
-  Документация: [какой документ описывает область и что в нём устареет]
+Current code:
+  Backend: [what exists / what is missing: endpoints, response shapes, migrations]
+  Frontend: [what exists / what is missing: screens, components, routes, types]
+  Documentation: [which document describes the area and what in it will go stale]
 
-Разрывы → что реализовать:
-  ☐ Бэкенд: [список изменений, или "не требуется"]
-  ☐ Фронтенд: [список изменений]
-  ☐ Контракт: [перегенерировать, или "без изменений"]
-  ☐ Документация и история: [что обновить]
+Gaps → what to implement:
+  ☐ Backend: [list of changes, or "not required"]
+  ☐ Frontend: [list of changes]
+  ☐ Contract: [regenerate, or "no changes"]
+  ☐ Documentation and history: [what to update]
 ```
 
 **Ask when the user is present; auto mode only for unattended runs** (see [mb-van](../mb-van/SKILL.md) Step 2.6). Proceed without asking when a recommended default exists — an established convention, an obvious reading of conflicting sources, an explicit rule in `AGENTS.md`. When a decision is genuinely ambiguous with no such default and the user is steering interactively, ask ONE targeted question; otherwise back out via the Skip Procedure and flag it in `backlog.md` with the concrete question rather than guessing.
@@ -139,7 +139,7 @@ Walk the golden path on the instrument BUILD Step 5.0 chose — a real browser, 
 Fix all issues before Step 7. Take a screenshot to confirm.
 
 If no browser is available, this is **not** automatically a skipped check — run the triage below first;
-"Браузер недоступен — UI-проверка пропущена" is the outcome only when the triage itself lands on nothing
+"Browser unavailable — UI check skipped" is the outcome only when the triage itself lands on nothing
 that can see the screen.
 
 **Choose the instrument deliberately** — the triage is [mb-build](../mb-build/SKILL.md) Step 5.0, and it
@@ -176,34 +176,34 @@ If **§ Policies** says design sync is active and an authorized integration is a
 ```
 FEATURE — <Module> / <Screen>
 
-Оценка (Step 2):
-  Код: [было] · Требование: [что попросили] → Реализовано: [список]
+Assessment (Step 2):
+  Code: [was] · Requirement: [what was asked for] → Implemented: [list]
 
-Бэкенд:
+Backend:
   ✅ <paths>  ← <endpoints>
-  ✅ контракт перегенерирован / проверен
-  (или: не требовался)
+  ✅ contract regenerated / checked
+  (or: not required)
 
-Фронтенд:
+Frontend:
   ✅ <paths>
 
-Проверки:
-  ✅ <test paths> (N тестов) · Запуск: <command>
-  ✅ e2e (если добавлялся)
+Checks:
+  ✅ <test paths> (N tests) · Run: <command>
+  ✅ e2e (if one was added)
 
-Экран:
-  ✅ <инструмент: playwright | desktop> — [что проверено + скриншот]
-  (или: ни один инструмент не видит экран — визуальная проверка заменена приёмочным прогоном из § Checks, причина: <...>)
-  (или: проверка на экране была предложена, но пользователь отказался)
+Screen:
+  ✅ <instrument: playwright | desktop> — [what was checked + screenshot]
+  (or: no instrument can see the screen — the visual check was replaced by the acceptance run from § Checks, reason: <...>)
+  (or: an on-screen check was offered, but the user declined)
 
 Docs:
-  ✅ <документ> — обновлён
+  ✅ <document> — updated
 
-История:
-  ✅ версия X.Y.Z · запись добавлена
+History:
+  ✅ version X.Y.Z · entry added
 
-Дизайн:
-  ✅ синхронизировано / ⏸ отложено по политике проекта / — не применимо
+Design:
+  ✅ synced / ⏸ deferred by the project's policy / — not applicable
 ```
 
 ---

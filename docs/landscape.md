@@ -1,72 +1,72 @@
-# Ландшафт memory-bank / workflow-плагинов — декабрь 2026
+# The memory-bank / workflow-plugin landscape — December 2026
 
-Проверено через GitHub API 2026-12-01. Цифры и даты — из ответа API, не по памяти.
+Checked through the GitHub API on 2026-12-01. The figures and dates come from the API response, not from memory.
 
 ## Upstream
 
-| Проект | Stars | Последний коммит в main | Состояние |
+| Project | Stars | Last commit to main | State |
 |---|---|---|---|
-| [vanzan01/cursor-memory-bank](https://github.com/vanzan01/cursor-memory-bank) | 3 056 | **2026-01-07** | Заморожен. 9 открытых issues без ответа мейнтейнера. Формат `.cursor/rules` + custom modes |
+| [vanzan01/cursor-memory-bank](https://github.com/vanzan01/cursor-memory-bank) | 3 056 | **2026-01-07** | Frozen. 9 open issues with no answer from the maintainer. The `.cursor/rules` format + custom modes |
 
-Наш форк ушёл от upstream ещё в 2026: скилы вместо isolation_rules, DSH-адаптер вместо Cursor modes.
-Обновления оттуда не приходят и не нужны.
+Our fork moved away from upstream back in 2026: skills instead of isolation_rules, a DSH adapter instead of Cursor modes.
+Updates do not arrive from there and are not needed.
 
-## Альтернативы того же класса
+## Alternatives of the same class
 
-| Проект | Stars | Push | Что это | relevance |
+| Project | Stars | Push | What it is | relevance |
 |---|---|---|---|---|
-| [bmad-code-org/BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) | 56 016 | 2026-12-01 (v7.1.0) | Agile AiDD: персоны-агенты, ticket tree, SKILL.md, `_bmad/` | Единственный зрелый проект, нативно решающий «один набор на несколько репо» |
-| [github/spec-kit](https://github.com/github/spec-kit) | 153 318 | 2026-12-01 | Spec-driven development toolkit | Другой класс: spec → implementation, не persistent memory |
-| [ruvnet/ruflo](https://github.com/ruvnet/ruflo) (бывш. claude-flow) | 82 742 | 2026-12-01 | Multi-agent orchestration + vector memory, MCP | Runtime-харнесс, не документационный флоу |
-| [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master) | 28 587 | 2026-04-28 | Task management, MCP | Стагнирует 7 месяцев |
-| [buildermethods/agent-os](https://github.com/buildermethods/agent-os) | 5 655 | 2026-10-07 | Инъекция стандартов кодовой базы + specs | Дополнение, не замена; multi-project не решает |
-| Cline Memory Bank | — | — | Встроенная концепция IDE-расширения | Не экспортируется в другие среды |
+| [bmad-code-org/BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) | 56 016 | 2026-12-01 (v7.1.0) | Agile AiDD: agent personas, ticket tree, SKILL.md, `_bmad/` | The only mature project that natively solves "one set for several repos" |
+| [github/spec-kit](https://github.com/github/spec-kit) | 153 318 | 2026-12-01 | Spec-driven development toolkit | A different class: spec → implementation, not persistent memory |
+| [ruvnet/ruflo](https://github.com/ruvnet/ruflo) (formerly claude-flow) | 82 742 | 2026-12-01 | Multi-agent orchestration + vector memory, MCP | A runtime harness, not a documentation flow |
+| [eyaltoledano/claude-task-master](https://github.com/eyaltoledano/claude-task-master) | 28 587 | 2026-04-28 | Task management, MCP | Stagnant for 7 months |
+| [buildermethods/agent-os](https://github.com/buildermethods/agent-os) | 5 655 | 2026-10-07 | Injection of codebase standards + specs | A supplement, not a replacement; does not solve multi-project |
+| Cline Memory Bank | — | — | A concept built into an IDE extension | Not exportable to other environments |
 
-### BMAD v7.1 — что именно он решает
+### BMAD v7.1 — what exactly it solves
 
-Из [release notes v7.1.0](https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.1.0) (2026-11-30):
+From the [v7.1.0 release notes](https://github.com/bmad-code-org/BMAD-METHOD/releases/tag/v7.1.0) (2026-11-30):
 
-- Весь конфиг в `{project-root}/_bmad/`; машинный `~/.bmad/` **удалён**, чтобы настройки не протекали
-  между проектами.
-- **Polyrepo workspaces:** несколько репозиториев делят один workspace `_bmad/` через общий родительский
-  каталог или `git config bmad.workspace <path>`; до 7 слоёв конфигурации.
-- Git worktrees наследуют конфиг основного чекаута по `.git → gitdir → commondir`.
-- `core.standalone = true` / `--no-workspace` изолирует репозиторий; standalone-скилы работают вообще без
-  `_bmad/`.
-- Кросс-скиловые правила `rules.toml` / `rules.user.toml`, кастомизация без форка.
+- The whole config lives in `{project-root}/_bmad/`; the machine-wide `~/.bmad/` is **removed**, so settings do not leak
+  between projects.
+- **Polyrepo workspaces:** several repositories share one `_bmad/` workspace through a common parent
+  directory or `git config bmad.workspace <path>`; up to 7 config layers.
+- Git worktrees inherit the main checkout's config through `.git → gitdir → commondir`.
+- `core.standalone = true` / `--no-workspace` isolates the repository; standalone skills work without
+  `_bmad/` at all.
+- Cross-skill rules in `rules.toml` / `rules.user.toml`, customization without forking.
 
-Это ровно наша задача. Но цена переезда — принять чужую методологию (персоны, ticket tree, facilitation
-engine) вместо обкатанных формулировок, которые вытачивались месяцами на реальных задачах.
+This is exactly our problem. But the price of moving is accepting someone else's methodology (personas, ticket tree, facilitation
+engine) instead of battle-tested wording that was honed for months on real tasks.
 
-## Дистрибуция: как сейчас принято
+## Distribution: what is customary now
 
-| Способ | Оценка |
+| Approach | Assessment |
 |---|---|
-| **Симлинки из одного репо в `.agents/skills/`** | Работает во всех харнессах, читающих эту конвенцию. Выбрано здесь |
-| [`npx skills add ./local-dir`](https://github.com/vercel-labs/skills) (41 606★, push 2026-12-01) | Готовый CLI: локальный источник, симлинки или копии, `skills-lock.json` с content-hash, `skills check` для CI, `-g` для глобальной установки. Совместим с нашим форматом |
-| Home-install (`~/.agents/skills`) | Одна установка на машину; так подключён BMB. Минус: не видно другому разработчику и CI |
-| Claude Code plugin marketplace | Работает для Claude; приватные наборы неудобны |
-| Git submodule | Конфликты при обновлениях, боль в CI |
-| npm-пакет + postinstall | Только для JS-проектов; Laravel мимо |
+| **Symlinks from one repo into `.agents/skills/`** | Works in every harness that reads this convention. Chosen here |
+| [`npx skills add ./local-dir`](https://github.com/vercel-labs/skills) (41 606★, push 2026-12-01) | A ready-made CLI: a local source, symlinks or copies, `skills-lock.json` with a content hash, `skills check` for CI, `-g` for a global install. Compatible with our format |
+| Home-install (`~/.agents/skills`) | One install per machine; that is how BMB is wired in. Downside: invisible to another developer and to CI |
+| Claude Code plugin marketplace | Works for Claude; private sets are awkward |
+| Git submodule | Conflicts on updates, pain in CI |
+| npm package + postinstall | Only for JS projects; Laravel is left out |
 
-DSH сканирует корни в порядке: `<project>/.dsh/skills` → `<project>/.agents/skills` → `customSkillDirs` →
-`~/.dsh/skills` → `~/.agents/skills`. Симлинки на каталоги резолвятся (`nodeEntryKind` следует за ссылкой),
-watcher подхватывает изменения без рестарта.
+DSH scans the roots in this order: `<project>/.dsh/skills` → `<project>/.agents/skills` → `customSkillDirs` →
+`~/.dsh/skills` → `~/.agents/skills`. Symlinks to directories are resolved (`nodeEntryKind` follows the link),
+and the watcher picks up changes without a restart.
 
-## Решение
+## Decision
 
-**Остаться на своём флоу, консолидировать упаковку.** Обоснование:
+**Stay on our own flow, consolidate the packaging.** Rationale:
 
-1. Проблема была не в методологии, а в том, что одна процедура лежала в 18 местах и версии разъехались
-   по времени (hotels обновлён сегодня, desk — 24 ноября, profmed — 17 ноября, с разными правилами
-   автономии).
-2. Формат уже совпадает с экосистемным (Agent Skills), так что переносимость даром.
-3. Переезд на BMAD даёт активного мейнтейнера, но требует выбросить работающие формулировки и переучиться.
-   Выигрыш не окупает риск регрессии на обкатанном флоу.
+1. The problem was not the methodology, but that one procedure lived in 18 places and the versions drifted
+   in time (hotels updated today, desk — 24 November, profmed — 17 November, with different autonomy
+   rules).
+2. The format already matches the ecosystem one (Agent Skills), so portability comes for free.
+3. Moving to BMAD gives an active maintainer, but requires throwing away working wording and relearning.
+   The gain does not pay for the risk of regressing on a battle-tested flow.
 
-**Что стоит взять у BMAD позже, если понадобится:** идея кросс-скиловых правил одним файлом
-(`rules.toml`) и явные слои personal/workspace/project. Наш адаптер `workflow.md` — уже упрощённая версия
-этого, только в Markdown и без рантайма.
+**What is worth taking from BMAD later, if needed:** the idea of cross-skill rules in a single file
+(`rules.toml`) and explicit personal/workspace/project layers. Our `workflow.md` adapter is already a simplified version of
+this, only in Markdown and without a runtime.
 
-**Если когда-нибудь захочется уйти от ручных симлинков:** `npx skills add ~/projects/dsh-memory-bank` даст
-lock-файл и проверяемые обновления без смены формата.
+**If one ever wants to move away from manual symlinks:** `npx skills add ~/projects/dsh-memory-bank` gives a
+lock file and verifiable updates without changing the format.

@@ -1,67 +1,67 @@
-# Что покрыто тестами плагина
+# What the plugin's tests cover
 
-Две группы, обе гоняют настоящий код: `scripts/test-all.sh` или по отдельности
-`python3 scripts/test-mb-run.py` и `cd dsh-plugin && node --test test/*.test.mjs`.
+Two groups, both driving real code: `scripts/test-all.sh`, or separately
+`python3 scripts/test-mb-run.py` and `cd dsh-plugin && node --test test/*.test.mjs`.
 
-Тесты проверяют **контракт**, а не реализацию: команда, которую отправляет кнопка; ответ
-маршрута; то, что агент реально получает ход. Поэтому они ловят именно те дефекты, что
-уже случались — неверный `cwd`, запрещённый `source.kind`, отказ без выхода.
+The tests check the **contract**, not the implementation: the command the button sends; the route's
+answer; the fact that the agent really gets a turn. That is why they catch exactly the defects that
+have already happened — a wrong `cwd`, a forbidden `source.kind`, a refusal without an exit code.
 
-## Покрыто
+## Covered
 
-### Машина состояний (`scripts/test-mb-run.py`, 43)
+### The state machine (`scripts/test-mb-run.py`, 47)
 
-Маршрут по режимам (в том числе: `quick` не открывает ни одного гейта, `task` открывает `gate1`,
-`refactor` держит приёмку и не имеет плана), гейт плана блокирует реализацию, «Проверки» не закрываются без
-зелёного прогона, лимит попыток и его снятие человеком, вердикт ревью блокирует переход,
-кривой вердикт отклоняется, нельзя два активных прогона, гейт не отвечается дважды.
+The route per mode (among others: `quick` opens no gate at all, `task` opens `gate1`,
+`refactor` keeps acceptance and has no plan), the plan gate blocks implementation, "Checks" does not close without
+a green run, the attempt limit and its lifting by a person, the review verdict blocks the transition,
+a malformed verdict is rejected, two active runs are not allowed, a gate is not answered twice.
 
-### Host (`dsh-plugin/test/host.test.mjs`, 48)
+### Host (`dsh-plugin/test/host.test.mjs`, 61)
 
-| Область | Проверяется |
+| Area | What is checked |
 |---|---|
-| Маршрут статуса | проект без прогона отдаёт бэклог; активный прогон с маршрутом и гейтом; `active=1` скрывает завершённый; битый файл попадает в `problems`; файл новой версии формата не угадывается |
-| Чтение бэклога | грамматика записей как у `check-backlog.py`; закрытая секция пропускается; готовое пропускается; отложенное помечается, но видно; markdown вычищается в прозу; отсутствующий файл — пустой список |
-| Запуск задачи | пустой `/start` просит название и ничего не создаёт; **отрицательный `--level` отвергается** в любом написании (в конце, в начале, `--level=-1`) без файла прогона и без пробуждения агента; режим и уровень берутся из строки старта (`start TD-7 --mode quick --level 1` заводит `quick`, стартует с `build` и не тащит флаги в заголовок), без флагов остаётся `task`/`2`; прогон создаётся **в проекте разговора**, получает имя из записи, агента будят; `source.kind` не `plugin`; второй прогон отклоняется с именем занявшего; отложенный пункт не стартует; без агента — честный отказ; **сообщение проходит `adoptSessionEvent` + `foldSurface` установленного DSH**, а не только поверку полей; **чат получает имя `<ID> <описание>`**, а отказ старта имя не трогает; длинное имя укладывается в 80 байт с многоточием; старт работает и в Host без `sessionTitle`; **повтор пункта через `/start <ID> --reopen`** запускает прогон и сохраняет прежнюю запись рядом; **инструмент `mb_run` двигает прогон** — `start` и `done` идут через тот же порядок аргументов, что и командная строка |
-| Решения на гейте | решение пишется `by: user`, агент получает ход, переход на следующую стадию; без гейта — отказ |
-| «Что это за задача» | агент получает текст записи и ID; неизвестный ID не будит агента |
-| Завершение и грамматика | `finish` отменяет прогон; неизвестный глагол — usage |
-| Инструменты модели | обязательный `output` заявлен; `mb_status` читает проект из сессии; `mb_run` отдаёт отказ с причиной; неизвестное действие отклоняется |
+| The status route | a project with no run returns the backlog; an active run with its route and gate; `active=1` hides a finished one; a broken file lands in `problems`; a file of a newer format version is not guessed |
+| Reading the backlog | the entry grammar matches `check-backlog.py`; a closed section is skipped; a done item is skipped; a deferred one is marked but visible; markdown is cleaned into prose; a missing file is an empty list |
+| Starting a task | an empty `/start` asks for a title and creates nothing; **a negative `--level` is rejected** in any spelling (at the end, at the start, `--level=-1`) without a run file and without waking the agent; the mode and level come from the start line (`start TD-7 --mode quick --level 1` creates `quick`, starts at `build` and does not drag the flags into the title), without flags it stays `task`/`2`; the run is created **in the conversation's project**, takes its name from the entry, and the agent is woken; `source.kind` is not `plugin`; a second run is rejected with the name of the one that holds it; a deferred item does not start; with no agent — an honest refusal; **the message goes through `adoptSessionEvent` + `foldSurface` of the installed DSH**, not just a field check; **the chat gets the name `<ID> <description>`**, and a refused start does not touch the name; a long name fits into 80 bytes with an ellipsis; the start also works in a Host without `sessionTitle`; **working an item again through `/start <ID> --reopen`** starts a run and keeps the previous record alongside; **the `mb_run` tool advances the run** — `start` and `done` go through the same argument order as the command line |
+| Gate decisions | the decision is recorded `by: user`, the agent gets a turn, the transition to the next stage; with no gate — a refusal |
+| "What is this task" | the agent gets the entry text and the ID; an unknown ID does not wake the agent |
+| Finishing and the grammar | `finish` cancels the run; an unknown verb — usage |
+| The model's tools | the mandatory `output` is declared; `mb_status` reads the project from the session; `mb_run` returns a refusal with its reason; an unknown action is rejected |
 
-### Client (`dsh-plugin/test/client.test.mjs`, 71)
+### Client (`dsh-plugin/test/client.test.mjs`, 87)
 
-Тип вкладки, тело и полоса композера регистрируются в нужные слоты; `remote.commands`
-и `locale` объявлены в `inject`; завершённый прогон — карточка с крестиком без лишней
-кнопки; **крестик стоит в строке заголовка при любом состоянии** (и правило CSS,
-и элемент, иначе разметка есть, а кнопка всё равно падает под заголовок); **состояние —
-строка `data-state` с глифом и глаголом**, и оно берётся **из гейта, а не из слова
-статуса**: прогон со `status: running` и открытым гейтом показывает «нужно ваше
-решение»; завершённый прогон приглушён и **ставит «что дальше» до карточки и до
-уроков**; **стадия без измеренного времени не рисует полосу**, а сводка говорит,
-сколько таких стадий; легенда называет только цвета, которые на графике есть;
-отменённый прогон показан отменённым, а прогон, упёршийся в лимит попыток, — заблокированным;
-открытый гейт показывает вопрос и обе кнопки и **не** показывает бэклог;
-результат «заявленный, а не запущенный» подписан в панели; панель сама скроллится и ни один регион не заводит второй скролл; стили действительно прикрепляются к документу; пустое состояние перечисляет бэклог и помечает отложенные; проект без бэклога сохраняет
-поле названия; неизвестная сессия говорит об этом, а не угадывает каталог; карточка
-показывает всю запись и даёт выход при отказе; **у идущего прогона внизу карточки есть
-действия** («Возобновить стадию», «Перечитать»), а блок решения стоит выше и кнопки называются
-по действию («Утвердить план» / «Принять работу» / «Дать ещё попытку»); **в самом блоке решения
-видно, что утверждается** — проверки и ревью на приёмке, факт записи плана на гейте плана, и
-«не записаны» вместо молчания, и при расхождении первым стоит факт, который отвечает на вопрос
-(«ревью не принято… · проверки пройдены»); **без открытого гейта блока решения нет вовсе** — ни поля, ни кнопок
-(running/finished/cancelled); **у каждого этапа маршрута есть свой значок** (✓ / ▸ / ✕ / ○), а
-пройденный гейт помечен как решение — и в разметке, и отдельным цветом в STYLES, не как сделанная работа; **бандл парсится как в браузере** и
-в STYLES нет обратной кавычки — строковый тест этого не ловил, и живой экран показал пустое
-состояние вместо строки; раскладка спрашивает ширину **самой панели** (`@container`), и в узкой колонке
-строка графика перестраивается, чтобы шкала не сжималась в ничто.
+The tab type, the body and the composer strip are registered in the right slots; `remote.commands`
+and `locale` are declared in `inject`; a finished run — a card with a cross and no extra
+button; **the cross sits in the header row in any state** (both the CSS rule
+and the element, otherwise the markup is there but the button still falls under the header); **the state is a
+`data-state` line with a glyph and a verb**, and it is taken **from the gate, not from the status
+word**: a run with `status: running` and an open gate shows "your decision is
+needed"; a finished run is dimmed and **puts "what's next" before the card and before the
+lessons**; **a stage with no measured time draws no bar**, and the summary says
+how many such stages there are; the legend names only the colours that are actually on the chart;
+a cancelled run is shown as cancelled, and a run that hit the attempt limit — as blocked;
+an open gate shows the question and both buttons and does **not** show the backlog;
+the "reported rather than run" result is labelled in the panel; the panel scrolls itself and no region starts a second scroll; the styles are really attached to the document; the empty state lists the backlog and marks deferred items; a project with no backlog keeps
+the title field; an unknown session says so rather than guessing the directory; the card
+shows the whole record and offers a way out on a refusal; **a running run has actions at the bottom of the card**
+(«Возобновить стадию» ("Resume the stage"), «Перечитать» ("Re-read")), while the decision block stands above and the buttons are named
+by the action («Утвердить план» ("Approve plan") / «Принять работу» ("Accept work") / «Дать ещё попытку» ("Allow one more attempt")); **in the decision block itself
+you see what is being approved** — the checks and the review at acceptance, the fact that the plan was recorded at the plan gate, and
+"not recorded" instead of silence, and on a divergence the fact that answers the question comes first
+(«ревью не принято… · проверки пройдены» — "the review is not accepted… · checks passed"); **with no open gate there is no decision block at all** — neither a field nor buttons
+(running/finished/cancelled); **every stage of the route has its own glyph** (✓ / ▸ / ✕ / ○), and
+a passed gate is marked as a decision — both in the markup and with its own colour in STYLES, not as work done; **the bundle parses as it does in a browser** and
+STYLES has no backtick — a string test did not catch that, and the live screen showed an empty
+state instead of the line; the layout asks for the width of **the panel itself** (`@container`), and in a narrow column
+the chart row is rebuilt so the scale does not squeeze into nothing.
 
-## Не покрыто (и почему)
+## Not covered (and why)
 
-| Что | Почему | Риск |
+| What | Why | Risk |
 |---|---|---|
-| Пробуждение агента в живом Harness | тест проверяет вызов `agent.followup` и прогоняет сообщение через загрузчик установленного DSH; сама очередь хода и перезапись файла сессии не проверяются | низкий: формат сообщения уже ломался, теперь ловится тестом |
-| Реальная регистрация вкладки в сайдбаре | требует живого клиента | низкий: контракт слота проверен |
-| Поллинг раз в 4 с | SSR не выполняет эффекты | низкий: логика в `load()`, она покрыта |
-| Таймлайн на живых данных | нужен DSH | **средний: панель проверена рендером, не в приложении** |
-| Живые гейты в приложении (кнопки на скриншоте) | нужен DSH | средний |
-| Кнопка «Показать идущий прогон» (сам переход) | проверяется рендер, не навигация | низкий |
+| Waking the agent in a live Harness | the test checks the `agent.followup` call and runs the message through the installed DSH's loader; the turn queue itself and the rewriting of the session file are not checked | low: the message format has already broken, it is now caught by a test |
+| Real registration of the tab in the sidebar | needs a live client | low: the slot contract is checked |
+| Polling every 4 s | SSR does not run effects | low: the logic is in `load()`, and it is covered |
+| The timeline on live data | needs DSH | **medium: the panel is checked by rendering, not in the application** |
+| Live gates in the application (the buttons in the screenshot) | needs DSH | medium |
+| The "Show the running run" button (the transition itself) | rendering is checked, not navigation | low |
