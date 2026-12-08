@@ -710,6 +710,32 @@ describe('Host: starting work', () => {
     assert.ok(Array.isArray(routes.modes.quick), 'every mode has a route')
   })
 
+  it('hints the model and the language to the agent from the project settings', async () => {
+    // The Modes table in workflow.md names a preferred model per role and a working locale;
+    // the panel forwards them as a hint, never a switch (the harness owns the model).
+    const root = await project({
+      'workflow.md': '## Modes\n\n| `locale` | `ru` | |\n| `models.analyzer` | `deepseek-v4-pro` | |\n| `models.reviewer` | `qwen-max` | |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-7 --mode bug --level 1')
+    await call.call()
+    const text = call.woken[0].content[0].text
+    assert.match(text, /deepseek-v4-pro/, 'the analyzer model is named')
+    assert.match(text, /qwen-max/, 'the reviewer model is named')
+    assert.match(text, /«ru»/, 'the working locale is named')
+  })
+
+  it('says nothing about models when the project leaves them empty', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-8** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const call = invocation(root, 'start TD-8 --mode bug --level 1')
+    await call.call()
+    const text = call.woken[0].content[0].text
+    assert.doesNotMatch(text, /Предпочитаемые модели/, 'no model hint when none is set')
+    assert.doesNotMatch(text, /на языке/, 'no locale hint when it is system')
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.

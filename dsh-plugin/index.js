@@ -294,15 +294,38 @@ function summarize(text) {
  * and acceptance gates. Read from `memory-bank/workflow.md`, so the policy lives in one place per
  * project instead of being hard-coded in the panel.
  */
-function projectRunsAutonomously(project) {
+function readProjectSettings(project) {
   const file = path.join(project, 'memory-bank', 'workflow.md')
+  let text
   try {
-    const text = readFileSync(file, 'utf8')
-    const row = /^\|\s*`autonomous`\s*\|\s*([^|]*)\|/m.exec(text)
-    return Boolean(row) && /да|yes|true/i.test(row[1])
+    text = readFileSync(file, 'utf8')
   } catch {
-    return false
+    return { autonomous: false, locale: 'system', models: {} }
   }
+  const cell = (key) => {
+    // The param name is written as `key` (backticks) in the Modes table.
+    const row = new RegExp(`^\\|\\s*` + '`' + key.replace('.', '\\.') + '`' + `\\s*\\|\\s*([^|]*)\\|`, 'm').exec(text)
+    return row ? row[1].trim() : null
+  }
+  // A value written with backticks or as the bare word; a `(пусто)`/empty cell means unset.
+  const clean = (value) => (value ? value.replace(/^`|`$/g, '').trim() : null)
+  const model = (role) => {
+    const value = clean(cell(`models.${role}`) || '')
+    return value && !/^\(/.test(value) ? value : null
+  }
+  return {
+    autonomous: /да|yes|true/i.test(cell('autonomous') || ''),
+    locale: clean(cell('locale') || '') || 'system',
+    models: {
+      analyzer: model('analyzer'),
+      planner: model('planner'),
+      reviewer: model('reviewer'),
+    },
+  }
+}
+
+function projectRunsAutonomously(project) {
+  return readProjectSettings(project).autonomous
 }
 
 async function readBacklog(project, limit = 60) {
@@ -879,10 +902,25 @@ export function apply(ctx, config = {}) {
           // Name the chat only once the run exists: a refused start must not leave the
           // conversation wearing a task that was never begun.
           renameChat(titles, agent, title)
+          const settings = readProjectSettings(project)
+          const modelHint = (() => {
+            const lines = []
+            if (settings.models.analyzer) lines.push(`- анализ задачи (van): ${settings.models.analyzer}`)
+            if (settings.models.planner) lines.push(`- план (plan): ${settings.models.planner}`)
+            if (settings.models.reviewer) lines.push(`- ревью (review, делегируй субагента): ${settings.models.reviewer}`)
+            return lines.length
+              ? 'Предпочитаемые модели проекта (пусто = модель харнесса):\n' + lines.join('\n') + '\n\n'
+              : ''
+          })()
+          const localeHint = settings.locale && settings.locale !== 'system'
+            ? `Веди рассуждения и ответы на языке «${settings.locale}».\n\n`
+            : ''
           const boot = wake(
             agent,
             `Задача ${title} взята в работу из панели Memory Bank (файл прогона создан, стадия van).\n\n`
             + (rest.trim() && rest.trim() !== title ? `Что просили дословно: «${rest.trim()}»\n\n` : '')
+            + modelHint
+            + localeHint
             + 'Продолжай по процедуре этапа: прочти memory-bank/workflow.md и lessons.md, посмотри реальный код '
             + 'и выполни VAN (mb-van), затем переходи к следующей стадии по маршруту. '
             + 'Состояние прогона веди через scripts/mb-run.py, остановись на первом гейте, который требует человека.',
