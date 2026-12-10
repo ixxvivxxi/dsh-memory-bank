@@ -616,6 +616,15 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mb-run__route', role: 'list', 'aria-label': T('routeLabel') },
           stages.filter((s) => s.stage !== 'done').map((s, i) => h(RouteStep, { key: s.stage, stage: s, first: i === 0 }))),
 
+        // The next stage, which the person would otherwise have to go and find in the chat.
+        // It starts nothing by itself: it wakes the agent with that stage named, and when the
+        // next step is a gate the agent is told to ask, not to decide.
+        !gate && run.next && h('div', { className: 'mb-run__actions' },
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+            disabled: Boolean(pending), onClick: () => decide('continue'),
+          }, pending === 'continue' ? '…' : T('continueTo', { stage: run.nextTitle || run.next }))),
+
         // A running stage needs no button to start it: the agent is already on it. But
         // the run file cannot say whether the agent is still alive — it is only written
         // when a stage changes — so a stage open longer than a turn would take offers a
@@ -977,6 +986,7 @@ window.__ModuleLoader__.load({
       level: 'level {n}',
       rereloadState: 'Reread the state',
       routeLabel: 'Run route',
+      continueTo: 'Continue → {stage}',
       remindAgent: 'Agent is not answering — remind',
       stageIdle: 'stage open {n} min; press only if the chat has no answer',
       closeRun: 'Close the run',
@@ -1140,6 +1150,7 @@ window.__ModuleLoader__.load({
       level: 'уровень {n}',
       rereloadState: 'Перечитать состояние',
       routeLabel: 'Маршрут прогона',
+      continueTo: 'Продолжить → {stage}',
       remindAgent: 'Агент не отвечает — напомнить',
       stageIdle: 'стадия открыта {n} мин; нажмите, только если ответа в чате нет',
       closeRun: 'Закрыть прогон',

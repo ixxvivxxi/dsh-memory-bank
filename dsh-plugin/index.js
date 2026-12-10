@@ -52,6 +52,7 @@ function readRoutes() {
 // Read once at load: the file changes only with a release, so a live re-read buys nothing.
 const ROUTES = readRoutes()
 const MODE_ROUTES = ROUTES.modes
+const GATE_KINDS = new Set(ROUTES.gates)
 
 function scriptPath() {
   for (const candidate of SCRIPT_CANDIDATES) {
@@ -494,6 +495,10 @@ async function describe(project, { activeOnly = false } = {}) {
       stageTitle: STAGE_TITLES[run.stage] ?? run.stage,
       route: route.map((stage) => ({ stage, title: STAGE_TITLES[stage] ?? stage })),
       position: route.indexOf(run.stage),
+      // The stage after this one, named, so the panel can offer "continue" instead of
+      // leaving the person to work out from the route which stage comes next.
+      next: run.next ?? null,
+      nextTitle: run.next ? (STAGE_TITLES[run.next] ?? run.next) : null,
       updatedAt: run.updatedAt,
       // When the current stage was opened: a panel that cannot show the run moving looks
       // identical to a panel whose run is stuck.
@@ -1416,6 +1421,35 @@ export function apply(ctx, config = {}) {
           // the backlog, so the status route falls back to a run whose status is closed.
           const result = await runScript(['finish', fromAgent({}), '--cancelled'])
           return { kind: result.code === 0 ? 'success' : 'error', text: result.code === 0 ? result.stdout : result.stderr }
+        }
+        // `continue`: the panel's own way to start the next stage. It never decides anything —
+        // it wakes the agent and names what to do, because the stage is the agent's work. When
+        // the next stage is a gate the agent is told to *bring the question to the person*, not
+        // to answer it: a gate answered by the agent is the failure this path could introduce.
+        if (raw.split(/\s+/)[0] === 'continue') {
+          const project = fromAgent({})
+          const next = await runScript(['status', project, '--json'])
+          let state
+          try {
+            state = JSON.parse(next.stdout)
+          } catch {
+            return { kind: 'error', text: 'The run state could not be read; reread the panel and try again.' }
+          }
+          const run = state && state.active
+          if (!run || !run.next) {
+            return { kind: 'error', text: 'This run has no next stage — it is finished, or a gate is already open.' }
+          }
+          if (run.stage === 'done' || run.status === 'finished') {
+            return { kind: 'error', text: 'This run is finished; there is no stage to continue.' }
+          }
+          const prompt = GATE_KINDS.has(run.next)
+            ? `Continue in the Memory Bank panel: run “${run.title ?? run.id}” is at stage ${run.stage} `
+              + `and the next step is ${run.next}. Open that gate and put the question to the person — do not `
+              + "decide it yourself: a gate is the person's decision."
+            : `Continue in the Memory Bank panel: run “${run.title ?? run.id}” is at stage ${run.stage}; `
+              + `carry on with the ${run.next} stage, following its procedure.`
+          const boot = wake(agent, prompt)
+          return { kind: 'success', text: `${run.id}: continuing → ${run.next}${boot.text}` }
         }
         const [choice, ...rest] = raw.split(/\s+/)
         if (!['approve', 'reject', 'continue', 'stop'].includes(choice)) {

@@ -429,6 +429,44 @@ describe('Client: the state line, and the cross beside it', () => {
   })
 })
 
+describe('Client: continuing to the next stage', () => {
+  const inBuild = (extra) => ({
+    ...finishedRun,
+    run: {
+      ...finishedRun.run, status: 'running', stage: 'build', stageTitle: 'Implementation',
+      position: 3, openGate: null, checks: null, next: 'checks', nextTitle: 'Checks',
+      stageSince: new Date().toISOString(), ...extra,
+    },
+  })
+
+  it('names the next stage, so the person does not have to find it in the chat', () => {
+    const { captured } = mountPanel({ project: '/p', data: inBuild({}) })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /Continue → Checks/)
+  })
+
+  it('offers nothing when there is no next stage', () => {
+    // A finished run has nowhere to continue; a button there would promise a move it cannot make.
+    const { captured } = mountPanel({ project: '/p', data: finishedRun })
+    assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /Continue →/)
+  })
+
+  it('stays out of the way while a gate is open', () => {
+    // An open gate is the person's decision. Continuing past it would skip the very step the
+    // panel exists to ask for.
+    const gated = {
+      ...finishedRun,
+      run: {
+        ...finishedRun.run, status: 'waiting', stage: 'gate2', stageTitle: 'Acceptance',
+        position: 6, next: 'reflect', nextTitle: 'Retrospective', stageSince: new Date().toISOString(),
+        openGate: { kind: 'gate2', question: 'Accept the result?', openedAt: new Date().toISOString() },
+      },
+    }
+    const { captured } = mountPanel({ project: '/p', data: gated })
+    assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /Continue →/)
+  })
+})
+
 describe('Client: the panel scrolls', () => {
   /**
    * The stylesheet the panel carries, taken from the bundle's own export.

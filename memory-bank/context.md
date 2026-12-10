@@ -2,7 +2,9 @@
 
 **Active task:** *(none)* — Ready for next task — use `/mb-van`.
 
-Carry into the next session: `done --stage checks` refuses a `reported` check unless it carries `--manual`, and `checks.manual` is shown in `status` and on the panel; close that stage only once the change is final, because the record cannot be rewritten after the run moves on.
+Carry into the next session: the panel can start the next stage with `Continue → <stage>`, which
+wakes the agent and never moves the run; but the verb behind it does not yet refuse while a gate is
+open (TD-018), and `next` stays set during a gate — do not read a non-null `next` as permission.
 
 ## What is important to know before starting
 

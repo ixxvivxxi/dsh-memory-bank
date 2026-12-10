@@ -5,6 +5,29 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
+- **TD-018** — The `/mb-gate continue` verb does not refuse while a gate is open. `mb-run.py gate`
+  writes the gate and leaves `next` as it was, so `status --json` reports `stage: gate1, next: build`
+  with an undecided gate — reproduced 2026-12-10. The panel hides the button (`!gate && run.next`),
+  but the verb checks nothing, so a typed `/mb-gate continue`, an older panel or a second tab wakes
+  the agent with "carry on with the build stage" past a gate nobody answered. Control is not lost
+  (`enter` still refuses while a gate is undecided), but the guard belongs in the verb, not only in
+  the button. Add the `state.active.gate && !state.active.gate.decision` refusal.
+  _Discovered: FI-012 review round 1 (reviewer note 1, reproduced) · 2026-12-10_
+  _Candidate command: `/mb-van TD-018`_
+
+- **TD-019** — The `continue` refusal message names two states it cannot tell apart:
+  "no next stage — it is finished, or a gate is already open" in `dsh-plugin/index.js`. It is false
+  for the gate case, where `next` *is* set; the two states need either separate checks or a message
+  that names whichever one actually applies.
+  _Discovered: FI-012 review round 1 (reviewer note 2) · 2026-12-10_
+  _Candidate command: `/mb-van TD-019`_
+
+- **TD-020** — The "ask, not decide" host test does not assert `call.woken.length`. A regression where
+  `wake` records nothing still fails the test, but through a `call.woken[0]` throw rather than a clear
+  message. One assertion would make the failure say what broke.
+  _Discovered: FI-012 review round 1 (reviewer note 3) · 2026-12-10_
+  _Candidate command: `/mb-van TD-020`_
+
 - **TD-015** — `checks.manual` reaches the Host payload but no test pins it. Deleting the
   `manual: Boolean(run.checks.manual)` line in `dsh-plugin/index.js` leaves the plugin suite at
   176/176; the client test builds its own payload, so it cannot see the Host half. A
@@ -30,15 +53,6 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van TD-017`_
 
 ## Feature Ideas
-
-- **FI-012** — The panel cannot start a stage, so it is never self-sufficient. At a stage
-  boundary it offers only `Resume stage`, `Reread` and `Capture screen`: there is no button that
-  begins the next stage, so at `reflect` the person has to return to the chat to learn what to do.
-  A "Continue" button that wakes the agent with the concrete stage ("run the reflect procedure",
-  the stage being what `mb-run.py status` already names as next) would close the gap using the
-  existing `wake()` path in `index.js`.
-  _Discovered: TD-014 (raised by the user: "why do I need the plugin if I always need the chat") · 2026-12-10_
-  _Candidate command: `/mb-van FI-012`_
 
 - **FI-010** — Show where a run's mode came from. The run file can record a `suggestion`, and the
   runner already writes it for `--suggest`, but `describe()` never surfaces it and `cmd_status` never
@@ -70,6 +84,19 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **FI-012** — The panel could not start a stage: at a boundary it offered only `Resume stage`,
+  `Reread`, `Capture screen`, so a person at `reflect` had to return to the chat to learn what to do.
+  DONE: the run payload carries `next`/`nextTitle`; a `Continue → <stage>` button (shown whenever
+  `next` is known and no gate is open) calls a new `/mb-gate continue` verb, which wakes the agent
+  with the stage named and — when that stage is a gate — tells it to open the gate and ask, never to
+  decide. The verb does not move the run; the stage stays the agent's work. Verified live on the
+  running DSH after a Host restart: `Continue → Review` rendered (165×34, enabled), pressing it gave
+  `fi-012: continuing → review` and the agent received "carry on with the review stage".
+  Evidence: `scripts/test-all.sh` 183/183, recorded as `source: executed`; four mutations reproduce;
+  reviewer approved with 0 blocking, 3 notes.
+  _Discovered: TD-014 (raised by the user: "why do I need the plugin if I always need the chat") · 2026-12-10_
+  _Closed 2026-12-10 (run `fi-012`). Follow-ups filed as TD-018, TD-019, TD-020._
 
 - **TD-014** — `done --stage checks` accepted `source: reported`, so a check that proves nothing
   passed the same gate as an executed run. FIXED: `mb-run.py check --manual` declares a check

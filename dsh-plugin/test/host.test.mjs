@@ -205,6 +205,60 @@ describe('Host: the run route', () => {
       ['van', 'plan', 'gate1', 'build', 'checks', 'review', 'gate2', 'reflect', 'done'])
   })
 
+  it('names the next stage, so the panel can offer to continue', async () => {
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    const { body } = await status(`project=${root}`)
+    assert.equal(body.run.stage, 'van')
+    assert.equal(body.run.next, 'plan', 'the panel needs the stage after this one')
+    assert.equal(body.run.nextTitle, 'Plan')
+  })
+
+  it('continues by waking the agent with the next stage named, not by moving the run', async () => {
+    // The stage is the agent's work: the panel names it and wakes the agent, and the run only
+    // moves when the agent runs it. Moving here would let a press skip the procedure.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    const call = invocation(root, 'continue')
+    const result = await call.call()
+    assert.equal(result.kind, 'success', result.text)
+    assert.equal(call.woken.length, 1, 'the agent was woken')
+    assert.match(call.woken[0].content[0].text, /carry on with the plan stage/)
+    const { body } = await status(`project=${root}`)
+    assert.equal(body.run.stage, 'van', 'the press did not move the run by itself')
+  })
+
+  it('tells the agent to ask, not decide, when the next step is a gate', async () => {
+    // A gate answered by the agent is the one failure this path could introduce: the whole
+    // point of gate1/gate2 is that a person decides.
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await run(root, 'done')   // van → plan
+    const call = invocation(root, 'continue')
+    const result = await call.call()
+    assert.equal(result.kind, 'success', result.text)
+    const prompt = call.woken[0].content[0].text
+    assert.match(prompt, /gate1/)
+    assert.match(prompt, /do not decide it yourself/)
+  })
+
+  it('refuses to continue a finished run', async () => {
+    // A finished run has no next stage, so the panel has nothing to offer; the verb must say
+    // that rather than wake an agent to do nothing.
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await run(root, 'finish')
+    const call = invocation(root, 'continue')
+    const result = await call.call()
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, /no next stage|finished/i)
+    assert.equal(call.woken.length, 0, 'nothing is woken for a refused continue')
+  })
+
   it('returns each attempt with the duration the runner measured', async () => {
     const root = await project()
     after(() => rm(root, { recursive: true, force: true }))

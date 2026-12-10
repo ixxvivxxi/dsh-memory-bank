@@ -122,13 +122,22 @@
 - **Panel component tests substitute `useState`, so a press cannot be reached through them.** Calling the
   component directly checks the command line it produces, but not that the button appears: that half
   needs the live DOM.
-- **Do not close a stage while the person can still widen the change.** `checks` takes a one-shot
-  record, and the state machine refuses to rewrite it once the run has moved on — the only way back is
-  `finish --cancelled` plus `start --reopen`, which costs the whole route. Confirmed the hard way: a
-  stage was closed on a 175-test run, the panel half was added afterwards (176), and the evidence could
-  no longer be refreshed. Ask "is the change final?" before `done --stage checks`, not after.
+- **Do not close a stage while anything can still widen the change — the person *or* the reviewer.**
+  `checks` takes a one-shot record, and the state machine refuses to rewrite it once the run has moved
+  on; the only way back is `finish --cancelled` plus `start --reopen`, which costs the whole route.
+  Hit twice from two sides: a stage closed on a 175-test run before the person asked for the panel half
+  (176), and again before the reviewer's host-side guard was known. Before `done --stage checks`, ask
+  "has everything that could still change this been consulted?", not "did my tests pass?".
 - **A gate that reads one field of a two-field fact is not a gate.** `checks` carried both `passed`
   and `source` from the day it was written, and the guard read only `passed`, so 12 runs in one
   project recorded `reported` and none recorded `executed`. When a record separates a fact from a
   claim, every consumer must read the field that separates them — otherwise the distinction lives
   only in the JSON.
+- **Hiding a control is not a refusal.** The button hides with `!gate && run.next`, but the verb it
+  calls checks nothing, and `/mb-gate continue` with a gate open woke the agent to "carry on with the
+  build stage". The same command is reachable by typing it, by an older panel and by a second tab.
+  When an action must not happen in a state, the guard belongs where the action runs; hiding the
+  button is courtesy on top, never the guard itself.
+- **`next` is set while a gate is open.** `mb-run.py gate` writes the gate and leaves `next` as it
+  was, so "next exists" and "the run may proceed" are different facts — `stage: gate1, next: build`
+  is a real shape. Treating a non-null `next` as permission walks past an undecided gate.

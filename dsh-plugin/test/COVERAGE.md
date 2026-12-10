@@ -43,7 +43,7 @@ a cancelled run is shown as cancelled, and a run that hit the attempt limit — 
 an open gate shows the question and both buttons and does **not** show the backlog;
 the "reported rather than run" result is labelled in the panel, and a manual report (`checks.manual`) is labelled as declared-by-hand rather than as unproven; the panel scrolls itself and no region starts a second scroll; the styles are really attached to the document; the empty state lists the backlog and marks deferred items; a project with no backlog keeps
 the title field; an unknown session says so rather than guessing the directory; the card
-shows the whole record and offers a way out on a refusal; **a running run has actions at the bottom of the card**
+shows the whole record and offers a way out on a refusal; **a run names the next stage and offers "Continue → <stage>", which wakes the agent with that stage — the button is absent when the run is finished and when a gate is open**; **a running run has actions at the bottom of the card**
 («Возобновить стадию» ("Resume the stage"), «Перечитать» ("Re-read")), while the decision block stands above and the buttons are named
 by the action («Утвердить план» ("Approve plan") / «Принять работу» ("Accept work") / «Дать ещё попытку» ("Allow one more attempt")); **in the decision block itself
 you see what is being approved** — the checks and the review at acceptance, the fact that the plan was recorded at the plan gate, and
