@@ -191,6 +191,19 @@ describe('Client: a finished run', () => {
     assert.doesNotMatch(render(captured.tab, { mbSessionId: 's1' }), /not run — the result was declared/)
   })
 
+  it('names a manual report as declared, not as an unwatched pass', () => {
+    // A manual check is still a claim; the panel must not present it as unproven either,
+    // because the caller declared up front that it cannot be wrapped.
+    const manual = {
+      ...finishedRun,
+      run: { ...finishedRun.run, checks: { passed: true, command: 'playwright test', source: 'reported', manual: true } },
+    }
+    const { captured } = mountPanel({ project: '/p', data: manual })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, /by hand — declared unwrappable/)
+    assert.doesNotMatch(html, /not run — the result was declared/)
+  })
+
   it('offers a cross that hides it, without starting work', () => {
     const { captured } = mountPanel({ project: '/p', data: finishedRun })
     const html = render(captured.tab, { mbSessionId: 's1' })

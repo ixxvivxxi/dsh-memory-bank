@@ -5,8 +5,40 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
+- **TD-015** — `checks.manual` reaches the Host payload but no test pins it. Deleting the
+  `manual: Boolean(run.checks.manual)` line in `dsh-plugin/index.js` leaves the plugin suite at
+  176/176; the client test builds its own payload, so it cannot see the Host half. A
+  `/mb-run/status` assertion on `body.run.checks.manual` closes it.
+  _Discovered: TD-014 review round 1 (reviewer note 1) · 2026-12-10_
+  _Candidate command: `/mb-van TD-015`_
+
+- **TD-016** — One refusal assertion is weaker than it reads.
+  `test_a_reported_check_without_the_manual_flag_cannot_complete_the_stage` asserts that
+  `--command` appears in stderr, but both refusal strings in `cmd_done` contain it, so the
+  assertion would still pass if the new gate were dead and the older missing/failing gate fired.
+  Only the fixture (`passed: true`) keeps it meaningful. Assert on the message that names both
+  ways out, not on a token they share.
+  _Discovered: TD-014 review round 1 (reviewer note 4) · 2026-12-10_
+  _Candidate command: `/mb-van TD-016`_
+
+- **TD-017** — The panel hardcodes Russian in an otherwise translated interface.
+  `dsh-plugin/client.js:685` renders `run.checks.passed ? 'пройдены' : 'упали'` instead of
+  `T('passed')`/`T('failed')`, so an EN session shows `Checks | пройдены`. The dictionaries are
+  correct and unused (`en: 'passed'`, `ru: 'пройдены'`). Present at `HEAD:685` before TD-014 — a
+  regression from the localization task. Observed live through CDP on 2026-12-10.
+  _Discovered: TD-014 (live panel check) · 2026-12-10_
+  _Candidate command: `/mb-van TD-017`_
 
 ## Feature Ideas
+
+- **FI-012** — The panel cannot start a stage, so it is never self-sufficient. At a stage
+  boundary it offers only `Resume stage`, `Reread` and `Capture screen`: there is no button that
+  begins the next stage, so at `reflect` the person has to return to the chat to learn what to do.
+  A "Continue" button that wakes the agent with the concrete stage ("run the reflect procedure",
+  the stage being what `mb-run.py status` already names as next) would close the gap using the
+  existing `wake()` path in `index.js`.
+  _Discovered: TD-014 (raised by the user: "why do I need the plugin if I always need the chat") · 2026-12-10_
+  _Candidate command: `/mb-van FI-012`_
 
 - **FI-010** — Show where a run's mode came from. The run file can record a `suggestion`, and the
   runner already writes it for `--suggest`, but `describe()` never surfaces it and `cmd_status` never
@@ -38,6 +70,19 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **TD-014** — `done --stage checks` accepted `source: reported`, so a check that proves nothing
+  passed the same gate as an executed run. FIXED: `mb-run.py check --manual` declares a check
+  genuinely unwrappable (`--manual` is refused together with a wrappable `--command`); the gate in
+  `cmd_done` now refuses a `reported` result without that declaration and names both ways out;
+  `cmd_status` labels all three origins (bare / `reported, not executed` / `reported by hand`); the
+  schema carries `checks.manual` and stays backwards compatible with older run files; the panel
+  names a manual report `by hand — declared unwrappable` in RU and EN. Evidence: `scripts/test-all.sh`
+  exit 0 (176 plugin + 55 Python), recorded in the run as `source: executed`; reviewer approved with
+  0 blocking, 5 notes.
+  _Discovered: ster-desk run history (12 run files, 0 `executed`), 2026-12-10_
+  _Closed 2026-12-10 (run `td-014-check-stage-accepts-a-reported-result-as-proof`). Review round 1:
+  approved, 0 blocking. Follow-ups filed as TD-015, TD-016, TD-017 and FI-012._
 
 - **FI-009** — Suggest `mode`/`level` through `ctx.llm` at run start. *(Was filed under Tech Debt;
   it is a feature and is closed here as one.)* The panel asks the conversation's model through

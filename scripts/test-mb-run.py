@@ -191,10 +191,11 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(run.state().get("checks"))
 
     def test_a_reported_exit_code_is_recorded_as_reported_not_executed(self):
-        # A check a person watched, or another tool ran, cannot be wrapped. It may still
-        # complete the stage, but the record must not pretend the runner executed it.
+        # A check a person watched, or another tool ran, cannot be wrapped. Declared with
+        # --manual it may still complete the stage, but the record must not pretend the
+        # runner executed it.
         run = self.to_checks()
-        result = run.ok("check", "--command", "playwright test", "--exit-code", "0",
+        result = run.ok("check", "--command", "playwright test", "--exit-code", "0", "--manual",
                         "--passed", "--narrow", "pytest -k x")
         self.assertEqual(result.returncode, 0, result.stderr)
         checks = run.state()["checks"]
@@ -203,8 +204,40 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(checks["exitCode"], 0)
         self.assertEqual(checks["narrow"], "pytest -k x")
         self.assertIsNone(checks["durationMs"], "nothing ran, so there is no duration to claim")
+        self.assertTrue(checks["manual"])
         run.ok("done")
         self.assertEqual(run.state()["stage"], "review")
+
+    def test_a_reported_check_without_the_manual_flag_cannot_complete_the_stage(self):
+        # The defect TD-014 fixes: "nothing proves this check was run" used to pass the
+        # same gate as a real run. The refusal must name both ways out.
+        run = self.to_checks()
+        run.ok("check", "--command", "npx vitest run", "--exit-code", "0", "--passed")
+        refused = run.refused("done")
+        self.assertIn("--command", refused.stderr)
+        self.assertIn("--manual", refused.stderr)
+        self.assertEqual(run.state()["stage"], "checks")
+
+    def test_manual_is_refused_together_with_a_command_the_runner_executes(self):
+        # --manual declares "the runner could not wrap this"; a command it can run is not
+        # that, so the pair is a contradiction rather than a harmless extra flag.
+        run = self.to_checks()
+        refused = run.refused("check", "--command", "true", "--manual")
+        self.assertIn("--exit-code", refused.stderr)
+        self.assertIsNone(run.state().get("checks"))
+
+    def test_an_executed_check_is_never_marked_manual(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "true")
+        checks = run.state()["checks"]
+        self.assertFalse(checks["manual"], "a command the runner ran is not a claim")
+
+    def test_status_names_a_manual_reported_check_as_reported_by_hand(self):
+        run = self.to_checks()
+        run.ok("check", "--command", "playwright test", "--exit-code", "0", "--manual")
+        status = run.ok("status")
+        self.assertIn("reported by hand", status.stdout)
+        self.assertNotIn("reported, not executed", status.stdout)
 
     def test_an_executed_check_is_marked_executed(self):
         run = self.to_checks()

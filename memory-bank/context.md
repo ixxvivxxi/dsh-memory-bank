@@ -1,8 +1,8 @@
 # Context
 
-**Active task:** *(none)* — Ready for the next task: use `/mb-van`.
+**Active task:** *(none)* — Ready for next task — use `/mb-van`.
 
-Carry into the next session: a run started from the panel keeps only what the start line carries — `--mode`/`--level` are sent when a person names them, and the model's answer is recorded only through `--suggest --from-suggestion`.
+Carry into the next session: `done --stage checks` refuses a `reported` check unless it carries `--manual`, and `checks.manual` is shown in `status` and on the panel; close that stage only once the change is final, because the record cannot be rewritten after the run moves on.
 
 ## What is important to know before starting
 

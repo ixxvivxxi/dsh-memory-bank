@@ -531,8 +531,10 @@ async function describe(project, { activeOnly = false } = {}) {
           command: run.checks.command ?? '',
           at: run.checks.at ?? null,
           // 'reported' means nobody watched the runner run it; the panel says so rather
-          // than presenting a stated result as a measured one.
+          // than presenting a stated result as a measured one. 'manual' is the caller's
+          // declaration that this check cannot be wrapped — still a claim, but a named one.
           source: run.checks.source ?? null,
+          manual: Boolean(run.checks.manual),
         }
         : null,
       review: run.review

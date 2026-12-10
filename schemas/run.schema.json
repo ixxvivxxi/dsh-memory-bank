@@ -274,7 +274,11 @@
             "executed",
             "reported"
           ],
-          "description": "How the result was obtained. 'executed' means the runner ran the command and recorded its own exit code. 'reported' means the exit code was stated by the caller for a check it could not wrap (a browser watch, another tool): the stage may complete on it, but nothing proves it was run."
+          "description": "How the result was obtained. 'executed' means the runner ran the command and recorded its own exit code. 'reported' means the exit code was stated by the caller for a check it could not wrap (a browser watch, another tool); nothing proves it was run, so it may only complete the stage when 'manual' declares it unwrappable."
+        },
+        "manual": {
+          "type": "boolean",
+          "description": "The caller's declaration that this check genuinely cannot be wrapped by the runner (a watched browser, an external tool), which is what lets a 'reported' result complete the checks stage. Always false for an 'executed' check: a command the runner ran is not a claim."
         },
         "exitCode": {
           "type": [

@@ -41,7 +41,7 @@ lessons**; **a stage with no measured time draws no bar**, and the summary says
 how many such stages there are; the legend names only the colours that are actually on the chart;
 a cancelled run is shown as cancelled, and a run that hit the attempt limit — as blocked;
 an open gate shows the question and both buttons and does **not** show the backlog;
-the "reported rather than run" result is labelled in the panel; the panel scrolls itself and no region starts a second scroll; the styles are really attached to the document; the empty state lists the backlog and marks deferred items; a project with no backlog keeps
+the "reported rather than run" result is labelled in the panel, and a manual report (`checks.manual`) is labelled as declared-by-hand rather than as unproven; the panel scrolls itself and no region starts a second scroll; the styles are really attached to the document; the empty state lists the backlog and marks deferred items; a project with no backlog keeps
 the title field; an unknown session says so rather than guessing the directory; the card
 shows the whole record and offers a way out on a refusal; **a running run has actions at the bottom of the card**
 («Возобновить стадию» ("Resume the stage"), «Перечитать» ("Re-read")), while the decision block stands above and the buttons are named

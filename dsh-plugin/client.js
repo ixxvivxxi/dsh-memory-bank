@@ -684,9 +684,10 @@ window.__ModuleLoader__.load({
               h('span', { className: run.checks.passed ? 'mb-run__ok' : 'mb-run__bad' },
                 run.checks.passed ? 'пройдены' : 'упали'),
               // A stated result is not a measured one: name it, so nobody reads a reported
-              // check as a run the runner watched.
+              // check as a run the runner watched. A manual report is named as such — it
+              // is a declaration that the check could not be wrapped, not a hidden pass.
               run.checks.source === 'reported' && h('span', { className: 'mb-run__faint' },
-                T('reportedNotRun')),
+                run.checks.manual ? T('reportedByHand') : T('reportedNotRun')),
               // The command is a path, not a sentence: on its own line it stops breaking
               // mid-token against the verdict in a narrow column.
               h('div', { className: 'mb-run__code' }, run.checks.command))),
@@ -991,6 +992,7 @@ window.__ModuleLoader__.load({
       passed: 'passed',
       failed: 'failed',
       reportedNotRun: 'not run — the result was declared',
+      reportedByHand: 'by hand — declared unwrappable',
       review: 'Review',
       accepted: 'accepted',
       notAccepted: 'not accepted: {n} blocking',
@@ -1153,6 +1155,7 @@ window.__ModuleLoader__.load({
       passed: 'пройдены',
       failed: 'упали',
       reportedNotRun: 'не запускались, результат заявлен',
+      reportedByHand: 'руками — объявлено непроверяемым автоматически',
       review: 'Ревью',
       accepted: 'принято',
       notAccepted: 'не принято: {n} блокирующих',

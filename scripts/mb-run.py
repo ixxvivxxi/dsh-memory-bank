@@ -545,6 +545,18 @@ def cmd_done(project: Path, args: argparse.Namespace) -> int:
             "Fix the cause, then record the new run with `mb-run.py check <project> "
             "--command '<check cmd>'` — only a fresh passing check clears this"
         )
+    # A reported result proves nothing was run, so it cannot close the stage claim-free.
+    # The caller must have declared it unwrappable with --manual; the declaration is
+    # recorded and shown in status, which makes an abuse visible instead of silent.
+    if stage == "checks" and (check_record or {}).get("source") == "reported" and not (check_record or {}).get("manual"):
+        save(path, run)
+        raise Refused(
+            "the recorded check is 'reported', not 'executed': nothing proves it was run. "
+            "Either run it for real — `mb-run.py check <project> --command '<check cmd>'` — "
+            "or, if this check genuinely cannot be wrapped (a watched browser, an external "
+            "tool), record it again with --manual to declare that, and it will be named as "
+            "such in status"
+        )
     nxt = next_stage(run, stage)
     if nxt is None or nxt == "done":
         run["status"] = "finished"
@@ -587,10 +599,12 @@ def cmd_check(project: Path, args: argparse.Namespace) -> int:
     By default `--command` is run here and its own exit code is recorded, marked
     `source: executed`. A check that cannot be wrapped — watched in a browser, run by
     another tool — is reported with `--exit-code`, which is recorded as `source:
-    reported` and says so in the run file: the stage may complete on it, but the record
-    never claims it was run. `--passed`/`--failed` are an assertion about that result,
-    so they are refused when they contradict the exit code rather than silently
-    overriding it.
+    reported`; it must also carry `--manual`, the caller's declaration that this check
+    genuinely cannot be wrapped. Without that declaration a reported result is refused
+    by `done --stage checks`, because otherwise "nothing proves it was run" silently
+    passes the same gate as an executed run. `--passed`/`--failed` are an assertion
+    about that result, so they are refused when they contradict the exit code rather
+    than silently overriding it.
     """
     path, run = require_active(project)
     if run["stage"] != "checks":
@@ -598,6 +612,11 @@ def cmd_check(project: Path, args: argparse.Namespace) -> int:
     name = args.check_command
     if not name:
         raise Refused("say which check ran: --command '<the command>'")
+    if args.manual and args.exit_code is None:
+        raise Refused(
+            "--manual marks a check the runner could not wrap, so it needs --exit-code; "
+            "with --command the runner executes it and the result is not a claim"
+        )
 
     source = "executed"
     if args.exit_code is not None:
@@ -633,6 +652,8 @@ def cmd_check(project: Path, args: argparse.Namespace) -> int:
         "full": args.full,
         "passed": passed,
         "source": source,
+        # Only a reported result can be manual; an executed check carries no marker.
+        "manual": bool(args.manual and source == "reported"),
         "exitCode": exit_code,
         "durationMs": duration_ms,
         "outputTail": output_tail,
@@ -640,8 +661,13 @@ def cmd_check(project: Path, args: argparse.Namespace) -> int:
     save(path, run)
     verdict = "PASS" if passed else "FAIL"
     print(f"{run['id']}: checks {verdict}  exit {exit_code}  ({source})  {name}")
-    if source == "reported":
-        print("Recorded as reported, not executed: nothing proves this check was run.")
+    if source == "reported" and run["checks"]["manual"]:
+        print("Recorded as reported by hand: declared unwrappable, so done --stage checks will accept it.")
+    elif source == "reported":
+        print(
+            "Recorded as reported, not executed: nothing proves this check was run, so "
+            "done --stage checks will refuse it until --manual declares it unwrappable."
+        )
     if not passed:
         print("The run cannot leave the checks stage on red evidence: fix the cause, then record the new run.")
     return 0
@@ -785,8 +811,13 @@ def cmd_status(project: Path, args: argparse.Namespace) -> int:
     if run.get("checks"):
         c = run["checks"]
         # A reported result is not a run: say so where a person reads the status, or the
-        # distinction the record now makes is only visible by opening the JSON.
-        origin = "  (reported, not executed)" if c.get("source") == "reported" else ""
+        # distinction the record now makes is only visible by opening the JSON. A manual
+        # check is still a report — naming it "by hand" keeps the claim visible without
+        # equating it with an executed run.
+        if c.get("source") == "reported":
+            origin = "  (reported by hand)" if c.get("manual") else "  (reported, not executed)"
+        else:
+            origin = ""
         print(f"  checks: {'PASS' if c.get('passed') else 'FAIL'}  {c.get('command')}{origin}")
     if run.get("review"):
         r = run["review"]
@@ -860,6 +891,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--command", dest="check_command", default=None,
                    help="the check command; it is run and its exit code recorded")
     p.add_argument("--exit-code", type=int, default=None, help="exit code of a check run you already did")
+    p.add_argument("--manual", action="store_true",
+                   help="declare a reported check unwrappable (a watched browser, an external tool); "
+                        "required for it to complete the checks stage")
     p.add_argument("--passed", action="store_true", help="assert the run passed (it must have)")
     p.add_argument("--failed", action="store_true", help="assert the run failed")
     p.add_argument("--narrow", default=None, help="the scoped command the plan named")
