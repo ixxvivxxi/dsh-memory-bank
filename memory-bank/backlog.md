@@ -5,18 +5,22 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
-- **TD-022** — `mountPanel` in `dsh-plugin/test/client.test.mjs` destructures a `locale = 'en'`
-  option that nothing reads any more: it was replaced by the `dict` option during TD-017 and left
-  behind. Removing it leaves the suite at 100/100. Dead harness surface — one line to drop.
-  _Discovered: TD-017 review round 1 (reviewer note 1) · 2026-12-10_
-  _Candidate command: `/mb-van TD-022`_
+- **TD-024** — A dictionary entry whose **value equals its key** cannot be protected by a value-based
+  test. The panel's fallback is `activeDict[key] ?? key`, so a missing `failed` entry renders exactly
+  the same text as a present one named `failed`. Measured 2026-12-10: renaming the EN `failed` key —
+  or deleting it outright — leaves `scripts/test-all.sh` at 189/189 green, while the same rename on
+  the RU `упали` key fails one test. Affects every EN entry of the form `x: 'x'`. Fix: give the test
+  harness a sentinel fallback (e.g. render `<key:failed>` for a missing entry) so absence differs
+  from presence, or assert that the value differs from the key name for the entries that matter.
+  _Discovered: TD-022 review round 2 (reviewer note 1) · 2026-12-10_
+  _Candidate command: `/mb-van TD-024`_
 
-- **TD-023** — The checks verdict is only tested for the passing case. `runWithChecks` fixes
-  `checks.passed = true`, so renaming the failing key (`T('failedX')`) leaves the suite at 100/100 —
-  the "упали"/"failed" half of TD-017's success criterion has no coverage. A second case with
-  `checks.passed = false` closes it, in both locales.
-  _Discovered: TD-017 review round 1 (reviewer note 2) · 2026-12-10_
-  _Candidate command: `/mb-van TD-023`_
+- **TD-025** — The `mountPanel` harness silently accepts an unknown `language`: `captured.dicts[language]
+  || {}` falls back to an empty table, so a typo in the tag makes a case assert the EN dictionary
+  twice and stay green (verified with 'xx'). One line — throw when the table is missing — turns that
+  typo into a loud failure. Depends on TD-024, which needs the same harness changed anyway.
+  _Discovered: TD-022 review round 2 (reviewer note 2) · 2026-12-10_
+  _Candidate command: `/mb-van TD-025`_
 
 - **TD-021** — `cmd_answer` leaves `next` stale after answering a `question` or `limit` gate, so the
   run looks as if a gate is still ahead. Observed 2026-12-10: task mode, van done → plan, then
@@ -53,6 +57,18 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Feature Ideas
 
+- **FI-013** — An unread dot on the "Memory Bank" tab chip. The panel polls the run file
+  (`/mb-run/status` `version`) and reloads on a change, but when the sidebar tab is closed or not
+  the visible one nothing says that anything happened: a stage moved, a gate opened, or the run
+  ended, and the person finds out only by opening the tab. As in notifications, the tab chip should
+  carry a dot while a change happened since the person last looked, and drop it when the tab is
+  opened. The chip is rendered by `sidebar.right.pane.tab.title`, which today draws only the title,
+  so the dot is a registration in that seat driven by the poll's fingerprint — not by a badge API,
+  which the right sidebar does not have.
+  _Discovered: the person, during the TD-022 plan · 2026-12-10_
+  _Not yet a plan item: to be scheduled with `/mb-van FI-013` (or folded into a run that touches the
+  panel tab)._
+
 - **FI-010** — Show where a run's mode came from. The run file can record a `suggestion`, and the
   runner already writes it for `--suggest`, but `describe()` never surfaces it and `cmd_status` never
   prints it; a run started from the panel card sends only `--mode`/`--level`, so its `suggestion` is
@@ -83,6 +99,24 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **TD-022** — `mountPanel` in `dsh-plugin/test/client.test.mjs` destructured a dead `locale = 'en'`
+  option left by an earlier attempt; nothing read it and no test passed it. FIXED: removed.
+  **_Closed as part of TD-023's run_**, which rewrote the same harness.
+  _Discovered: TD-017 review round 1 (reviewer note 1) · 2026-12-10_
+  _Closed 2026-12-10 (run `td-022`)._
+
+- **TD-023** — The checks verdict was only tested with `checks.passed: true`, so renaming the failing
+  dictionary key shipped green. FIXED: the harness now captures the dictionaries the bundle registers
+  via `locale.register` and binds them by language — not an injected copy — and the block is a 2x2
+  loop over {en, ru} x {passed, failed} asserting the extracted verdict text. Mutations: swapping the
+  branches fails all 4; renaming the RU `упали` key fails 1. Residual, filed as TD-024: an EN entry
+  whose value equals its key (`failed: 'failed'`) stays undetectable by any value-based assertion,
+  because the panel's `?? key` fallback renders the same text for a missing entry.
+  Evidence: `scripts/test-all.sh` 189/189, `source: executed`; reviewer approved at round 2, 0
+  blocking.
+  _Discovered: TD-017 review round 1 (reviewer note 2) · 2026-12-10_
+  _Closed 2026-12-10 (run `td-022`). Follow-ups filed as TD-024 and TD-025._
 
 - **TD-017** — The panel hardcoded Russian in an otherwise translated interface:
   `dsh-plugin/client.js:694` rendered the checks verdict from `'пройдены'`/`'упали'`, so an English

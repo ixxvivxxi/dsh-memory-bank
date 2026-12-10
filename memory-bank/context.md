@@ -2,10 +2,11 @@
 
 **Active task:** *(none)* — Ready for next task — use `/mb-van`.
 
-Carry into the next session: the panel's translator falls back to `EN` when the host binds none, so
-a rendering test cannot see a hardcoded string unless the harness installs `locale.bind` (now
-available as the opt-in `dict` option of `mountPanel`); the failing verdict is still untested
-(TD-023).
+Carry into the next session: `mountPanel` takes `language` and binds the dictionaries the bundle
+registers (`locale.register`), never an injected copy — an injected copy cannot see a renamed key.
+Residual: an entry whose value equals its key (`failed: 'failed'`) is undetectable by value, so the
+harness needs a sentinel fallback (TD-024); an unknown language tag silently binds an empty table
+(TD-025).
 
 ## What is important to know before starting
 

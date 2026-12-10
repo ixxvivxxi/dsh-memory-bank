@@ -139,11 +139,12 @@
   verb — opening a gate is an `mb_run` tool action — so `run(root, 'gate --kind question …')`
   returned a usage error nothing asserted, and the test exercised a state it never created. Assert
   the setup, or print the real state once; a single diagnostic found it after two wrong conclusions.
-- **A rendering test that never binds the translator cannot see a hardcoded string.** The panel falls
-  back to `EN` when no host binding arrives, so every client test rendered English while the source
-  held Russian — a green suite hid the literal for as long as the localization existed. When a UI is
-  translated, the harness must be able to choose the language, and a two-word verdict needs both
-  words asserted (`T('failedX')` shipped green).
+- **A test that supplies its own dictionary proves the wrong thing.** It shows the panel asks for the
+  right *key*, never that the shipped table *has* it: renaming or deleting an entry left 189/189 green
+  while the panel silently rendered the key name. Capture what the bundle registers
+  (`ctx.locale.register`) and bind that. Two corollaries: a two-word verdict needs both words
+  asserted, and `dict[key] ?? key` makes an entry whose value equals its own name (`failed: 'failed'`)
+  undetectable by any value-based assertion.
 - **`next` is not permission.** `mb-run.py gate` writes the gate and leaves `next` alone, and
   `answer` leaves it stale too, so "next exists" and "the run may proceed" are different facts
   (`stage: gate1, next: build` with a gate open is a real shape). Ask `gate && !decision`, never

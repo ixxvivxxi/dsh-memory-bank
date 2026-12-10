@@ -62,8 +62,8 @@ before(async () => {
  * loading — the project for the first, the loaded run state for the one that starts as
  * 'loading', and `select` for the first null the picker asks for.
  */
-function mountPanel({ project, data, select = null, locale = 'en', dict = null }) {
-  const captured = { tab: null, dock: null, tabType: null, sent: null }
+function mountPanel({ project, data, select = null, language = null }) {
+  const captured = { tab: null, dock: null, tabType: null, sent: null, dicts: null }
   const services = {
     slots: {
       inject: (_owner, factory) => factory(),
@@ -80,15 +80,20 @@ function mountPanel({ project, data, select = null, locale = 'en', dict = null }
       },
     },
     locale: {
-      register: () => () => {},
-      // The real host binds the panel's translator here. A test opts in by passing `dict`; with
-      // no dict the panel keeps its own dictionary, as every other test relies on. Without a
-      // binding at all the panel falls back to EN — which is why a hardcoded Russian literal
-      // could never fail a test.
-      ...(dict
+      // Captures the dictionaries the bundle itself registers, so a test can bind the panel's real
+      // translator instead of injecting its own copy — a key renamed in the shipped dictionary must
+      // be visible, which an injected dict can never show.
+      register: (_ns, tables) => { captured.dicts = tables; return () => {}; },
+      // The real host binds the panel's translator here. A test opts in by passing `language`;
+      // with no language the panel keeps its own dictionary, as every other test relies on.
+      // Without a binding at all the panel falls back to EN — which is why a hardcoded Russian
+      // literal could never fail a test.
+      ...(language
         ? {
           bind: () => (key, params) => {
-            const template = String(dict[key] ?? key)
+            const table = (captured.dicts && captured.dicts[language]) || {}
+            // `?? key` mirrors the panel's own fallback, so a missing key is visible as the key.
+            const template = String(table[key] ?? key)
             if (!params) return template
             return template.replace(/\{(\w+)\}/g, (whole, name) => (name in params ? String(params[name]) : whole))
           },
@@ -446,29 +451,35 @@ describe('Client: the state line, and the cross beside it', () => {
 
 describe('Client: the checks verdict follows the interface language', () => {
   // The verdict used to be hardcoded Russian, so an English session read "Checks пройдены".
-  // Both languages are asserted: a fix that simply switched the literal to English would pass
-  // the first case and break the panel for a Russian user.
-  const runWithChecks = {
+  // These cases bind the panel's OWN dictionaries (captured from `locale.register`), so a key
+  // renamed in the shipped table is visible here — an injected dictionary could never show that.
+  const withVerdict = (passed) => ({
     ...finishedRun,
     run: {
       ...finishedRun.run, status: 'running', stage: 'checks', stageTitle: 'Checks', position: 4,
       openGate: null, stageSince: new Date().toISOString(),
-      checks: { passed: true, command: 'scripts/test-all.sh', source: 'executed' },
+      checks: { passed, command: 'scripts/test-all.sh', source: 'executed' },
     },
+  })
+
+  const verdictOf = (html) => {
+    const fact = html.slice(html.indexOf('mb-run__fact-value'))
+    const ok = fact.match(/mb-run__ok">([^<]*)</) || fact.match(/mb-run__bad">([^<]*)</)
+    return ok ? ok[1] : null
   }
 
-  it('says "passed" in an English session', () => {
-    const { captured } = mountPanel({ project: '/p', data: runWithChecks, dict: { passed: 'passed', failed: 'failed' } })
-    const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, />passed</)
-    assert.doesNotMatch(html, /пройдены/)
-  })
+  for (const [language, passedWord, failedWord] of [['en', 'passed', 'failed'], ['ru', 'пройдены', 'упали']]) {
+    it(`says "${passedWord}" in the ${language} dictionary when the checks passed`, () => {
+      const { captured } = mountPanel({ project: '/p', data: withVerdict(true), language })
+      assert.equal(verdictOf(render(captured.tab, { mbSessionId: 's1' })), passedWord)
+    })
 
-  it('says "пройдены" in a Russian session', () => {
-    const { captured } = mountPanel({ project: '/p', data: runWithChecks, dict: { passed: 'пройдены', failed: 'упали' } })
-    const html = render(captured.tab, { mbSessionId: 's1' })
-    assert.match(html, />пройдены</)
-  })
+    it(`says "${failedWord}" in the ${language} dictionary when the checks failed`, () => {
+      const { captured } = mountPanel({ project: '/p', data: withVerdict(false), language })
+      const html = render(captured.tab, { mbSessionId: 's1' })
+      assert.equal(verdictOf(html), failedWord)
+    })
+  }
 })
 
 describe('Client: continuing to the next stage', () => {
