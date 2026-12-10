@@ -17,6 +17,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import Schema from '@deepseek-ai/schemastery'
 
 /**
  * Locations tried, in order, to find the runner this plugin drives.
@@ -49,7 +50,8 @@ function readRoutes() {
 }
 
 // Read once at load: the file changes only with a release, so a live re-read buys nothing.
-const MODE_ROUTES = readRoutes().modes
+const ROUTES = readRoutes()
+const MODE_ROUTES = ROUTES.modes
 
 function scriptPath() {
   for (const candidate of SCRIPT_CANDIDATES) {
@@ -297,29 +299,43 @@ function summarize(text) {
  *
  * A project that declares it wants the agent to carry a task through without stopping at the plan
  * and acceptance gates. Read from `memory-bank/workflow.md`, so the policy lives in one place per
- * project instead of being hard-coded in the panel.
+ * project — but the file is allowed to stay silent: the default lives here, once, rather than in
+ * every project's file. A project opts back into the gates with `autonomous: no`.
  */
+const DEFAULT_AUTONOMOUS = true
+
 function readProjectSettings(project) {
   const file = path.join(project, 'memory-bank', 'workflow.md')
   let text
   try {
     text = readFileSync(file, 'utf8')
   } catch {
-    return { autonomous: false, locale: 'system', models: {} }
+    return { autonomous: DEFAULT_AUTONOMOUS, locale: 'system', models: {} }
   }
   const cell = (key) => {
-    // The param name is written as `key` (backticks) in the Modes table.
-    const row = new RegExp(`^\\|\\s*` + '`' + key.replace('.', '\\.') + '`' + `\\s*\\|\\s*([^|]*)\\|`, 'm').exec(text)
-    return row ? row[1].trim() : null
+    // Two documented spellings: the first column of a table row (`| `key` | value | … |`) and a
+    // `key: value` line. Only the first-column form was read before, so a project that set the
+    // value in the Parameters table — or in prose, the way the procedures write it — was
+    // silently taken as "unset". An unset `autonomous` means the panel starts gated runs, so
+    // the miss showed up as GATE1 appearing for a project that had asked for no gates.
+    const name = key.replace('.', '\\.')
+    const row = new RegExp(`^\\|\\s*` + '`' + name + '`' + `\\s*\\|\\s*([^|]*)\\|`, 'm').exec(text)
+    const line = row ? null : new RegExp(`^\\s*` + name + `\\s*:\\s*(\\S[^\\n]*)`, 'mi').exec(text)
+    return row ? row[1].trim() : line ? line[1].trim() : null
   }
   // A value written with backticks or as a bare word; an empty (or placeholder) cell means unset.
   const clean = (value) => (value ? value.replace(/^`|`$/g, '').trim() : null)
   const model = (role) => {
     const value = clean(cell(`models.${role}`) || '')
-    return value && !/^\(/.test(value) ? value : null
+    // A placeholder — `*(empty)*`, `(empty)`, a bare dash — is not a model name: it means
+    // "use the harness model", which is what null says to the panel and to the agent.
+    if (!value) return null
+    if (/\(.*\)|^\*|^—$|^-$/i.test(value)) return null
+    return value
   }
   return {
-    autonomous: /да|yes|true/i.test(cell('autonomous') || ''),
+    // Silence means the plugin default, not "no": a project has to say `no` to get the gates.
+    autonomous: cell('autonomous') === null ? DEFAULT_AUTONOMOUS : /да|yes|true/i.test(cell('autonomous')),
     locale: clean(cell('locale') || '') || 'system',
     models: {
       analyzer: model('analyzer'),
@@ -329,7 +345,15 @@ function readProjectSettings(project) {
   }
 }
 
-function projectRunsAutonomously(project) {
+/**
+ * The plugin's own switch, read before the project file.
+ *
+ * `undefined` — not set on this install — leaves the decision to the project and the default,
+ * which is what a fresh clone gets. `false` is the only way to force the gates back on for a
+ * project that asked for no gates; `true` forces them off for one that did.
+ */
+function projectRunsAutonomously(project, configured) {
+  if (configured === true || configured === false) return configured
   return readProjectSettings(project).autonomous
 }
 
@@ -410,10 +434,35 @@ function artifactsOf(project, run) {
   return found.reflection || found.archive ? found : null
 }
 
+/** A run nobody closed: the file still says it is in progress. */
+function isOpen(run) {
+  return run.status !== 'finished' && run.status !== 'cancelled'
+}
+
+/**
+ * The one run a reader is shown: the one that moved last.
+ *
+ * This is the single rule behind the card, the picker's row states and the fingerprint the
+ * panel polls. Three places used to pick on their own — `readRuns[0]`, a hand-written "first
+ * open run", and the same again for the fingerprint — and they could name different runs,
+ * which the panel cannot tell apart from a frozen screen.
+ *
+ * Recency is compared as a date, not as a string: `readRuns` sorts the ISO text, so a file
+ * with one malformed `updatedAt` parked itself at the top for ever — and a run whose agent
+ * died keeps its old date precisely because nothing writes it again.
+ */
+function shownRun(runs) {
+  const at = (run) => {
+    const stamp = Date.parse(run.updatedAt ?? run.createdAt ?? '')
+    return Number.isFinite(stamp) ? stamp : Number.NEGATIVE_INFINITY
+  }
+  return [...runs].sort((a, b) => at(b) - at(a))[0] ?? null
+}
+
 async function describe(project, { activeOnly = false } = {}) {
   const { runs, problems } = await readRuns(project)
-  const active = runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled') ?? null
-  const run = active ?? (activeOnly ? null : runs[0] ?? null)
+  const active = runs.find(isOpen) ?? null
+  const run = activeOnly && !active ? null : shownRun(runs)
   const backlog = await readBacklog(project)
   // Which items already have a run file: a finished run cannot be started again (the script
   // refuses), and an active one is already being worked on. The panel says so on the row.
@@ -422,11 +471,10 @@ async function describe(project, { activeOnly = false } = {}) {
     const slug = item.id.toLowerCase()
     const held = bySlug.get(slug)
     if (!held) return item
-    const active = held.status !== 'finished' && held.status !== 'cancelled'
-    return { ...item, runState: active ? 'active' : 'done' }
+    return { ...item, runState: isOpen(held) ? 'active' : 'done' }
   })
   if (!run) {
-    return { project, found: false, activeId: null, run: null, problems, backlog: withRunState }
+    return { project, found: false, activeId: active?.id ?? null, run: null, problems, backlog: withRunState }
   }
   const route = MODE_ROUTES[run.mode] ?? []
   const openGate = run.gate && !run.gate.decision ? run.gate : null
@@ -515,7 +563,7 @@ async function describeAll(project) {
   return {
     project,
     found: runs.length > 0,
-    activeId: runs.find((run) => run.status !== 'finished' && run.status !== 'cancelled')?.id ?? null,
+    activeId: runs.find(isOpen)?.id ?? null,
     problems,
     runs: runs.map((run) => ({
       id: run.id,
@@ -530,6 +578,47 @@ async function describeAll(project) {
     })),
   }
 }
+
+/**
+ * Plugin configuration, as DSH shows it on the plugin's settings page.
+ *
+ * A document only exists when `Config` declares at least one field. Every field here is a
+ * real choice the person makes, not a copy of the project's `workflow.md` — the locale and
+ * the role models are read from that file and only displayed, never stored twice.
+ */
+export const Config = Schema.object({
+  autonomous: Schema.boolean()
+    .description(
+      'Runs started from the panel do not stop at the plan and acceptance gates. '
+      + 'Unset, the project file and the plugin default decide (no gates); '
+      + 'false brings the gates back, true removes them. '
+      + 'Questions are not suppressed: they are gathered before implementation starts.',
+    )
+    .default(undefined),
+  suggestModeLevel: Schema.boolean()
+    .description(
+      'Suggest the mode and complexity level for a new task using the model. '
+      + 'Off by default: while it is off the model is never called. '
+      + 'The suggestion is only offered, never applied on its own.',
+    )
+    .default(false),
+  provider: Schema.string()
+    .description('Provider route for the suggestion. Empty: the route of the conversation\'s own model.')
+    .default(''),
+  model: Schema.string()
+    .description('Model id for the suggestion. Empty: the model of the conversation.')
+    .default(''),
+  targetModel: Schema.string()
+    .description(
+      'A model id of that route, or empty. Non-empty only makes the suggestion show its answer '
+      + 'to the person: the panel cannot start a run on a model of its own, so the host refuses '
+      + 'every start that names one.',
+    )
+    .default(''),
+  timeoutMs: Schema.number()
+    .description('How long the suggestion may take. A timeout is reported, never retried silently.')
+    .default(15000),
+})
 
 /** Only `tools` is required: without it the plugin has nothing to offer. */
 export const inject = ['tools']
@@ -550,9 +639,245 @@ const OUTPUT = {
   render: renderJson,
 }
 
+/** Read a config value that may arrive as a `.volatile()` box instead of a plain value. */
+function configValue(value) {
+  return value !== null && typeof value === 'object' && typeof value.get === 'function'
+    ? value.get()
+    : value
+}
+
+// --- the mode/level suggestion -------------------------------------------------
+
+/** Output cap for the suggestion. It answers with one small JSON object and nothing else. */
+const SUGGESTION_MAX_TOKENS = 200
+
+/** Input cap: a backlog record is a paragraph, and a model that reads more is not deciding better. */
+const SUGGESTION_MAX_INPUT_BYTES = 8000
+
+const SUGGESTION_TIMEOUT_CODE = 'MB_SUGGESTION_TIMEOUT'
+
+/**
+ * The prompt's description of what each mode costs, from the routes in `schemas/routes.json`.
+ *
+ * The routes and the gates are read, never restated: a mode added or a gate removed in that file
+ * changes what the model is told without this function being touched, which is the whole reason
+ * `routes.json` exists. The words are the ones `mb-van` uses in § Step 4.5.
+ */
+const MODE_STAGES = {
+  quick: 'a one-to-three-file correction, no design decision, no new public behaviour',
+  bug: 'a defect with a reproducible symptom',
+  task: 'a contained feature with a clear scope',
+  epic: 'multi-phase, cross-cutting, or touching shared state',
+  refactor: 'restructuring with behaviour unchanged',
+  review: 'only a read-only review of an existing branch',
+}
+
+function suggestionSystemPrompt() {
+  const modes = Object.keys(MODE_ROUTES).filter((mode) => MODE_STAGES[mode])
+  const gates = new Set(ROUTES.gates.filter((gate) => gate !== 'question' && gate !== 'limit'))
+  const lines = modes.map((mode) => {
+    const count = MODE_ROUTES[mode].filter((stage) => gates.has(stage)).length
+    const gatesText = count === 0 ? 'no human gates' : `${count} human gate(s)`
+    return `- ${mode}: ${MODE_STAGES[mode]} — ${MODE_ROUTES[mode].join(' → ')}, ${gatesText}`
+  })
+  return [
+    'You classify one software task for the Memory Bank workflow and answer with JSON only.',
+    'Pick one mode and one complexity level:',
+    ...lines,
+    'Levels: 1 = a quick fix under an hour; 2 = a small feature with a clear scope; '
+      + '3 = a feature across several components that needs decisions; 4 = architecture or a cross-cutting refactor.',
+    'The mode follows what the task changes, not how much work it is.',
+    'Answer with exactly this JSON object and no other text:',
+    '{"choice": "<mode>", "score": <1-4>, "confidence": <0-1>, "reason": "<one short sentence>"}',
+  ].join('\n')
+}
+
+/**
+ * Take the model's answer, or say precisely why it is not one.
+ *
+ * Strict on purpose: a mode outside the routes would start a run on a route that does not exist,
+ * and a level outside 1–4 is refused by the runner. Guessing here would move the failure to
+ * `start`, where the person sees a refusal without knowing a model produced the input.
+ */
+function parseSuggestion(text) {
+  const raw = String(text ?? '').trim()
+  if (!raw) return { ok: false, code: 'EMPTY_RESPONSE', reason: 'the model answered with nothing' }
+  // Models wrap JSON in a fence more often than they should; the fence is not part of the answer.
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw)
+  const body = fenced ? fenced[1] : raw
+  const start = body.indexOf('{')
+  const end = body.lastIndexOf('}')
+  if (start === -1 || end <= start) {
+    return { ok: false, code: 'MALFORMED_RESPONSE', reason: `no JSON object in the answer: ${shorten(raw)}` }
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(body.slice(start, end + 1))
+  } catch (error) {
+    return { ok: false, code: 'MALFORMED_RESPONSE', reason: `unreadable JSON: ${error instanceof Error ? error.message : error}` }
+  }
+  const choice = String(parsed.choice ?? '').trim().toLowerCase()
+  if (!Object.hasOwn(MODE_ROUTES, choice)) {
+    return {
+      ok: false,
+      code: 'MALFORMED_RESPONSE',
+      reason: `the mode ${JSON.stringify(parsed.choice)} is not one of: ${Object.keys(MODE_ROUTES).join(', ')}`,
+    }
+  }
+  const score = Number(parsed.score)
+  if (!Number.isInteger(score) || score < 1 || score > 4) {
+    return { ok: false, code: 'MALFORMED_RESPONSE', reason: `the level ${JSON.stringify(parsed.score)} is not 1–4` }
+  }
+  const confidence = parsed.confidence === undefined || parsed.confidence === null ? null : Number(parsed.confidence)
+  if (confidence !== null && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1)) {
+    return { ok: false, code: 'MALFORMED_RESPONSE', reason: `the confidence ${JSON.stringify(parsed.confidence)} is not between 0 and 1` }
+  }
+  const reason = typeof parsed.reason === 'string' ? parsed.reason.trim().slice(0, 400) : ''
+  return { ok: true, suggestion: { choice, score, confidence, reason } }
+}
+
+function shorten(text, limit = 300) {
+  return text.length > limit ? `${text.slice(0, limit)}…` : text
+}
+
+/** The gates a mode would lose if the run is started without them — what the card has to say out loud. */
+function gatesOf(choice) {
+  const gates = new Set(ROUTES.gates.filter((gate) => gate !== 'question' && gate !== 'limit'))
+  return (MODE_ROUTES[choice] ?? []).filter((stage) => gates.has(stage))
+}
+
+/**
+ * One streamed text answer from the model. `BlockAssembler` lives in `@deepseek-ai/dsh-llm`, which
+ * a bundle cannot import (the manifest loader does not resolve `@deepseek-ai/*` by name), so the
+ * text is collected from the chunks directly — the delta type is what both adapters emit.
+ */
+async function streamedText(call, options) {
+  let text = ''
+  for await (const chunk of call.stream(options)) {
+    if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+    if (chunk?.type === 'block-end' && chunk.block?.type === 'text' && !text) text = chunk.block.text ?? ''
+    if (chunk?.type === 'error') throw chunk.error ?? new Error('the model stream ended with an error')
+  }
+  return text
+}
+
+/**
+ * Ask the model what mode and level this task is.
+ *
+ * Never throws: the answer is either a suggestion or the reason there is none, because the panel
+ * shows both in the same place and a swallowed failure reads as "no suggestion" — the defect the
+ * panel already had with a refused start.
+ *
+ * `$llm` and `$route` are resolved by the caller: the route comes from the conversation's own
+ * model (config may override it), and a Host without an LLM says so instead of failing on import.
+ */
+async function suggestModeLevelFor({
+  text, llm, route, timeoutMs = 15000, maxTokens = SUGGESTION_MAX_TOKENS, signal,
+}) {
+  const input = String(text ?? '').trim()
+  if (!input) return { ok: false, code: 'NO_INPUT', reason: 'there is no task text to classify' }
+  if (!llm || typeof llm.prepareCall !== 'function') {
+    return { ok: false, code: 'NO_LLM', reason: 'this Host has no model service' }
+  }
+  if (!route || !route.provider || !route.model) {
+    return {
+      ok: false,
+      code: 'NO_ROUTE',
+      // Measured on a live Host: `agent.model.current()` answered nothing for a real conversation,
+      // so the route a person sees on a working install is the configured one. The message says
+      // that, instead of blaming a setting that may already be empty and correct.
+      reason: 'no model route for the suggestion: set provider and model in the Memory Bank settings '
+        + '(both together), or empty the route to use the conversation model',
+    }
+  }
+  const bytes = Buffer.byteLength(input, 'utf8')
+  if (bytes > SUGGESTION_MAX_INPUT_BYTES) {
+    return {
+      ok: false,
+      code: 'INPUT_TOO_LARGE',
+      reason: `the task text is ${bytes} bytes, more than ${SUGGESTION_MAX_INPUT_BYTES}`,
+    }
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error(`${SUGGESTION_TIMEOUT_CODE}: no answer in ${timeoutMs}ms`)), timeoutMs)
+  const onAbort = () => controller.abort(signal?.reason)
+  signal?.addEventListener('abort', onAbort, { once: true })
+  try {
+    const call = await llm.prepareCall(
+      { provider: route.provider, model: route.model, maxTokens },
+      controller.signal,
+    )
+    // The request's call-config must match what was prepared, or the dispatcher refuses it.
+    const options = {
+      ...call.config,
+      messages: [{ role: 'user', content: [{ type: 'text', text: input }], source: { kind: 'mb-run' } }],
+      system: suggestionSystemPrompt(),
+      purpose: 'memory-bank-suggestion',
+      signal: controller.signal,
+    }
+    const answer = parseSuggestion(await streamedText(call, options))
+    if (!answer.ok) return answer
+    return {
+      ok: true,
+      suggestion: {
+        ...answer.suggestion,
+        route: { provider: route.provider, model: route.model },
+        gates: gatesOf(answer.suggestion.choice),
+      },
+    }
+  } catch (error) {
+    const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : null
+    const timedOut = controller.signal.aborted && controller.signal.reason?.message?.includes(SUGGESTION_TIMEOUT_CODE)
+    return {
+      ok: false,
+      code: timedOut ? SUGGESTION_TIMEOUT_CODE : code ?? 'CALL_FAILED',
+      reason: error instanceof Error ? error.message : String(error),
+    }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+}
+
 export function apply(ctx, config = {}) {
   const defaultProject = config.project || undefined
+  // Unset stays unset, so the project file and DEFAULT_AUTONOMOUS decide; only an explicit
+  // true/false from the plugin settings overrides them.
+  const autonomousOverride = () => {
+    const value = configValue(config.autonomous)
+    return value === true || value === false ? value : undefined
+  }
   const projectFrom = (args, agent) => resolveProject(args?.project || defaultProject, agent)
+
+  // The suggestion settings. Read on every call, not cached: a person turns the switch on and
+  // expects the next press to work, and a cached `false` would need a restart to notice.
+  const suggestModeLevel = () => configValue(config.suggestModeLevel) === true
+  const configuredProvider = () => String(configValue(config.provider) ?? '').trim()
+  const configuredModel = () => String(configValue(config.model) ?? '').trim()
+  const suggestionTimeout = () => {
+    const value = Number(configValue(config.timeoutMs))
+    return Number.isFinite(value) && value > 0 ? value : 15000
+  }
+  // The target model is shown, never applied: a run started by the panel uses the conversation's
+  // model, and nothing in the runner can switch it. Declared here so the card can say so.
+  const targetModel = () => String(configValue(config.targetModel) ?? '').trim()
+
+  // Which model the conversation is talking to, read from the agent that drives its session.
+  // `agents` is optional and resolved with `get()` for the same reason as `sessionTitle`: a
+  // Host without the registry must still serve the panel, and an unknown session is "no route"
+  // rather than an exception on a route the person is looking at.
+  const routeOfSession = (sessionId) => {
+    if (!sessionId) return null
+    try {
+      const registry = ctx.get ? ctx.get('agents') : undefined
+      const agent = registry?.get?.(sessionId)
+      const choice = agent?.model?.current?.()
+      if (!choice?.provider || !choice?.model) return null
+      return { provider: choice.provider, model: choice.model }
+    } catch {
+      return null
+    }
+  }
 
   // The browser panel cannot call a Host method directly; it reads the same describe()
   // over an HTTP route the web server owns. Read-only, and it answers only what a run
@@ -578,16 +903,33 @@ export function apply(ctx, config = {}) {
         try {
           const resolved = resolveProject(project)
           if (versionOnly) {
-            // A fingerprint a panel can poll cheaply: it changes exactly when a run file does.
+            // A fingerprint a panel can poll cheaply: it changes exactly when the run the
+            // panel is showing changes, so it must be picked by the same rule.
             const { runs } = await readRuns(resolved)
-            const shown = runs.find((entry) => entry.status !== 'finished' && entry.status !== 'cancelled') ?? runs[0]
+            const shown = shownRun(runs)
             const version = shown ? `${shown.id}:${shown.updatedAt}:${shown.status}:${shown.stage}` : 'none'
             return new Response(JSON.stringify({ version }), {
               status: 200,
               headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
             })
           }
-          const body = JSON.stringify(await describe(resolved, { activeOnly }))
+          const payload = await describe(resolved, { activeOnly })
+          // What the settings screen shows: the plugin's own flag, and the project values it
+          // only displays (locale and role models live in workflow.md, never copied here).
+          payload.settings = {
+            suggestModeLevel: suggestModeLevel(),
+            // What the settings screen and the card need to say without guessing: whether a
+            // suggestion can be asked for at all, which route it would take, and the model the
+            // person names as the one they want runs on (shown, never applied by the panel).
+            suggestion: {
+              canAsk: suggestModeLevel() && Boolean(scoped.get ? scoped.get('llm') : scoped.llm),
+              provider: configuredProvider(),
+              model: configuredModel(),
+              targetModel: targetModel(),
+            },
+            project: { ...readProjectSettings(resolved), autonomousOverride: autonomousOverride() ?? null },
+          }
+          const body = JSON.stringify(payload)
           return new Response(body, {
             status: 200,
             headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -601,6 +943,70 @@ export function apply(ctx, config = {}) {
         }
       },
     }), 'mb-run: status route')
+
+    // One model call, answering one question: what mode and level is this backlog item.
+    // It writes nothing — the answer is offered to the person, and only a second press starts
+    // a run with it. Every refusal is a 200 with `ok: false` and its own reason, because the
+    // card shows the reason where it would have shown the suggestion, and a 500 would read
+    // as "the panel is broken" instead of "the model could not be asked".
+    ctx.effect(() => server.register({
+      kind: 'exact',
+      path: '/mb-run/suggest',
+      resource: async (request) => {
+        const url = new URL(request.url, 'http://localhost')
+        const project = url.searchParams.get('project') || process.cwd()
+        const reply = (payload) => new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+        try {
+          // 1. The setting first: while it is off no model is called, which is the promise
+          //    the settings screen makes and the reason the feature is opt-in.
+          if (!suggestModeLevel()) {
+            return reply({
+              ok: false,
+              code: 'DISABLED',
+              reason: 'the mode/level suggestion is turned off in the Memory Bank settings',
+            })
+          }
+          // 2. The model service is optional: `llm` is not in `inject`, so a Host without one
+          //    still loads this plugin and is asked here instead of at import time.
+          const llm = scoped.get ? scoped.get('llm') : scoped.llm
+          if (!llm) return reply({ ok: false, code: 'NO_LLM', reason: 'this Host has no model service' })
+
+          const resolved = resolveProject(project)
+          // 3. The item has to exist: a suggestion about a task nobody named is a guess.
+          const id = String(url.searchParams.get('id') ?? '').trim()
+          if (!id) return reply({ ok: false, code: 'NO_ITEM', reason: 'the request names no backlog item' })
+          const backlog = await readBacklog(resolved, 500)
+          const item = backlog.items.find((entry) => entry.id.toLowerCase() === id.toLowerCase())
+          if (!item) return reply({ ok: false, code: 'NO_ITEM', reason: `no backlog item ${id}` })
+
+          // 4. The route: the configured one wins, otherwise the conversation's own model.
+          //    `agent.model.current()` is the durable choice for the next step; a Host that
+          //    does not expose it falls through to the config, and then says so.
+          const configured = { provider: configuredProvider(), model: configuredModel() }
+          const conversation = routeOfSession(url.searchParams.get('session'))
+          const route = {
+            provider: configured.provider || conversation?.provider || '',
+            model: configured.model || conversation?.model || '',
+          }
+          const answer = await suggestModeLevelFor({
+            text: item.detail || item.title,
+            llm,
+            route,
+            timeoutMs: suggestionTimeout(),
+          })
+          return reply({ ...answer, item: { id: item.id, title: item.title, section: item.section } })
+        } catch (error) {
+          return reply({
+            ok: false,
+            code: 'ROUTE_FAILED',
+            reason: error instanceof Error ? error.message : String(error),
+          })
+        }
+      },
+    }), 'mb-run: suggest route')
 
     // One button, one honest job: take a screenshot of this machine through the desktop
     // portal and keep it in the project, so a person can look at the panel and so can the
@@ -737,7 +1143,7 @@ export function apply(ctx, config = {}) {
           // reloads when it moves. Without this the card could show a finished run for a long
           // time after the run ended, and the list offered work that was already done.
           const { runs } = await readRuns(project)
-          const shown = runs.find((entry) => entry.status !== 'finished' && entry.status !== 'cancelled') ?? runs[0]
+          const shown = shownRun(runs)
           return { version: shown ? `${shown.id}:${shown.updatedAt}:${shown.status}:${shown.stage}` : 'none' }
         }
         case 'start':
@@ -857,6 +1263,7 @@ export function apply(ctx, config = {}) {
             .replace(/(?:^|\s)--mode[=\s]+\w+(?=\s|$)/, ' ')
             .replace(/(?:^|\s)--level[=\s]+-?\d+(?=\s|$)/g, ' ')
             .replace(/(?:^|\s)--reopen(?=\s|$)/, ' ')
+            .replace(/(?:^|\s)--from-suggestion[=\s]+"?[^"\s]+"?(?=\s|$)/, ' ')
             .replace(/\s+/g, ' ')
             .trim()
           // A bare id is enough: the record holds the name, so nobody has to retype it.
@@ -892,10 +1299,19 @@ export function apply(ctx, config = {}) {
           if (!title) return { kind: 'error', text: 'Name the task: /start <title or backlog ID>' }
           // This project runs autonomously (workflow.md § Modes): a run started from the panel must
           // not stop at a gate the person has already said the agent should decide itself.
-          const argv = ['start', project, '--mode', mode, '--level', String(level), '--title', title]
+          // `--mode`/`--level` only when the person named them. Always sending them made the
+          // panel override the suggestion it had just shown — the runner gives an explicit flag
+          // precedence, so the mode the card displayed was never the mode of the run.
+          const argv = ['start', project, '--title', title]
+          if (modeFlag) argv.push('--mode', mode)
+          if (levelFlags.length > 0) argv.push('--level', String(level))
           if (argvId) argv.push('--id', argvId.toLowerCase())
-          if (projectRunsAutonomously(project)) argv.push('--autonomous')
+          if (projectRunsAutonomously(project, autonomousOverride())) argv.push('--autonomous')
           if (reopen) argv.push('--reopen')
+          // The suggestion the card showed travels with the start, so the file records what the
+          // person was looking at when they pressed, and the runner takes the mode from it.
+          const suggestFile = /(?:^|\s)--from-suggestion[=\s]+("?)([^"\s]+)\1(?=\s|$)/.exec(rest)
+          if (suggestFile) argv.push('--suggest', '--from-suggestion', suggestFile[2])
           // The request as typed, next to the title that gets shortened for a list.
           argv.push('--request', rest.trim() || title)
           // The script takes the project before or after the subcommand, but this is the

@@ -30,6 +30,11 @@ window.__ModuleLoader__.load({
       .mb-run__faint { color: var(--dsw-alias-label-secondary, #5b636e); font-size: 13px; line-height: 20px; }
       .mb-run__err { color: var(--dsw-alias-state-error-primary, #c0392b); }
       .mb-run__ok { color: var(--dsw-alias-state-success-primary, #1a7f4b); }
+      .mb-run__suggestion {
+        display: flex; flex-direction: column; gap: 6px;
+        padding: 8px 10px; margin: 6px 0;
+        border: 1px solid var(--dsw-alias-border-l2, #e3e6ea); border-radius: 8px;
+      }
       .mb-run__bad { color: var(--dsw-alias-state-error-primary, #c0392b); }
 
       /* The raised object both cards share: one surface, one edge, one radius. */
@@ -430,7 +435,8 @@ window.__ModuleLoader__.load({
             h('button', { className: 'mb-run__btn', type: 'button', onClick: () => reload() }, T('retry'))))
       }
       if (!data.found) {
-        return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending, backlog: data.backlog || [] })
+        return h(EmptyRun, { view, reload, phase, busy: pending, setBusy: setPending, backlog: data.backlog || [],
+          autonomous: Boolean(data.settings?.project?.autonomous), project })
       }
 
       const gate = run.openGate
@@ -550,13 +556,20 @@ window.__ModuleLoader__.load({
             run.status === 'finished' ? T('finishedNext') : T('cancelledNext'))),
         h(backlog.length > 0 ? BacklogPicker : NewTaskField, {
           view, reload, busy: pending, setBusy: setPending, backlog, comment, setComment,
+          // Whether the project runs without gates is what makes a suggestion's gates vanish;
+          // the card says so before the press, so it needs the same flag the start line uses.
+          autonomous: Boolean(data.settings?.project?.autonomous), project,
         }),
         h('div', { className: 'mb-run__actions' },
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button',
             disabled: Boolean(pending) || (backlog.length === 0 && !comment.trim()),
             onClick: async () => {
-              await decide('start', comment)
+              // The name may be the one a finished run already took: running it again is a new
+              // record beside the old one, exactly as the item's own "run again" does. Without
+              // `--reopen` this path was refused for every task that had ever been run.
+              const name = comment.trim()
+              await decide('start', name ? `${name} --reopen` : name)
             },
           }, pending === 'start' ? '…' : T('startNewTask'))))
       return h('div', { className: 'mb-run' },
@@ -613,6 +626,14 @@ window.__ModuleLoader__.load({
               className: 'mb-run__btn', type: 'button',
               disabled: Boolean(pending), onClick: () => decide('resume'),
             }, pending === 'resume' ? '…' : T('remindAgent')),
+            // A run whose agent stopped mid-stage keeps blocking every new start: the runner
+            // refuses while a run is open, and nothing in the panel could close one. The file
+            // stays as the record of what happened — it is closed, not deleted.
+            h('button', {
+              className: 'mb-run__btn', type: 'button',
+              disabled: Boolean(pending), title: T('closeRunTitle'),
+              onClick: () => decide('finish'),
+            }, pending === 'finish' ? '…' : T('closeRun')),
             h('span', { className: 'mb-run__faint' },
               T('stageIdle', { n: stageIdleMinutes }))),
 
@@ -906,6 +927,19 @@ window.__ModuleLoader__.load({
 
     /** The two dictionaries the panel ships; `apply` picks one by locale, English first. */
     const EN = {
+      settingsTitle: 'Memory Bank',
+      settingsIntro: 'Where a Memory Bank task stands, and which language it speaks. The values below come from this project and the harness.',
+      settingsLocale: 'Working language',
+      settingsLocaleFrom: 'Taken from DSH ({lang}). Change it in the harness settings; this panel follows it.',
+      settingsModels: 'Role models',
+      settingsModelsFrom: 'Read from memory-bank/workflow.md of this project. An empty value means the harness model.',
+      settingsAnalyzer: 'Task analysis',
+      settingsPlanner: 'Plan',
+      settingsReviewer: 'Review',
+      settingsEmpty: 'harness model',
+      settingsSuggest: 'Suggest the mode and level for a new task',
+      settingsSuggestHint: 'Off by default: while it is off the model is never called. The suggestion is offered, never applied on its own.',
+      settingsUnavailable: 'This page needs the plugin host to be running; the values are not available right now.',
       loading: 'Reading the run state…',
       failedRead: 'Could not read the run: {reason}',
       error: 'unknown error',
@@ -944,6 +978,8 @@ window.__ModuleLoader__.load({
       routeLabel: 'Run route',
       remindAgent: 'Agent is not answering — remind',
       stageIdle: 'stage open {n} min; press only if the chat has no answer',
+      closeRun: 'Close the run',
+      closeRunTitle: 'Close a run whose agent stopped: the record is kept, and a new task can start again',
       questionFreeText: 'This is a free-text question — answer it in the chat.',
       decisionComment: 'Comment on the decision (optional)',
       approve: 'Approve',
@@ -1029,6 +1065,12 @@ window.__ModuleLoader__.load({
       close: 'Close',
       heldCard: 'On hold: work starts only on your decision.',
       whatsThis: 'What is this task?',
+      suggest: 'Suggest the mode and level',
+      suggestAgain: 'Ask again',
+      suggested: 'Suggested',
+      suggestStart: 'Start with these',
+      suggestDismiss: 'Hide the suggestion',
+      suggestGatesLost: 'The project runs without gates, so this mode would start without {gates} — that is the autonomy setting, not the suggestion.',
       toWork: 'Start work',
       againTitle: 'Start again, keeping the previous run record',
       again: 'Again',
@@ -1047,6 +1089,19 @@ window.__ModuleLoader__.load({
     }
 
     const RU = {
+      settingsTitle: 'Memory Bank',
+      settingsIntro: 'Где стоит задача Memory Bank и на каком языке она говорит. Значения ниже берутся из этого проекта и харнесса.',
+      settingsLocale: 'Рабочий язык',
+      settingsLocaleFrom: 'Берётся из DSH ({lang}). Меняется в настройках харнесса; панель следует за ним.',
+      settingsModels: 'Модели ролей',
+      settingsModelsFrom: 'Читаются из memory-bank/workflow.md этого проекта. Пустое значение означает модель харнесса.',
+      settingsAnalyzer: 'Анализ задачи',
+      settingsPlanner: 'План',
+      settingsReviewer: 'Ревью',
+      settingsEmpty: 'модель харнесса',
+      settingsSuggest: 'Подсказывать режим и уровень для новой задачи',
+      settingsSuggestHint: 'По умолчанию выключено: пока выключено, модель не вызывается. Подсказка предлагается, но никогда не применяется сама.',
+      settingsUnavailable: 'Для этой страницы нужен работающий хост плагина; сейчас значений нет.',
       loading: 'Читаю состояние прогона…',
       failedRead: 'Не удалось прочитать прогон: {reason}',
       error: 'ошибка',
@@ -1085,6 +1140,8 @@ window.__ModuleLoader__.load({
       routeLabel: 'Маршрут прогона',
       remindAgent: 'Агент не отвечает — напомнить',
       stageIdle: 'стадия открыта {n} мин; нажмите, только если ответа в чате нет',
+      closeRun: 'Закрыть прогон',
+      closeRunTitle: 'Закрыть прогон, агент которого остановился: запись сохранится, и новую задачу снова можно начать',
       questionFreeText: 'Это вопрос свободным текстом — ответьте в чате.',
       decisionComment: 'Комментарий к решению (необязательно)',
       approve: 'Утвердить',
@@ -1170,6 +1227,12 @@ window.__ModuleLoader__.load({
       close: 'Закрыть',
       heldCard: 'Пункт на паузе: работа начнётся только по вашему решению.',
       whatsThis: 'Что это за задача?',
+      suggest: 'Подсказать режим и уровень',
+      suggestAgain: 'Спросить ещё раз',
+      suggested: 'Подсказано',
+      suggestStart: 'Начать с этим',
+      suggestDismiss: 'Скрыть подсказку',
+      suggestGatesLost: 'Проект работает без гейтов, поэтому этот режим начнётся без {gates} — так настроена автономность, а не подсказка.',
       toWork: 'В работу',
       againTitle: 'Начать заново, сохранив прежнюю запись прогона',
       again: 'Ещё раз',
@@ -1354,7 +1417,7 @@ window.__ModuleLoader__.load({
      * The backlog list. Shared by an empty tab and a finished run: both end with "what
      * next?", and both should answer it from the records that already exist.
      */
-    function BacklogPicker({ view, reload, busy, setBusy, backlog }) {
+    function BacklogPicker({ view, reload, busy, setBusy, backlog, autonomous = false, project = null }) {
       const [query, setQuery] = useState('')
       const [selectedId, setSelectedId] = useState(null)
       const [note, setNote] = useState(null)
@@ -1408,7 +1471,10 @@ window.__ModuleLoader__.load({
           placeholder: T('searchPlaceholder'),
           onChange: (e) => setQuery(e.target.value),
         }),
-        selected && h(TaskCard, { item: selected, busy, run, note, onClose: () => setSelectedId(null) }),
+        selected && h(TaskCard, {
+          item: selected, busy, run, note, onClose: () => setSelectedId(null),
+          autonomous: Boolean(autonomous), project,
+        }),
         h('div', { className: 'mb-run__backlog' }, sections.map((section) => {
           const rows = shown.filter((i) => i.section === section)
           return h('div', { key: section, className: 'mb-run__group' },
@@ -1418,11 +1484,89 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The mode/level suggestion for one backlog item — offered, never applied.
+     *
+     * The press asks the Host for an answer, and everything it can say stays on screen: the
+     * mode and level with their confidence, or the reason there is none. A second, separate
+     * press starts the run with them; `autonomous: yes` drops the gates, so the card says which
+     * ones would be lost instead of starting silently without them.
+     */
+    function Suggestion({ item, busy, autonomous, project, run, answer = null }) {
+      // `answer` is the loaded state, given by the render test: the real component fills it from
+      // its own press, and a test that cannot press renders the same decision path with it.
+      const [state, setState] = useState(answer)
+      const [started, setStarted] = useState(false)
+      // Its own busy flag: the card only knows whether the whole card is busy, and the
+      // suggestion is the one control that talks to the model on its own.
+      const [asking, setAsking] = useState(false)
+      const ask = async () => {
+        setAsking(true)
+        setState(null)
+        try {
+          const query = new URLSearchParams({ project: project || '', id: item.id })
+          const res = await fetch(`/mb-run/suggest?${query}`)
+          if (res.status === 404) {
+            setState({ kind: 'error', text: T('hostNewerBtn') })
+            return
+          }
+          setState(await res.json())
+        } catch (error) {
+          setState({ kind: 'error', text: String((error && error.message) || error) })
+        } finally {
+          setAsking(false)
+        }
+      }
+      if (!state) {
+        return h('button', {
+          className: 'mb-run__btn', type: 'button', disabled: Boolean(busy),
+          'data-testid': 'suggest', onClick: ask,
+        }, asking ? '…' : T('suggest'))
+      }
+      if (!state.ok) {
+        return h('div', { className: 'mb-run__suggestion', 'data-testid': 'suggestion' },
+          h('div', { className: 'mb-run__err' }, state.reason),
+          state.code && h('div', { className: 'mb-run__faint' }, state.code),
+          h('div', { className: 'mb-run__actions' },
+            h('button', { className: 'mb-run__btn', type: 'button', onClick: ask }, T('suggestAgain'))))
+      }
+      const suggestion = state.suggestion
+      // What the "start with these" press would do. The gates are the ones the Host reported
+      // for this mode; with `autonomous: yes` the runner drops them from the route, so the
+      // difference has to be visible before the press, not discovered afterwards.
+      const lost = autonomous && suggestion.gates && suggestion.gates.length > 0
+      return h('div', { className: 'mb-run__suggestion', 'data-testid': 'suggestion' },
+        h('div', { className: 'mb-run__facts' },
+          h('span', { className: 'mb-run__fact-label' }, T('suggested')),
+          h('span', { className: 'mb-run__fact-value' },
+            h('span', { className: 'mb-run__code' }, `${suggestion.choice} · ${T('level', { n: suggestion.score })}`),
+            suggestion.confidence !== null && suggestion.confidence !== undefined &&
+              h('span', { className: 'mb-run__faint' }, ` · ${Math.round(suggestion.confidence * 100)}%`))),
+        suggestion.reason && h('div', { className: 'mb-run__faint' }, suggestion.reason),
+        lost && h('div', { className: 'mb-run__muted', 'data-testid': 'suggestion-gates' },
+          T('suggestGatesLost', { gates: suggestion.gates.join(', ') })),
+        h('div', { className: 'mb-run__actions' },
+          h('button', {
+            className: 'mb-run__btn mb-run__btn--primary', type: 'button',
+            'data-testid': 'suggestion-start', disabled: Boolean(busy) || started,
+            onClick: () => {
+              setStarted(true)
+              // The Host parses these flags on its own start line; the suggestion only fills
+              // them in. `--reopen` keeps the old record when the name is already taken.
+              // Only the mode and the level travel: the run file records them as its own, and
+              // `suggestion` stays null, so a run started from the card does not claim the model
+              // chose it. `status` therefore cannot say where the mode came from — FI-010.
+              run('start', item, `--mode ${suggestion.choice} --level ${suggestion.score} --reopen`)
+            },
+          }, started ? '…' : T('suggestStart')),
+          h('button', { className: 'mb-run__btn', type: 'button', onClick: () => setState(null) }, T('suggestDismiss'))))
+    }
+
+    /**
      * The selected backlog record, with the two things a person actually needs: an
      * explanation of what the task involves (the agent reads the record and the code),
      * and the decision to take it.
      */
-    function TaskCard({ item, busy, run, note, onClose }) {
+    function TaskCard({ item, busy, run, note, onClose, autonomous = false, project = null }) {
       const working = Boolean(busy)
       return h('div', { className: 'mb-run__card', role: 'group', 'aria-label': T('taskLabel', { id: item.id }) },
         h('div', { className: 'mb-run__card-head' },
@@ -1440,6 +1584,7 @@ window.__ModuleLoader__.load({
             className: 'mb-run__btn', type: 'button', disabled: working,
             onClick: () => run('explain', item),
           }, busy === `explain:${item.id}` ? '…' : T('whatsThis')),
+          h(Suggestion, { item, busy, autonomous, project, run }),
           h('button', {
             className: 'mb-run__btn mb-run__btn--primary', type: 'button', disabled: working,
             onClick: () => run('start', item),
@@ -1464,7 +1609,7 @@ window.__ModuleLoader__.load({
      * run. Either this button or `mb-go` in the chat opens the same run file, and the
      * run then lives in the panel like any other.
      */
-    function EmptyRun({ view, reload, phase, busy, setBusy, backlog }) {
+    function EmptyRun({ view, reload, phase, busy, setBusy, backlog, autonomous = false, project = null }) {
       const [title, setTitle] = useState('')
       const [answer, setAnswer] = useState(null)
       // The backlog list itself lives in BacklogPicker; this state only adds the
@@ -1498,7 +1643,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'mb-run' },
         h('div', { className: 'mb-run__muted' }, T('noRun')),
-        h(BacklogPicker, { view, reload, busy, setBusy, backlog: items }),
+        h(BacklogPicker, { view, reload, busy, setBusy, backlog: items, autonomous, project }),
         h('input', {
           className: 'mb-run__input',
           type: 'text',
@@ -1536,11 +1681,81 @@ window.__ModuleLoader__.load({
           T('noSession')))
     }
 
+    /**
+     * The plugin's settings section (DSH Settings → Memory Bank).
+     *
+     * It shows what already exists rather than offering a second copy: the working language
+     * comes from DSH, the role models come from the project's `workflow.md`, and the one
+     * switch that is genuinely the plugin's own is the mode/level suggestion.
+     */
+    function MemoryBankSettings(props) {
+      useStyles()
+      const view = props && props.view
+      const [state, setState] = useState({ phase: 'loading', payload: null, error: null })
+      useEffect(() => {
+        if (view !== undefined && view !== 'page') return undefined
+        let live = true
+        ;(async () => {
+          try {
+            const project = (props && props.project) || (typeof window !== 'undefined' && window.__mbProject)
+            const url = project ? `/mb-run/status?project=${encodeURIComponent(project)}` : '/mb-run/status'
+            const res = await fetch(url)
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            const payload = await res.json()
+            if (live) setState({ phase: 'ready', payload, error: null })
+          } catch (error) {
+            if (live) setState({ phase: 'failed', payload: null, error: String((error && error.message) || error) })
+          }
+        })()
+        return () => { live = false }
+      }, [view, props && props.project])
+
+      if (view !== undefined && view !== 'page') return null
+      const wrap = (children) => h('div', { className: 'mb-run mb-run__settings' },
+        h('div', { className: 'mb-run__title' }, T('settingsTitle')),
+        h('div', { className: 'mb-run__muted' }, T('settingsIntro')),
+        children)
+
+      if (state.phase === 'failed') {
+        return wrap(h('div', { className: 'mb-run__err' }, T('settingsUnavailable')))
+      }
+      const settings = state.payload && state.payload.settings
+      if (!settings) return wrap(h('div', { className: 'mb-run__faint' }, T('loading')))
+
+      const project = settings.project || {}
+      const models = project.models || {}
+      const modelRow = (labelKey, value) => h('div', { className: 'mb-run__facts' },
+        h('span', { className: 'mb-run__fact-label' }, T(labelKey)),
+        h('span', { className: 'mb-run__fact-value' },
+          h('span', { className: value ? 'mb-run__code' : 'mb-run__faint' },
+            value || T('settingsEmpty'))))
+
+      return wrap(h(React.Fragment, null,
+        h('div', { className: 'mb-run__facts' },
+          h('span', { className: 'mb-run__fact-label' }, T('settingsLocale')),
+          h('span', { className: 'mb-run__fact-value' }, h('span', { className: 'mb-run__code' },
+            (activeDict === RU ? 'ru' : 'en')))),
+        h('div', { className: 'mb-run__faint' },
+          T('settingsLocaleFrom', { lang: activeDict === RU ? 'ru' : 'en' })),
+        h('div', { className: 'mb-run__section-title' }, T('settingsModels')),
+        h('div', { className: 'mb-run__faint' }, T('settingsModelsFrom')),
+        modelRow('settingsAnalyzer', models.analyzer),
+        modelRow('settingsPlanner', models.planner),
+        modelRow('settingsReviewer', models.reviewer),
+        h('div', { className: 'mb-run__section-title' }, T('settingsSuggest')),
+        h('div', { className: 'mb-run__faint' }, T('settingsSuggestHint')),
+        h('div', { className: 'mb-run__facts' },
+          h('span', { className: 'mb-run__fact-label' }, T('settingsSuggest')),
+          h('span', { className: 'mb-run__fact-value' }, h('span', { className: settings.suggestModeLevel ? 'mb-run__ok' : 'mb-run__faint' },
+            settings.suggestModeLevel ? 'on' : 'off'))),
+      ))
+    }
+
     return {
       name: 'mb-run',
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
-      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel },
+      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel, MemoryBankSettings, __Suggestion: Suggestion },
       helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun, stageTitle },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
@@ -1601,6 +1816,19 @@ window.__ModuleLoader__.load({
             description: () => T('tabGuide'),
           }],
         }), 'mb-run: tab type')
+
+        // DSH Settings → Memory Bank. A section is optional infrastructure: a host without
+        // the settings slot simply has no page, and the panel keeps working.
+        try {
+          ctx.slots.inject('settings.section', () => ctx.slots.register({
+            name: 'settings.section',
+            id: 'mb-run-settings',
+            order: 70,
+            label: () => T('settingsTitle'),
+            locale: NS,
+            inject: (sessionId) => ({ mbSessionId: sessionId }),
+          }, MemoryBankSettings))
+        } catch { /* no settings page in this host */ }
 
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',

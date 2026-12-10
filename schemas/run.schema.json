@@ -367,6 +367,83 @@
         "null"
       ],
       "description": "The task as the person wrote it, when that is more than the title."
+    },
+    "suggestion": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the mode/level was suggested to be when the run started, and by whom. null when nobody suggested one.",
+      "additionalProperties": false,
+      "required": [
+        "choice",
+        "score",
+        "at"
+      ],
+      "properties": {
+        "choice": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "bug",
+            "task",
+            "epic",
+            "refactor",
+            "review"
+          ],
+          "description": "The suggested mode. The run's own `mode` may differ: a person decides."
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "model",
+            "person"
+          ],
+          "description": "Who produced it. `model` is a suggestion, never an approval."
+        },
+        "route": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "model"
+          ],
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            }
+          }
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
     }
   }
 }

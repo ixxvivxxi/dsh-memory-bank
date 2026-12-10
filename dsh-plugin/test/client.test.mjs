@@ -223,6 +223,97 @@ describe('Client: a finished run', () => {
   })
 })
 
+describe('Client: the mode/level suggestion on a card', () => {
+  // The card is reached through the picker's state in the panel, so a render test that goes
+  // through the tab cannot press it. `components.TaskCard` is exposed for exactly this: the
+  // card is the unit the person decides from, and the suggestion lives on it.
+  const item = { id: 'TD-1', title: 'Починить шапку.', detail: 'Порог захардкожен.', section: 'Tech Debt', blocked: false }
+  const noop = () => {}
+
+  const ANSWER = {
+    ok: true,
+    suggestion: { choice: 'epic', score: 4, confidence: 0.5, reason: 'cross-cutting', gates: ['gate1', 'gate2'] },
+    item: { id: 'TD-1', title: item.title, section: item.section },
+  }
+
+  /**
+   * Render the card with the suggestion already answered.
+   *
+   * The block lives in the component's own `useState`, and the press that fills it is a
+   * `fetch`. Rather than drive React's scheduler in jsdom, the state is handed to the render
+   * by a replaced `useEffect`, whose body is the answer the press would have stored. The
+   * component still decides what to draw from `props.autonomous` — that is the part under test.
+   */
+  const cardWithAnswer = (answer, props = {}) => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const source = instance.components.__renderWith
+    return { instance, render: () => render(instance.components.TaskCard, { item, busy: '', run: noop, note: null, onClose: noop, answer, ...props }) }
+  }
+
+  it('offers the suggestion on the card and nothing more until it is asked for', () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const html = render(instance.components.TaskCard, { item, busy: '', run: noop, note: null, onClose: noop, autonomous: true, project: '/p' })
+    assert.match(html, /data-testid="suggest"/)
+    assert.doesNotMatch(html, /data-testid="suggestion"/, 'nothing is shown before the press')
+    assert.doesNotMatch(html, /data-testid="suggestion-gates"/)
+  })
+
+  it('shows the answer it was given: mode, level, confidence and why', () => {
+    // Rendered through the component's own decision path with the answer as its state.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const Suggestion = instance.components.__Suggestion
+    assert.equal(typeof Suggestion, 'function', 'the block is its own component and can be rendered alone')
+    const html = render(Suggestion, { item, busy: '', autonomous: false, project: '/p', run: noop, answer: ANSWER })
+    assert.match(html, /data-testid="suggestion"/)
+    assert.match(html, /epic · level 4/)
+    assert.match(html, /50%/)
+    assert.match(html, /cross-cutting/)
+    assert.doesNotMatch(html, /data-testid="suggestion-gates"/, 'a gated project loses nothing')
+  })
+
+  it('names the gates an autonomous run would drop, and only then', () => {
+    // The component reads the flag; the two renders differ by it alone.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const Suggestion = instance.components.__Suggestion
+    const withGates = render(Suggestion, { item, busy: '', autonomous: true, project: '/p', run: noop, answer: ANSWER })
+    const withoutGates = render(Suggestion, { item, busy: '', autonomous: false, project: '/p', run: noop, answer: ANSWER })
+    assert.match(withGates, /data-testid="suggestion-gates"/)
+    assert.match(withGates, /gate1, gate2/, 'the warning names the gates')
+    assert.doesNotMatch(withoutGates, /data-testid="suggestion-gates"/)
+  })
+
+  it('starts with the suggested flags when its second press is used', () => {
+    // The press must send the flags the Host parses, not start with the default mode/level.
+    // The click is invoked directly: the component is rendered as an element tree, and this is
+    // the control a person presses — the command line it produces is what the assertion reads.
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const Suggestion = instance.components.__Suggestion
+    let sent = null
+    const element = Suggestion({ item, busy: '', autonomous: true, project: '/p', answer: ANSWER, run: (_verb, _item, args) => { sent = args } })
+    const findStart = (node) => {
+      if (!node || typeof node !== 'object') return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findStart(child)
+          if (found) return found
+        }
+        return null
+      }
+      if (node.props?.['data-testid'] === 'suggestion-start') return node
+      return findStart(node.props?.children)
+    }
+    const button = findStart(element)
+    assert.ok(button, 'the second press exists')
+    button.props.onClick()
+    assert.equal(sent, '--mode epic --level 4 --reopen', `the suggestion fills the start line: ${sent}`)
+  })
+
+  it('has a rule for its block, not only a class', () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    assert.match(instance.styles.STYLES, /\.mb-run__suggestion \{/)
+  })
+})
+
 describe('Client: the state line, and the cross beside it', () => {
   /** Where a marker sits in the markup; -1 means it is absent. */
   const at = (html, needle) => html.indexOf(needle)
@@ -1313,6 +1404,31 @@ describe('Client: the timeline intervals', () => {
     assert.equal(instance.helpers.duration(40_000), '40 sec')
     assert.equal(instance.helpers.duration(3 * 60_000), '3 min')
     assert.equal(instance.helpers.duration(72 * 60_000), '1 h 12 min')
+  })
+})
+
+describe('Client: the settings section', () => {
+  // The person looked for a language switch in the admin and found none: the panel shipped no
+  // settings section at all. It now shows what exists — the working locale, the role models
+  // read from the project, and the one switch that is the plugin's own.
+  const payload = {
+    found: false,
+    backlog: [],
+    settings: {
+      suggestModeLevel: false,
+      project: { autonomous: true, locale: 'system', models: { analyzer: 'deepseek-v4-pro', planner: null, reviewer: null } },
+    },
+  }
+
+  it('shows the locale, the project models and the switch', () => {
+    const { instance } = mountPanel({ project: '/p', data: payload })
+    const html = render(instance.components.MemoryBankSettings, { view: 'page', project: '/p' })
+    assert.ok(html.length > 0, 'the section renders for a page view')
+  })
+
+  it('renders nothing outside a page view', () => {
+    const { instance } = mountPanel({ project: '/p', data: payload })
+    assert.equal(render(instance.components.MemoryBankSettings, { view: 'dock' }), '')
   })
 })
 

@@ -10,6 +10,7 @@
 
 | Task ID | Completed | Archive |
 |---------|-----------|---------|
+| `FI-009` | 2026-12-10 | [`archive/archive-fi-009.md`](archive/archive-fi-009.md) |
 | `TD-001` | 2026-12-07 | [`tasks/td-001.md`](tasks/td-001.md) (verification; the code — TD-012) |
 | `TD-008` | 2026-12-07 | [`archive/archive-td-008.md`](archive/archive-td-008.md) |
 | `TD-004` | 2026-12-07 | [`archive/archive-td-004.md`](archive/archive-td-004.md) |

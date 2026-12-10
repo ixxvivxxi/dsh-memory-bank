@@ -28,6 +28,21 @@ the panel cannot diverge on which stage the task is at.
   ask again: `start TD-7 --mode quick --level 1`. Without flags the start is still `task`/`2`
   (a substantive task with a plan and acceptance), but the mode can be lowered right from the start line —
   an edit that changes only the view does not pay two gates.
+- **A mode/level suggestion, off by default.** With `suggestModeLevel` on, a selected backlog item
+  has "Suggest the mode and level" (RU: «Подсказать режим и уровень»). The Host asks the conversation's
+  model — one JSON answer with `choice`, `score`, `confidence` and a one-line `reason` — and the card
+  shows it together with the confidence and the gates that mode carries. Nothing is applied by that
+  answer: "Start with these" is a second, separate press, and it sends `--mode … --level …`.
+  While the switch is off the model is never called (a test counts the calls). The modes and gates in
+  the prompt are read from `schemas/routes.json`, never restated. `provider`/`model` in the plugin config
+  override the route; empty means the conversation's own model.
+  **The suggestion says what it cannot do.** With `autonomous: yes` the runner drops every gate from the
+  route, so a suggested `epic` starts exactly like `task`; the card names the gates that would be lost
+  instead of hiding the difference, and it never adds `--autonomous` on its own.
+  From the command line the answer is carried, not invented: `mb-run.py start … --suggest
+  --from-suggestion <file>` writes it into the run, and an explicit `--mode`/`--level` still wins.
+  Without an answer `--suggest` refuses and names the way to get one — the runner has no route to a
+  provider, and a second client would mean a second copy of the credentials.
 - **The chat name when a task starts.** The start button creates the run and renames the chat per the
   VAN format, step 0.0: `<ID> <short description>` when starting by a single ID (`start TD-7`), and just the
   description when starting with free text (`start fix invoice sorting`). The `--mode` and

@@ -112,3 +112,13 @@
   `--remote-debugging-port` gives `document`, `fetch` and the page's console; find the button by its text,
   check `getBoundingClientRect()` and press `element.click()` — that is the user's behaviour,
   not a guess from pixels.
+- **An optional service is read with `get()`, never added to `inject`.** A bundle cannot import
+  `@deepseek-ai/dsh-llm` by name, so the stream text is collected from `text-delta` chunks by hand — as
+  `wake()` already builds a message by hand. `llm` in `inject` would keep the plugin pending on a Host
+  without one.
+- **A flag the caller always sends hides the callee's precedence rule.** The Host sent
+  `--mode`/`--level` on every start, so "an explicit flag wins" silently overrode the suggestion the card
+  had shown. Send a flag only when the person named it.
+- **Panel component tests substitute `useState`, so a press cannot be reached through them.** Calling the
+  component directly checks the command line it produces, but not that the button appears: that half
+  needs the live DOM.

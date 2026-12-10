@@ -617,6 +617,87 @@ class PipelineIntegrityTests(unittest.TestCase):
         self.assertEqual(self.run.state()["stage"], "checks")
 
 
+class SuggestionTests(unittest.TestCase):
+    """`--suggest`: the runner reads the panel's answer and never invents one.
+
+    The model is called only inside DSH, so every case here is about the contract with that
+    answer: it is applied when present, an explicit flag still wins, and its absence is a
+    refusal that names the way to get one.
+    """
+
+    def project(self) -> tuple[Run, Path]:
+        run = Run.__new__(Run)
+        run.tmp = tempfile.TemporaryDirectory()
+        run.project = Path(run.tmp.name)
+        (run.project / "memory-bank").mkdir()
+        return run, run.project
+
+    def answer(self, path: Path, **suggestion) -> Path:
+        payload = {"ok": True, "suggestion": {"choice": "bug", "score": 3, "confidence": 0.6,
+                                              "reason": "a defect", "route": {"provider": "p", "model": "m"},
+                                              **suggestion}}
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def test_a_suggestion_supplies_the_mode_and_is_written_into_the_run(self):
+        run, project = self.project()
+        self.addCleanup(run.tmp.cleanup)
+        file = self.answer(project / "suggestion.json")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "start", str(project), "--title", "T",
+             "--suggest", "--from-suggestion", str(file)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        state = json.loads((project / "memory-bank" / ".run" / "t.json").read_text())
+        self.assertEqual((state["mode"], state["level"]), ("bug", 3), "the answer is what the run is")
+        self.assertEqual(state["suggestion"]["choice"], "bug")
+        self.assertEqual(state["suggestion"]["source"], "model", "a suggestion is never shown as a decision")
+
+    def test_an_explicit_flag_wins_over_the_suggestion(self):
+        run, project = self.project()
+        self.addCleanup(run.tmp.cleanup)
+        file = self.answer(project / "suggestion.json")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "start", str(project), "--title", "T", "--suggest",
+             "--from-suggestion", str(file), "--mode", "task", "--level", "4"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        state = json.loads((project / "memory-bank" / ".run" / "t.json").read_text())
+        self.assertEqual((state["mode"], state["level"]), ("task", 4), "the person is not overruled")
+        self.assertEqual(state["suggestion"]["choice"], "bug", "the answer is still recorded")
+
+    def test_suggest_without_an_answer_is_refused_in_words_that_help(self):
+        run, project = self.project()
+        self.addCleanup(run.tmp.cleanup)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "start", str(project), "--title", "T", "--suggest"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1, "a missing answer is a refusal, not a default")
+        self.assertIn("--mode/--level", result.stderr, "the message names the way out")
+        self.assertFalse(list((project / "memory-bank" / ".run").glob("*.json")), "nothing was started")
+
+    def test_an_unusable_answer_is_refused_rather_than_guessed(self):
+        run, project = self.project()
+        self.addCleanup(run.tmp.cleanup)
+        for payload, expected in (
+            ({"suggestion": {"choice": "super", "score": 2}}, "expected one of"),
+            ({"suggestion": {"choice": "bug", "score": 9}}, "expected 1-4"),
+            ({"suggestion": {"choice": "bug", "score": 2, "confidence": 1.5}}, "between 0 and 1"),
+        ):
+            file = project / "bad.json"
+            file.write_text(json.dumps(payload), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "start", str(project), "--title", "T", "--suggest",
+                 "--from-suggestion", str(file)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, f"{payload} was accepted")
+            self.assertIn(expected, result.stderr)
+
+
 class QuickModeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.run = Run(mode="quick", level=1)

@@ -254,6 +254,18 @@ def fallback_check(kind: str, payload: Any) -> list[str]:
         for key in ("version", "id", "project", "mode", "level", "status", "stage", "attempts"):
             if key not in payload:
                 errors.append(f"{key}: required")
+        # The suggestion is optional, but a present one is held to the same rule as the schema:
+        # a mode outside the routes or a level outside 1-4 would route a run nowhere.
+        suggestion = payload.get("suggestion")
+        if suggestion is not None:
+            if not isinstance(suggestion, dict):
+                errors.append("suggestion: expected an object or null")
+            else:
+                if suggestion.get("choice") not in MODES:
+                    errors.append(f"suggestion.choice: {suggestion.get('choice')!r} not allowed")
+                score = suggestion.get("score")
+                if not isinstance(score, int) or not 1 <= score <= 4:
+                    errors.append(f"suggestion.score: {score!r} not in 1-4")
     return errors
 
 
@@ -275,6 +287,48 @@ def slugify(title: str) -> str:
         # tasks still get two different runs instead of sharing one.
         slug = f"run-{hashlib.sha1(title.encode('utf-8')).hexdigest()[:8]}"
     return slug or "run"
+
+
+def load_suggestion(path: str | None) -> dict[str, Any] | None:
+    """Read the answer the panel wrote, or refuse in words the caller can act on.
+
+    The suggestion is produced by the model inside DSH — this runner has no route to a provider
+    and must not invent one: a second client would need a second copy of the credentials. So a
+    missing answer is a refusal that names the way to get one, never a silent default.
+    """
+    if not path:
+        return None
+    file = Path(path)
+    try:
+        payload = json.loads(file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise Refused(
+            f"no suggestion file at {file}. The suggestion is produced in the Memory Bank panel "
+            "(it needs the harness model); pass --mode/--level instead, or start the task from the panel."
+        ) from None
+    except (OSError, json.JSONDecodeError) as error:
+        raise Refused(f"the suggestion file {file} is unreadable: {error}") from None
+    suggestion = payload.get("suggestion", payload) if isinstance(payload, dict) else None
+    if not isinstance(suggestion, dict):
+        raise Refused(f"the suggestion file {file} holds no suggestion object")
+    choice = suggestion.get("choice")
+    score = suggestion.get("score")
+    if choice not in MODES:
+        raise Refused(f"the suggestion names mode {choice!r}; expected one of {', '.join(MODES)}")
+    if not isinstance(score, int) or score < 1 or score > 4:
+        raise Refused(f"the suggestion names level {score!r}; expected 1-4")
+    confidence = suggestion.get("confidence")
+    if confidence is not None and not (isinstance(confidence, (int, float)) and 0 <= confidence <= 1):
+        raise Refused(f"the suggestion confidence {confidence!r} is not between 0 and 1")
+    return {
+        "choice": choice,
+        "score": score,
+        "confidence": confidence,
+        "reason": suggestion.get("reason"),
+        "source": "model",
+        "route": suggestion.get("route") if isinstance(suggestion.get("route"), dict) else None,
+        "at": now(),
+    }
 
 
 def cmd_start(project: Path, args: argparse.Namespace) -> int:
@@ -307,8 +361,28 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
         kept = next_free(run_dir(project), slug)
         existing.rename(kept)
         print(f"kept the previous {slug!r} run as {kept.name}")
+    # `--suggest`: the mode and the level come from the panel's model answer, which is written
+    # into the run. An explicit `--mode`/`--level` still wins — the suggestion is offered, and a
+    # person who says otherwise is not overruled by a guess.
+    suggestion = load_suggestion(getattr(args, "from_suggestion", None))
+    if getattr(args, "suggest", False) and suggestion is None:
+        raise Refused(
+            "no suggestion to use: --suggest needs the answer the panel wrote (--from-suggestion <file>). "
+            "The model is called only inside DSH; turn the suggestion on in the Memory Bank settings "
+            "and ask for it in the panel, or pass --mode/--level."
+        )
+    mode = suggestion["choice"] if suggestion else args.mode
+    level = suggestion["score"] if suggestion else args.level
+    if suggestion:
+        if getattr(args, "mode", None) is not None:
+            mode = args.mode
+        if getattr(args, "level", None) is not None:
+            level = args.level
+    # Neither a flag nor a suggestion: the documented default for an unspecified task.
+    mode = mode or "task"
+    level = level if level is not None else 2
     path = run_dir(project) / f"{slug}.json"
-    order = MODES[args.mode]
+    order = MODES[mode]
     stage = order[0]
     stamp = now()
     run = {
@@ -319,8 +393,9 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
         # What was actually asked: a title is shortened for a list, the request is what the
         # agent has to read when the chat it was started from is not the one it runs in.
         "request": getattr(args, "request", None) or args.title or slug,
-        "mode": args.mode,
-        "level": args.level,
+        "mode": mode,
+        "level": level,
+        "suggestion": suggestion,
         "autonomous": bool(getattr(args, "autonomous", False)),
         "status": "running",
         "stage": stage,
@@ -338,6 +413,8 @@ def cmd_start(project: Path, args: argparse.Namespace) -> int:
         raise Refused("run state violates schemas/run.schema.json:\n  " + "\n  ".join(errors))
     save(path, run)
     print(f"started {slug}: {' → '.join(order)}")
+    if suggestion:
+        print(f"  from a suggestion: {suggestion['choice']}, level {suggestion['score']}")
     print(f"stage: {stage}   status: running   state: {path}")
     return 0
 
@@ -746,8 +823,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("start", help="begin a run for a project")
     p.add_argument("project", type=project_arg)
     p.add_argument("--title", required=True)
-    p.add_argument("--mode", choices=sorted(MODES), default="task")
-    p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=2)
+    # Unset stays None so a suggestion can supply the answer; the old defaults of task/2 are
+    # applied below when neither a flag nor a suggestion names one.
+    p.add_argument("--mode", choices=sorted(MODES), default=None)
+    p.add_argument("--level", type=int, choices=[1, 2, 3, 4], default=None)
+    p.add_argument("--suggest", action="store_true",
+                   help="take the mode and level from the suggestion the panel wrote (see --from-suggestion)")
+    p.add_argument("--from-suggestion", dest="from_suggestion", default=None,
+                   help="path of the JSON answer the Memory Bank panel produced for this task")
     p.add_argument("--id")
     p.add_argument("--request", default=None,
                    help="the task as the person wrote it; defaults to --title")

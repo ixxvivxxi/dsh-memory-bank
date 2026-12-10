@@ -5,7 +5,23 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
+
 ## Feature Ideas
+
+- **FI-010** — Show where a run's mode came from. The run file can record a `suggestion`, and the
+  runner already writes it for `--suggest`, but `describe()` never surfaces it and `cmd_status` never
+  prints it; a run started from the panel card sends only `--mode`/`--level`, so its `suggestion` is
+  `null`. Consequence: the plan's point "`status` shows where it came from" is only half true. Surface
+  it in `describe()` and in `status`, and let the card's press carry the answer.
+  _Found by review round 1 of FI-009 · 2026-12-10_
+  _Candidate command: `/mb-van FI-010`_
+
+- **FI-011** — Cover the suggestion timeout, and align `fallback_check` with the schema. The timeout has
+  its own code (`MB_SUGGESTION_TIMEOUT`) and no test — five of the six failure cases are covered and this
+  is the sixth. Separately, `fallback_check` validates `choice` and `score` but not the `confidence`
+  range, so a Host without `jsonschema` is slightly laxer than the schema path.
+  _Found by review round 1 of FI-009 · 2026-12-10_
+  _Candidate command: `/mb-van FI-011`_
 
 - **FI-008** — A `mode`/`level` suggestion through `decision-model` when a run starts. Today the mode and
   level are chosen by the person with the `--mode` / `--level` flags, and without them VAN takes `task`/`2`; the README
@@ -22,6 +38,16 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **FI-009** — Suggest `mode`/`level` through `ctx.llm` at run start. *(Was filed under Tech Debt;
+  it is a feature and is closed here as one.)* The panel asks the conversation's model through
+  `ctx.llm.prepareCall` → `stream`, shows `choice` (quick|bug|task|epic|refactor|review), `score` (1-4),
+  `confidence` and a one-line reason, and starts the run only on a second, separate press. The modes and
+  gates in the prompt are read from `schemas/routes.json`. `mb-run.py start --suggest --from-suggestion`
+  reads the answer into the run file; an explicit `--mode`/`--level` still wins. **Off by default**: a
+  test counts the calls and proves the model is untouched while the switch is off.
+  _Split from FI-008 · 2026-12-09 · Closed 2026-12-10 (run `fi-009`)_
+  _Review round 1: approved, 0 blocking, 6 notes. Follow-ups filed as FI-010 and FI-011._
 
 - **TD-013** — Panel polling (the `useRun` effect, deciding by the fingerprint) is **not covered by a test**. The decision
   logic was moved into `tickAction` and checked, but the effect itself — was not: five attempts to run a real

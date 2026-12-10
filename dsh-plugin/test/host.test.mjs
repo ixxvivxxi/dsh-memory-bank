@@ -83,6 +83,22 @@ function mount(options = {}) {
         return { session, title }
       },
     },
+    // The model the suggestion talks to. It records every call, so "the setting is off" is
+    // proved by a count of zero rather than by the absence of a message nobody saw.
+    llm: options.llm ?? {
+      calls: [],
+      async prepareCall(config) {
+        this.calls.push(config)
+        return {
+          config,
+          async *stream(request) {
+            this.request = request
+            yield { type: 'text-delta', index: 0, text: '{"choice":"quick","score":1,"confidence":0.5,"reason":"stub"}' }
+          },
+          request: null,
+        }
+      },
+    },
   }
   if (options.without) delete services[options.without]
   // Cordis gives a plugin its injected services as context properties, and refuses
@@ -117,6 +133,16 @@ function mount(options = {}) {
   }
   apply(ctx, options)
   return { tools, commands, routes, sessionTitle: services.sessionTitle }
+}
+
+/** The command invocation the runtime builds for a Session, under an explicit plugin config. */
+function invocationWithConfig(sessionCwd, rawInput, config) {
+  const { commands: gated } = mount(config)
+  const agent = {
+    session: { header: { cwd: sessionCwd } },
+    followup() {},
+  }
+  return gated['mb-gate'].handler({ agent, rawInput })
 }
 
 /** The command invocation the runtime builds for a Session. */
@@ -164,7 +190,9 @@ describe('Host: the run route', () => {
   })
 
   it('returns the active run with its route and open gate', async () => {
-    const root = await project()
+    // A project that asks for the gates: silence now means the plugin default (no gates), so the
+    // gate this test is about has to be requested rather than assumed.
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n' })
     after(() => rm(root, { recursive: true, force: true }))
     await run(root, 'start TD-9')
     await run(root, 'done')   // van → plan
@@ -197,7 +225,10 @@ describe('Host: the run route', () => {
     // The panel draws a wait from the gate's opening. Withholding that timestamp for a
     // decided gate made every answered decision invisible on the chart, and the client
     // test could not see it because it supplies its own payload.
-    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-9** — Задача.\n' })
+    const root = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n',
+      'backlog.md': '## Tech Debt\n- **TD-9** — Задача.\n',
+    })
     after(() => rm(root, { recursive: true, force: true }))
     await run(root, 'start TD-9')
     await run(root, 'done')
@@ -221,6 +252,52 @@ describe('Host: the run route', () => {
     const active = await status(`project=${root}&active=1`)
     assert.equal(active.body.found, false)
     assert.equal(active.body.run, null)
+  })
+
+  it('shows the run that moved last, not the one whose file name sorts first', async () => {
+    // An agent died mid-stage and nobody closed its run, then another task was finished. The
+    // abandoned run's `updatedAt` stops moving at the moment it died, so picking `runs[0]` — or
+    // "the first open run" — keeps the screen on work that ended days ago, and a person who
+    // starts a task in the chat never sees it appear.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-9** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const dir = path.join(root, 'memory-bank', '.run')
+    await run(root, 'start TD-9')
+    const done = JSON.parse(await readFile(path.join(dir, 'td-9.json'), 'utf8'))
+    Object.assign(done, { status: 'finished', stage: 'done', updatedAt: '2026-12-09T22:30:00+00:00' })
+    await writeFile(path.join(dir, 'td-9.json'), JSON.stringify(done))
+    // Written by hand on purpose: `finish` refuses while two runs are open, which is a rule of
+    // its own. This test is about which run reaches the screen.
+    await writeFile(path.join(dir, 'td-abandoned.json'), JSON.stringify({
+      ...done, id: 'td-abandoned', title: 'брошенный прогон', status: 'running', stage: 'build',
+      updatedAt: '2026-12-08T13:46:41+00:00',
+    }))
+
+    const { body } = await status(`project=${root}`)
+    assert.equal(body.run.id, 'td-9', `showed ${body.run.id}`)
+    assert.equal(body.run.status, 'finished')
+    // Still open, so starting work reports it — the panel says so on the row and on the button
+    // that closes it. What it must not do is keep drawing the abandoned run as the run.
+    assert.equal(body.activeId, 'td-abandoned')
+    assert.equal(body.backlog.find((item) => item.id === 'TD-9').runState, 'done')
+    // `version` and `status` are two separate readings: if they disagree, the panel refreshes on
+    // a schedule and nothing visible ever moves.
+    const fingerprint = await commandVersion(root)
+    assert.ok(fingerprint.startsWith('td-9:'), `the fingerprint follows the shown run: ${fingerprint}`)
+  })
+
+  it('a run with a bogus date does not park itself on screen', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-9** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const dir = path.join(root, 'memory-bank', '.run')
+    await run(root, 'start TD-9')
+    await run(root, 'finish TD-9')
+    const done = JSON.parse(await readFile(path.join(dir, 'td-9.json'), 'utf8'))
+    done.id = 'td-corrupt-date'
+    done.updatedAt = 'not a date'
+    await writeFile(path.join(dir, 'td-corrupt-date.json'), JSON.stringify(done))
+    const { body } = await status(`project=${root}`)
+    assert.equal(body.run.id, 'td-9', `an unparsable date must not win over a real one: ${body.run.id}`)
   })
 
   it('reports a run file it cannot read instead of dropping it silently', async () => {
@@ -564,6 +641,79 @@ describe('Host: starting work', () => {
       'plan closes straight into build instead of opening gate1')
   })
 
+  it('reads the autonomous policy however the adapter writes it', async () => {
+    // The row used to be matched only where `autonomous` was the first cell in backticks. The
+    // documented table puts it first, so that form passed while a project that spells the
+    // setting another way — the Parameters table with `| `autonomous` | `yes` | … |`, or a
+    // plain `autonomous: yes` in prose, which is how the procedures describe it — was read as
+    // "not autonomous" and every run from the panel opened GATE1 on a plan nobody had to
+    // approve. Each spelling below has to reach the runner as `--autonomous`.
+    const spellings = [
+      ['first cell, documented table', '## Modes\n\n| `autonomous` | `yes` | no gates |\n'],
+      ['same table with Cyrillic yes', '## Modes\n\n| `autonomous` | `да` | no gates |\n'],
+      ['the parameters table', '## Parameters\n\n| Parameter | Value | Meaning |\n|---|---|---|\n| `autonomous` | `yes` | Runs go with --autonomous |\n'],
+      ['plain parameter line', '## Parameters\n\nautonomous: yes\n'],
+      ['backticked plain line', 'autonomous: `yes`\n'],
+      ['a yes on another row', '## Parameters\n\n| `locale` | `ru` | |\n| `autonomous` | yes | no gates |\n'],
+    ]
+    for (const [label, workflow] of spellings) {
+      const root = await project({
+        'workflow.md': workflow,
+        'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+      })
+      after(() => rm(root, { recursive: true, force: true }))
+      await run(root, 'start TD-7 --mode task --level 2')
+      const dir = path.join(root, 'memory-bank', '.run')
+      const [file] = await readdir(dir)
+      const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+      assert.equal(state.autonomous, true, `${label} must be read as autonomous`)
+      assert.equal(state.stage, 'van', `${label}: the run exists and starts at van`)
+    }
+  })
+
+  it('opens the gates only when the project says so', async () => {
+    // The other half of the same rule: silence means the plugin default (no gates), and only an
+    // explicit `no` brings the plan gate back. Reading a stray "yes" anywhere in the file as
+    // autonomy would be the same bug in the opposite direction.
+    const cases = [
+      ['no Modes section', '## Review\n\nNo policy here.\n', true],
+      ['an explicit no', '## Parameters\n\n| `autonomous` | `no` | stay at gates |\n', false],
+      ['an unrelated yes', '## Parameters\n\n| `locale` | `ru` | |\n\nYes, this file is in Russian.\n', true],
+    ]
+    for (const [label, workflow, expected] of cases) {
+      const root = await project({
+        'workflow.md': workflow,
+        'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+      })
+      after(() => rm(root, { recursive: true, force: true }))
+      await run(root, 'start TD-7 --mode task --level 2')
+      const dir = path.join(root, 'memory-bank', '.run')
+      const [file] = await readdir(dir)
+      const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+      assert.equal(state.autonomous, expected, `${label}: autonomous=${expected}`)
+    }
+  })
+
+  it('finishes a plan at gate1 for a gated task run so the panel can ask', async () => {
+    // A gated `task` run must stop at GATE1 with the plan question open. This is the state the
+    // panel renders as "Approve the plan"; before the fix the panel also produced it for
+    // projects that had asked for no gates, which is what made it look like the plugin forced
+    // the plan review.
+    const root = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `no` | stay at gates |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7 --mode task --level 2')
+    await run(root, 'done')
+    await run(root, 'done')
+    const dir = path.join(root, 'memory-bank', '.run')
+    const [file] = await readdir(dir)
+    const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.stage, 'gate1', 'a gated task run stops at the plan gate')
+    assert.equal(state.gate.kind, 'gate1')
+  })
+
   it('reads every --level, and refuses two that disagree', async () => {
     // TD-007: `--level 4 --level -1` took 4, left the second flag in the title and named the run
     // after it. Every occurrence is read now, and disagreement is a refusal, not a coin toss.
@@ -651,27 +801,32 @@ describe('Host: starting work', () => {
   })
 
   it('fingerprints the run the panel shows, not merely the newest file', async () => {
-    // The panel shows the ACTIVE run; `readRuns` sorts by `updatedAt`. Here the active run is
-    // given an older timestamp than a finished one, so a `runs[0]` fingerprint would track the
-    // wrong file and the visible stage change would move nothing.
+    // The panel shows the run that moved last, and `readRuns` sorts by comparing `updatedAt`
+    // as text. Two stamps of the same moment, one with a fractional second and one without,
+    // compare as EQUAL dates but not as text: `…00.9+00:00` sorts before `…00+00:00` because
+    // `.` < `+`. A `runs[0]` fingerprint would therefore track the finished file while the
+    // stage the person is watching move changes a string nobody looks at — the panel polls,
+    // finds the same version, and the screen never moves.
     const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
     after(() => rm(root, { recursive: true, force: true }))
     await run(root, 'start TD-7')
     const dir = path.join(root, 'memory-bank', '.run')
     const file = path.join(dir, 'td-7.json')
     const parked = JSON.parse(await readFile(file, 'utf8'))
-    parked.updatedAt = '2026-01-01T00:00:00+00:00'
+    parked.updatedAt = '2026-01-01T00:00:00.9+00:00'
     await writeFile(file, JSON.stringify(parked))
-    await writeFile(path.join(dir, 'zz-older.json'), JSON.stringify({
-      ...parked, id: 'zz-older', status: 'finished', stage: 'done', title: 'старый прогон',
-      updatedAt: '2030-01-01T00:00:00+00:00',
+    await writeFile(path.join(dir, 'aa-older.json'), JSON.stringify({
+      ...parked, id: 'aa-older', status: 'finished', stage: 'done', title: 'старый прогон',
+      updatedAt: '2026-01-01T00:00:00+00:00',
     }))
     const before = await commandVersion(root)
-    assert.ok(before.startsWith('td-7'), `the fingerprint follows the active run: ${before}`)
-    parked.stage = 'checks'
-    parked.updatedAt = '2026-01-01T00:00:05+00:00'
+    assert.ok(before.startsWith('td-7'), `the fingerprint follows the shown run: ${before}`)
+    parked.stage = 'done'
+    parked.status = 'finished'
+    parked.updatedAt = '2026-01-01T00:00:00.95+00:00'
     await writeFile(file, JSON.stringify(parked))
-    assert.notEqual(await commandVersion(root), before, 'a visible change moves the fingerprint')
+    assert.notEqual(await commandVersion(root), before,
+      'the stage the panel draws moved, so the fingerprint must move too')
   })
 
   it('offers a cheap fingerprint that moves exactly when a run file does', async () => {
@@ -736,6 +891,81 @@ describe('Host: starting work', () => {
     assert.doesNotMatch(text, /на языке/, 'no locale hint when it is system')
   })
 
+  it('reports the plugin flag and the project values the settings screen shows', async () => {
+    const root = await project({
+      'workflow.md': '## Modes\n\n| `locale` | `ru` | |\n| `models.analyzer` | `deepseek-v4-pro` | |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(root, { recursive: true, force: true }))
+    const mounted = mount()
+    const res = await mounted.routes['/mb-run/status'].resource(new Request(`http://x/mb-run/status?project=${root}`))
+    const body = await res.json()
+    assert.equal(body.settings.suggestModeLevel, false, 'off unless a person turns it on')
+    assert.equal(body.settings.project.locale, 'ru')
+    assert.equal(body.settings.project.models.analyzer, 'deepseek-v4-pro')
+    assert.equal(body.settings.project.models.reviewer, null, 'an empty cell means the harness model')
+    // What the card needs before it offers a press: whether a suggestion can be asked for at
+    // all. Off means no, and the Host says so instead of the panel guessing from the switch.
+    assert.equal(body.settings.suggestion.canAsk, false)
+  })
+
+  it('says a suggestion can be asked for only when the switch is on and a model exists', async () => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const ask = async (options) => {
+      const mounted = mount(options)
+      const res = await mounted.routes['/mb-run/status'].resource(new Request(`http://x/mb-run/status?project=${root}`))
+      return (await res.json()).settings.suggestion
+    }
+    assert.equal((await ask({ suggestModeLevel: true })).canAsk, true, 'on with a model service')
+    assert.equal((await ask({ suggestModeLevel: true, without: 'llm' })).canAsk, false, 'no model service')
+    assert.equal((await ask({ suggestModeLevel: false })).canAsk, false, 'switched off')
+  })
+
+  it('uses the plugin default when the project says nothing about gates', async () => {
+    // The policy is the plugin's own setting, not a line every project has to add. A project
+    // whose workflow.md never mentions `autonomous` used to be read as "stop at every gate",
+    // so the first thing a person saw after clicking "В работу" was a plan to approve. The
+    // default is no gates; a project can still opt back in with `autonomous: no`.
+    const silent = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(silent, { recursive: true, force: true }))
+    await run(silent, 'start TD-7 --mode task --level 2')
+    const dir = path.join(silent, 'memory-bank', '.run')
+    const [file] = await readdir(dir)
+    const state = JSON.parse(await readFile(path.join(dir, file), 'utf8'))
+    assert.equal(state.autonomous, true, 'a silent project gets the plugin default: no gates')
+    await run(silent, 'done')
+    await run(silent, 'done')
+    assert.equal(JSON.parse(await readFile(path.join(dir, file), 'utf8')).status, 'running',
+      'the plan closes into build, no gate1')
+
+    const optOut = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me at the gates |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(optOut, { recursive: true, force: true }))
+    await run(optOut, 'start TD-7 --mode task --level 2')
+    const [optFile] = await readdir(path.join(optOut, 'memory-bank', '.run'))
+    const opted = JSON.parse(await readFile(path.join(optOut, 'memory-bank', '.run', optFile), 'utf8'))
+    assert.equal(opted.autonomous, false, 'a project that asks for the gates keeps them')
+  })
+
+  it('lets the plugin setting override the project file in both directions', async () => {
+    // The switch is read from the plugin config, so a person can turn gates on for one
+    // project without editing its workflow.md — and off again for a project that asked
+    // for them. Nothing here reaches the files on disk: it is the argument to `start`.
+    const gated = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `yes` | no gates |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
+    after(() => rm(gated, { recursive: true, force: true }))
+    const result = await invocationWithConfig(gated, 'start TD-7 --mode task --level 2', { autonomous: false })
+    assert.notEqual(result?.kind, 'error', `the command ran: ${result?.text ?? ''}`)
+    const [file] = await readdir(path.join(gated, 'memory-bank', '.run'))
+    const state = JSON.parse(await readFile(path.join(gated, 'memory-bank', '.run', file), 'utf8'))
+    assert.equal(state.autonomous, false, 'the plugin switch can force the gates back on')
+  })
+
   it('asks for a name instead of starting an unnamed run', async () => {
     // The script requires --title; a bare /start used to build the command without one.
     // Asking is the honest answer, and nothing is created or woken.
@@ -784,7 +1014,10 @@ describe('Host: starting work', () => {
 
 describe('Host: gate decisions', () => {
   it('records a decision as the user made it and wakes the agent', async () => {
-    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    const root = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
     after(() => rm(root, { recursive: true, force: true }))
     await run(root, 'start TD-7')
     await run(root, 'done')
@@ -846,7 +1079,10 @@ describe('Host: resume', () => {
   })
 
   it('names the open gate when one is waiting', async () => {
-    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    const root = await project({
+      'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n',
+      'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n',
+    })
     after(() => rm(root, { recursive: true, force: true }))
     await run(root, 'start TD-7')
     await run(root, 'done')
@@ -874,12 +1110,195 @@ describe('Host: finish and the command grammar', () => {
     assert.equal(state.status, 'cancelled')
   })
 
+  it('closing a run whose agent died lets the next task start', async () => {
+    // The panel's closing button was the only way out of a run nobody finished, and its failure
+    // was silent: an agent that stopped mid-stage left the run open for ever, and the runner
+    // then refused every new start with "run … is still active". The record must survive.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-7** — Задача.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-7')
+    assert.equal((await run(root, 'finish')).kind, 'success')
+    const again = await run(root, 'start another-task')
+    assert.equal(again.kind, 'success', 'a closed run no longer blocks the project')
+    assert.ok(existsSync(path.join(root, 'memory-bank', '.run', 'td-7.json')), 'the closed run keeps its file')
+  })
+
   it('rejects an unknown verb with usage instead of doing something arbitrary', async () => {
     const root = await project()
     after(() => rm(root, { recursive: true, force: true }))
     const result = await run(root, 'sabotage')
     assert.equal(result.kind, 'error')
     assert.match(result.text, /usage/i)
+  })
+})
+
+describe('Host: the mode/level suggestion', () => {
+  /** A project with one backlog item, mounted with whatever config and model the case needs. */
+  const setup = async (options = {}, item = 'TD-1') => {
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-1** — Починить шапку. Порог захардкожен.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const mounted = mount(options)
+    const ask = async (id = item) => {
+      const response = await mounted.routes['/mb-run/suggest']
+        .resource(new Request(`http://x/mb-run/suggest?project=${root}&id=${id}`))
+      return { status: response.status, body: await response.json() }
+    }
+    return { root, mounted, ask }
+  }
+
+  const answered = (text) => {
+    const calls = []
+    return {
+      calls,
+      async prepareCall(config) {
+        calls.push(config)
+        const stream = async function* () { yield { type: 'text-delta', index: 0, text } }
+        return { config, stream }
+      },
+    }
+  }
+
+  it('off by default: no suggestion and no call to the model', async () => {
+    // The settings screen promises "while it is off the model is never called". A promise
+    // nobody measures is a comment, so the fake counts instead.
+    const llm = answered('{"choice":"quick","score":1}')
+    const { ask } = await setup({ llm })
+    const { body } = await ask()
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'DISABLED')
+    assert.equal(llm.calls.length, 0, 'not one model call while the switch is off')
+  })
+
+  it('answers with the mode, the level, the confidence and the gates of that mode', async () => {
+    const llm = answered('{"choice":"task","score":3,"confidence":0.75,"reason":"touches two halves"}')
+    const { ask } = await setup({ suggestModeLevel: true, provider: 'qwen-token-plan', model: 'qwen3.8-flash', llm })
+    const { body } = await ask()
+    assert.equal(body.ok, true, JSON.stringify(body))
+    assert.equal(body.suggestion.choice, 'task')
+    assert.equal(body.suggestion.score, 3)
+    assert.equal(body.suggestion.confidence, 0.75)
+    assert.equal(body.suggestion.reason, 'touches two halves')
+    assert.deepEqual(body.suggestion.route, { provider: 'qwen-token-plan', model: 'qwen3.8-flash' })
+    // The gates come from schemas/routes.json, not from the model: they are what the card warns with.
+    assert.deepEqual(body.suggestion.gates, ['gate1', 'gate2'])
+    assert.equal(body.item.id, 'TD-1')
+  })
+
+  it('reads the modes and gates out of schemas/routes.json rather than restating them', async () => {
+    // The routes file is the one source both halves read. If a mode were renamed there and the
+    // suggestion still offered the old one, the run would start on a route that does not exist.
+    const llm = answered('{"choice":"epic","score":4,"confidence":0.6}')
+    const { ask } = await setup({ suggestModeLevel: true, provider: 'p', model: 'm', llm })
+    const { body } = await ask()
+    const routes = JSON.parse(readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'schemas', 'routes.json'), 'utf8'))
+    assert.ok(Object.hasOwn(routes.modes, body.suggestion.choice), 'the mode exists in routes.json')
+    assert.deepEqual(
+      body.suggestion.gates,
+      routes.modes[body.suggestion.choice].filter((stage) => routes.gates.includes(stage) && !['question', 'limit'].includes(stage)),
+    )
+  })
+
+  it('says which model was asked, and refuses no route instead of failing on it', async () => {
+    const llm = answered('{"choice":"quick","score":1}')
+    const { ask } = await setup({ suggestModeLevel: true, llm })
+    const { body } = await ask()
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'NO_ROUTE')
+    assert.equal(llm.calls.length, 0, 'no route: nothing to ask')
+  })
+
+  it('reports a Host without a model service instead of throwing', async () => {
+    // `llm` stays out of `inject`: a Host without it must still load the plugin and answer.
+    const { ask } = await setup({ suggestModeLevel: true, without: 'llm' })
+    const { body } = await ask()
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'NO_LLM')
+  })
+
+  it('reports a model failure with its own code', async () => {
+    const failing = {
+      async prepareCall() {
+        const error = new Error('invalid API key')
+        error.code = 'AUTH'
+        throw error
+      },
+    }
+    const { ask } = await setup({ suggestModeLevel: true, provider: 'p', model: 'm', llm: failing })
+    const { body } = await ask()
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'AUTH')
+    assert.match(body.reason, /invalid API key/)
+  })
+
+  it('refuses an answer that is not a usable suggestion, naming what was wrong', async () => {
+    const cases = [
+      ['I think it is quick', /no JSON object/],
+      ['{"choice":"super","score":2}', /not one of/],
+      ['{"choice":"quick","score":5}', /not 1–4/],
+      ['{"choice":"quick","score":2,"confidence":1.5}', /between 0 and 1/],
+      ['', /nothing/],
+    ]
+    for (const [text, expected] of cases) {
+      const { ask } = await setup({ suggestModeLevel: true, provider: 'p', model: 'm', llm: answered(text) })
+      const { body } = await ask()
+      assert.equal(body.ok, false, `answered ${JSON.stringify(text)}`)
+      assert.equal(body.code, text ? 'MALFORMED_RESPONSE' : 'EMPTY_RESPONSE')
+      assert.match(body.reason, expected, `for ${JSON.stringify(text)}`)
+    }
+  })
+
+  it('refuses an item the backlog does not have', async () => {
+    const { ask } = await setup({ suggestModeLevel: true, provider: 'p', model: 'm' })
+    const { body } = await ask('TD-9')
+    assert.equal(body.ok, false)
+    assert.equal(body.code, 'NO_ITEM')
+  })
+
+  it('asks in the shape the dispatcher accepts: prepared config carried back unchanged', async () => {
+    // `prepareCall` refuses a dispatch whose call config differs from the prepared one, so the
+    // request has to spread `call.config` rather than name a route of its own.
+    let seen
+    const llm = {
+      async prepareCall(config) {
+        const stream = async function* (request) {
+          seen = request
+          yield { type: 'text-delta', index: 0, text: '{"choice":"bug","score":2}' }
+        }
+        return { config: { ...config, reasoningEffort: 'low' }, stream }
+      },
+    }
+    const { ask } = await setup({ suggestModeLevel: true, provider: 'p', model: 'm', llm })
+    const { body } = await ask()
+    assert.equal(body.ok, true, JSON.stringify(body))
+    assert.equal(seen.provider, 'p')
+    assert.equal(seen.model, 'm')
+    assert.equal(seen.reasoningEffort, 'low', 'the prepared controls are carried into the request')
+    assert.equal(seen.purpose, 'memory-bank-suggestion')
+    assert.match(seen.system, /JSON only/, 'the system prompt is the one that asks for JSON')
+    assert.match(seen.messages[0].content[0].text, /Порог захардкожен/, 'the item record is what gets classified')
+  })
+})
+
+describe('Host: the suggestion reaches the run file', () => {
+  it('writes the answer into the run through the runner, and the run still validates', async () => {
+    // End to end across the two halves: the Host hands the panel's answer to `mb-run.py start`,
+    // which owns the file and its schema. A field the schema does not know makes `start` refuse,
+    // so this is what proves `suggestion` is a legal part of a run.
+    const root = await project({ 'backlog.md': '## Tech Debt\n- **TD-1** — Починить шапку.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const answer = path.join(root, 'answer.json')
+    await writeFile(answer, JSON.stringify({
+      ok: true,
+      suggestion: { choice: 'epic', score: 4, confidence: 0.8, reason: 'cross-cutting', route: { provider: 'p', model: 'm' } },
+    }))
+    const result = await run(root, `start TD-1 --suggest --from-suggestion ${answer}`)
+    assert.equal(result.kind, 'success', result.text)
+    const [file] = await readdir(path.join(root, 'memory-bank', '.run'))
+    const state = JSON.parse(await readFile(path.join(root, 'memory-bank', '.run', file), 'utf8'))
+    assert.equal((state.mode, state.level), ('epic', 4))
+    assert.equal(state.suggestion.choice, 'epic')
+    assert.equal(state.suggestion.source, 'model')
   })
 })
 

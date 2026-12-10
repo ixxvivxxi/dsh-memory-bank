@@ -1,6 +1,8 @@
 # Context
 
-**Active task:** *(none)* — the pipeline runs on: the next item is taken from the backlog.
+**Active task:** *(none)* — Ready for the next task: use `/mb-van`.
+
+Carry into the next session: a run started from the panel keeps only what the start line carries — `--mode`/`--level` are sent when a person names them, and the model's answer is recorded only through `--suggest --from-suggestion`.
 
 ## What is important to know before starting
 
@@ -15,6 +17,11 @@
   try this path; still ask for permission.
 - `mb-run.py start`: the project is accepted before and after the subcommand, `--title` is required. The old form silently
   exited with code 0 without writing a run.
+- **The run on screen is the one that moved last, compared as a date** (`shownRun`, `index.js`). The card,
+  the backlog row states and the version fingerprint all use it — do not add a fourth pick. A closed run
+  does not block a start, and the panel has "Close the run" for a stage the agent abandoned.
+- **`autonomous: yes` removes every gate in the route** (`route()`, `mb-run.py:194`), so a run's mode is
+  the only thing that survives; anything named "epic" here runs the `task` stages minus gate1/gate2.
 - Foreign JSON in `memory-bank/.run/` breaks `status`/the panel entirely — write reviewer verdicts outside `.run/`
   (`TD-005`).
 - **The run filename is load-bearing now:** `start` refuses if the file is taken, and `--reopen` keeps
