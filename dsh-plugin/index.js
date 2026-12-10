@@ -1436,10 +1436,22 @@ export function apply(ctx, config = {}) {
             return { kind: 'error', text: 'The run state could not be read; reread the panel and try again.' }
           }
           const run = state && state.active
-          if (!run || !run.next) {
-            return { kind: 'error', text: 'This run has no next stage — it is finished, or a gate is already open.' }
+          // `status` reports no active run once it is closed, so a finished run and a project that
+          // never had one look alike here — and both are simply nothing to continue.
+          if (!run) {
+            return { kind: 'error', text: 'There is no run to continue: the run is finished, or this project has none.' }
           }
-          if (run.stage === 'done' || run.status === 'finished') {
+          // An undecided gate outranks everything else: `next` is already set while the gate is
+          // open, so without this check a typed command walks past a decision nobody made. The
+          // gate object outlives its answer, so the test is on `decision`, not on `gate`.
+          if (run.gate && !run.gate.decision) {
+            return {
+              kind: 'error',
+              text: `The ${run.gate.kind} gate is open and undecided — answer it in the panel before `
+                + 'continuing. A gate is the person\'s decision, not the agent\'s.',
+            }
+          }
+          if (run.stage === 'done' || run.status === 'finished' || !run.next) {
             return { kind: 'error', text: 'This run is finished; there is no stage to continue.' }
           }
           const prompt = GATE_KINDS.has(run.next)

@@ -64,9 +64,6 @@
 - **The panel can be rendered without a live DSH.** The components are exposed through `instance.components`, the CSS —
   through `instance.styles.STYLES`: static HTML in headless Chrome at the real panel's width answers
   layout questions in a minute (it found the three-line legend and the wrapping time).
-- **Saving a rule means repeating it.** Having decided "the mode follows the change, not the level", I fixed
-  one file; the old rule remained in `mb-autopilot` and `mb-build`, and only a search over the
-  authority carriers (route lists, step headings) found it, not a search for the word "rule".
 - **Do not run your own test on `start` while a run is active.** It will fail with "run is still active";
   take a snapshot of `memory-bank/.run/<id>.json`, run it in a copy of the project, restore — otherwise the test
   takes away the person's run. Once more, and the same way: `mb-run.py check` accepts only the `checks` stage.
@@ -133,11 +130,16 @@
   project recorded `reported` and none recorded `executed`. When a record separates a fact from a
   claim, every consumer must read the field that separates them — otherwise the distinction lives
   only in the JSON.
-- **Hiding a control is not a refusal.** The button hides with `!gate && run.next`, but the verb it
-  calls checks nothing, and `/mb-gate continue` with a gate open woke the agent to "carry on with the
-  build stage". The same command is reachable by typing it, by an older panel and by a second tab.
-  When an action must not happen in a state, the guard belongs where the action runs; hiding the
-  button is courtesy on top, never the guard itself.
-- **`next` is set while a gate is open.** `mb-run.py gate` writes the gate and leaves `next` as it
-  was, so "next exists" and "the run may proceed" are different facts — `stage: gate1, next: build`
-  is a real shape. Treating a non-null `next` as permission walks past an undecided gate.
+- **Hiding a control is not a refusal — and a guard needs a test on both sides.** The button hides
+  with `!gate && run.next`, but the verb it calls checked nothing, so `/mb-gate continue` woke the
+  agent past a gate that was open. A guard tested only on the refusal side can be turned into a
+  blanket refusal and still pass; the test for the state it *allows* is what keeps it honest (here:
+  a presence test for `gate` would refuse every run that ever opened one).
+- **A test can pass for the wrong reason when its setup silently fails.** `/mb-gate` has no `gate`
+  verb — opening a gate is an `mb_run` tool action — so `run(root, 'gate --kind question …')`
+  returned a usage error nothing asserted, and the test exercised a state it never created. Assert
+  the setup, or print the real state once; a single diagnostic found it after two wrong conclusions.
+- **`next` is not permission.** `mb-run.py gate` writes the gate and leaves `next` alone, and
+  `answer` leaves it stale too, so "next exists" and "the run may proceed" are different facts
+  (`stage: gate1, next: build` with a gate open is a real shape). Ask `gate && !decision`, never
+  `next`.

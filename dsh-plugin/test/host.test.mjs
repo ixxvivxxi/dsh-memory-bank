@@ -169,6 +169,10 @@ async function commandVersion(root) {
 const { commands, sessionTitle } = mount()
 const run = (cwd, input, extra) => invocation(cwd, input, extra).call()
 
+/** The runner itself, for state the /mb-gate command does not expose (opening a gate). */
+const runner = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'mb-run.py')
+const runScript = (cwd, ...argv) => execSync([process.env.PYTHON ?? 'python3', runner, ...argv, cwd].map((a) => JSON.stringify(a)).join(' '), { encoding: 'utf8' })
+
 describe('Host: the run route', () => {
   let routes
   before(() => { ({ routes } = mount()) })
@@ -243,6 +247,37 @@ describe('Host: the run route', () => {
     const prompt = call.woken[0].content[0].text
     assert.match(prompt, /gate1/)
     assert.match(prompt, /do not decide it yourself/)
+  })
+
+  it('refuses to continue while a gate is open, and wakes nothing', async () => {
+    // `next` is already set while a gate is open, so the run looks continuable. A gate nobody
+    // answered must stop the verb wherever it is reached from — the panel hides the button, but the
+    // command is also typed by hand and sent by an older panel.
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await run(root, 'done')   // van → plan
+    runScript(root, 'gate', '--kind', 'question', '--question', 'Which one?')
+    const call = invocation(root, 'continue')
+    const result = await call.call()
+    assert.equal(result.kind, 'error')
+    assert.match(result.text, /question gate is open and undecided/)
+    assert.equal(call.woken.length, 0, 'a gate nobody answered must not wake the agent')
+  })
+
+  it('continues once the gate has been answered', async () => {
+    // The gate object outlives its decision, so the guard must test `decision`, not the presence of
+    // `gate`; a presence test would refuse every run that had ever opened one.
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `autonomous` | `no` | ask me |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await run(root, 'start TD-9')
+    await run(root, 'done')   // van → plan
+    await run(root, 'done')   // plan → gate1
+    runScript(root, 'answer', '--choice', 'approve')
+    const call = invocation(root, 'continue')
+    const result = await call.call()
+    assert.equal(result.kind, 'success', result.text)
+    assert.equal(call.woken.length, 1)
   })
 
   it('refuses to continue a finished run', async () => {

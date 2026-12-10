@@ -5,22 +5,16 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
-- **TD-018** — The `/mb-gate continue` verb does not refuse while a gate is open. `mb-run.py gate`
-  writes the gate and leaves `next` as it was, so `status --json` reports `stage: gate1, next: build`
-  with an undecided gate — reproduced 2026-12-10. The panel hides the button (`!gate && run.next`),
-  but the verb checks nothing, so a typed `/mb-gate continue`, an older panel or a second tab wakes
-  the agent with "carry on with the build stage" past a gate nobody answered. Control is not lost
-  (`enter` still refuses while a gate is undecided), but the guard belongs in the verb, not only in
-  the button. Add the `state.active.gate && !state.active.gate.decision` refusal.
-  _Discovered: FI-012 review round 1 (reviewer note 1, reproduced) · 2026-12-10_
-  _Candidate command: `/mb-van TD-018`_
-
-- **TD-019** — The `continue` refusal message names two states it cannot tell apart:
-  "no next stage — it is finished, or a gate is already open" in `dsh-plugin/index.js`. It is false
-  for the gate case, where `next` *is* set; the two states need either separate checks or a message
-  that names whichever one actually applies.
-  _Discovered: FI-012 review round 1 (reviewer note 2) · 2026-12-10_
-  _Candidate command: `/mb-van TD-019`_
+- **TD-021** — `cmd_answer` leaves `next` stale after answering a `question` or `limit` gate, so the
+  run looks as if a gate is still ahead. Observed 2026-12-10: task mode, van done → plan, then
+  `mb-run.py gate --kind question`, then `answer --choice approve` gives
+  `stage: plan, next: gate1` with `gate.decision` set — and `continue` then wakes the agent with
+  "the next step is gate1. Open that gate and put the question to the person" for a gate already
+  answered. No decision is skipped (the guard only fires on an undecided gate), but the agent is
+  sent to re-open a question nobody is asking. Fix in the runner's `cmd_answer` arms for
+  `question`/`limit`: advance `next` past the stage it pointed at, the way `done` does.
+  _Discovered: TD-018 review round 1 (reviewer note 1, reproduced) · 2026-12-10_
+  _Candidate command: `/mb-van TD-021`_
 
 - **TD-020** — The "ask, not decide" host test does not assert `call.woken.length`. A regression where
   `wake` records nothing still fails the test, but through a `call.woken[0]` throw rather than a clear
@@ -84,6 +78,25 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **TD-019** — The `continue` refusal message named two states it could not tell apart ("no next
+  stage — it is finished, or a gate is already open"), and was false for the gate case, where `next`
+  is set. FIXED together with TD-018: the gate has its own refusal naming the gate kind, and the
+  remaining message claims only "finished" / "no run", which is what it can prove.
+  _Discovered: FI-012 review round 1 (reviewer note 2) · 2026-12-10_
+  _Closed 2026-12-10 (run `td-018`)._
+
+- **TD-018** — The `/mb-gate continue` verb did not refuse while a gate was open: `mb-run.py gate`
+  leaves `next` set, so `status --json` reports `stage: plan, next: gate1` with `decision: null`, and
+  a typed command, an older panel or a second tab woke the agent with "carry on with the build
+  stage" past a gate nobody answered. FIXED: the verb refuses with the runner's own condition
+  `gate && !decision`, placed before the `!run.next` check; TD-019 was folded in, so the "no next
+  stage" message no longer guesses at a gate and a closed run (`active: null`) says so. Evidence:
+  `scripts/test-all.sh` 185/185, recorded as `source: executed`; two mutations each killed by a
+  different test; reviewer approved with 0 blocking, 2 notes.
+  _Discovered: FI-012 review round 1 (reviewer note 1, reproduced) · 2026-12-10_
+  _Closed 2026-12-10 (run `td-018`). Note: TD-019 is covered by this change.
+  Follow-up filed as TD-021 (`cmd_answer` leaves `next` stale after a question/limit gate)._
 
 - **FI-012** — The panel could not start a stage: at a boundary it offered only `Resume stage`,
   `Reread`, `Capture screen`, so a person at `reflect` had to return to the chat to learn what to do.
