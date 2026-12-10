@@ -5,6 +5,19 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
+- **TD-022** — `mountPanel` in `dsh-plugin/test/client.test.mjs` destructures a `locale = 'en'`
+  option that nothing reads any more: it was replaced by the `dict` option during TD-017 and left
+  behind. Removing it leaves the suite at 100/100. Dead harness surface — one line to drop.
+  _Discovered: TD-017 review round 1 (reviewer note 1) · 2026-12-10_
+  _Candidate command: `/mb-van TD-022`_
+
+- **TD-023** — The checks verdict is only tested for the passing case. `runWithChecks` fixes
+  `checks.passed = true`, so renaming the failing key (`T('failedX')`) leaves the suite at 100/100 —
+  the "упали"/"failed" half of TD-017's success criterion has no coverage. A second case with
+  `checks.passed = false` closes it, in both locales.
+  _Discovered: TD-017 review round 1 (reviewer note 2) · 2026-12-10_
+  _Candidate command: `/mb-van TD-023`_
+
 - **TD-021** — `cmd_answer` leaves `next` stale after answering a `question` or `limit` gate, so the
   run looks as if a gate is still ahead. Observed 2026-12-10: task mode, van done → plan, then
   `mb-run.py gate --kind question`, then `answer --choice approve` gives
@@ -38,14 +51,6 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Discovered: TD-014 review round 1 (reviewer note 4) · 2026-12-10_
   _Candidate command: `/mb-van TD-016`_
 
-- **TD-017** — The panel hardcodes Russian in an otherwise translated interface.
-  `dsh-plugin/client.js:685` renders `run.checks.passed ? 'пройдены' : 'упали'` instead of
-  `T('passed')`/`T('failed')`, so an EN session shows `Checks | пройдены`. The dictionaries are
-  correct and unused (`en: 'passed'`, `ru: 'пройдены'`). Present at `HEAD:685` before TD-014 — a
-  regression from the localization task. Observed live through CDP on 2026-12-10.
-  _Discovered: TD-014 (live panel check) · 2026-12-10_
-  _Candidate command: `/mb-van TD-017`_
-
 ## Feature Ideas
 
 - **FI-010** — Show where a run's mode came from. The run file can record a `suggestion`, and the
@@ -78,6 +83,17 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **TD-017** — The panel hardcoded Russian in an otherwise translated interface:
+  `dsh-plugin/client.js:694` rendered the checks verdict from `'пройдены'`/`'упали'`, so an English
+  session read `Checks | пройдены`. FIXED: the verdict now uses the existing `T('passed')`/`T('failed')`
+  keys — no new dictionary entries — with two tests proving both languages, each falsified by its own
+  mutation. Why it survived is recorded: the panel falls back to `EN` when the host binds no
+  translator, and the harness bound none, so every rendering test ran in English while the literal was
+  Russian. A scan finds zero Cyrillic string literals outside the two dictionaries. Evidence:
+  `scripts/test-all.sh` 187/187, `source: executed`; reviewer approved, 0 blocking, 2 notes.
+  _Discovered: TD-014 (live panel check) · 2026-12-10_
+  _Closed 2026-12-10 (run `td-017`). Follow-ups filed as TD-022 and TD-023._
 
 - **TD-019** — The `continue` refusal message named two states it could not tell apart ("no next
   stage — it is finished, or a gate is already open"), and was false for the gate case, where `next`

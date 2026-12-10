@@ -2,9 +2,10 @@
 
 **Active task:** *(none)* — Ready for next task — use `/mb-van`.
 
-Carry into the next session: `/mb-gate continue` now refuses at an undecided gate using the
-runner's own condition (`gate && !decision`); `next` is not permission — it is stale at an open
-gate and after an answer, hence TD-021.
+Carry into the next session: the panel's translator falls back to `EN` when the host binds none, so
+a rendering test cannot see a hardcoded string unless the harness installs `locale.bind` (now
+available as the opt-in `dict` option of `mountPanel`); the failing verdict is still untested
+(TD-023).
 
 ## What is important to know before starting
 

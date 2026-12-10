@@ -19,9 +19,10 @@
 - **Backticks and `${` in a CSS template string break JS.** It shows up immediately as a `SyntaxError`, but only if
   the check is actually run. The rule had already been recorded — and I repeated the mistake anyway: a comment with
   `` `flex: 1` `` took down the whole bundle. Before editing `client.js`: `node --check dsh-plugin/client.js`.
-- **A mutation check is part of the test, not a luxury.** Two new guards in `mb-run.py` lived with a green
-  suite: delete one and 27/27 still pass. Delete every guard in a new branch and make sure the suite
-  fails.
+- **A mutation check is part of the test, not a luxury — and check both sides of a guard.** Two guards in
+  `mb-run.py` lived with a green suite: delete one and 27/27 still pass. Delete every guard in a new
+  branch and make sure the suite fails; then weaken it the other way (a real test into a blanket
+  refusal) and make sure a *different* test fails, or the guard may be honest on one side only.
 - **Fixed a bug — look for what was used to fix it.** Next to the guard "`--passed` contradicts `--exit-code`"
   there was, at the same time, a documented path that this same guard rejected: check the code and the procedures
   against each other, not separately.
@@ -55,9 +56,8 @@
 - **`/…/g` flags in text checks cripple the meaning.** `/gmkey--failed/` does not match
   `mb-run__gkey--failed`: two `doesNotMatch` were green on unchecked text, and `match` failed with
   an unclear reason. Write a check on a fragment without `g`.
-- **A mutation that breaks the syntax is not a mutation.** `node --test` on a broken file prints
-  `tests 0 / fail 0` and does not fail; after every mutation check look at `node --check` and a non-zero
-  `ℹ tests`.
+  A mutation that breaks the syntax is not a mutation either: `node --test` on a broken file prints
+  `tests 0 / fail 0`; after every mutation look at `node --check` and a non-zero `ℹ tests`.
 - **The class is in the markup but the rule is missing — that is an invisible layout bug.** `.mb-run__head-row` was set by
   the component but absent from `STYLES`, and the cross fell under the header. Assert both halves:
   the element in the HTML and the rule in the styles.
@@ -139,6 +139,11 @@
   verb — opening a gate is an `mb_run` tool action — so `run(root, 'gate --kind question …')`
   returned a usage error nothing asserted, and the test exercised a state it never created. Assert
   the setup, or print the real state once; a single diagnostic found it after two wrong conclusions.
+- **A rendering test that never binds the translator cannot see a hardcoded string.** The panel falls
+  back to `EN` when no host binding arrives, so every client test rendered English while the source
+  held Russian — a green suite hid the literal for as long as the localization existed. When a UI is
+  translated, the harness must be able to choose the language, and a two-word verdict needs both
+  words asserted (`T('failedX')` shipped green).
 - **`next` is not permission.** `mb-run.py gate` writes the gate and leaves `next` alone, and
   `answer` leaves it stale too, so "next exists" and "the run may proceed" are different facts
   (`stage: gate1, next: build` with a gate open is a real shape). Ask `gate && !decision`, never

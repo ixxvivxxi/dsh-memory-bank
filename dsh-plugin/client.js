@@ -691,7 +691,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'mb-run__fact-label' }, T('checks')),
             h('span', { className: 'mb-run__fact-value' },
               h('span', { className: run.checks.passed ? 'mb-run__ok' : 'mb-run__bad' },
-                run.checks.passed ? 'пройдены' : 'упали'),
+                run.checks.passed ? T('passed') : T('failed')),
               // A stated result is not a measured one: name it, so nobody reads a reported
               // check as a run the runner watched. A manual report is named as such — it
               // is a declaration that the check could not be wrapped, not a hidden pass.

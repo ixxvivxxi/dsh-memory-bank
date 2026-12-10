@@ -62,7 +62,7 @@ before(async () => {
  * loading — the project for the first, the loaded run state for the one that starts as
  * 'loading', and `select` for the first null the picker asks for.
  */
-function mountPanel({ project, data, select = null }) {
+function mountPanel({ project, data, select = null, locale = 'en', dict = null }) {
   const captured = { tab: null, dock: null, tabType: null, sent: null }
   const services = {
     slots: {
@@ -79,7 +79,22 @@ function mountPanel({ project, data, select = null }) {
         subscribe: () => () => {},
       },
     },
-    locale: { register: () => () => {} },
+    locale: {
+      register: () => () => {},
+      // The real host binds the panel's translator here. A test opts in by passing `dict`; with
+      // no dict the panel keeps its own dictionary, as every other test relies on. Without a
+      // binding at all the panel falls back to EN — which is why a hardcoded Russian literal
+      // could never fail a test.
+      ...(dict
+        ? {
+          bind: () => (key, params) => {
+            const template = String(dict[key] ?? key)
+            if (!params) return template
+            return template.replace(/\{(\w+)\}/g, (whole, name) => (name in params ? String(params[name]) : whole))
+          },
+        }
+        : {}),
+    },
     sidebarRightTabs: { register: (definition) => { captured.tabType = definition; return () => {} } },
     sidebarRight: { openTab: () => {} },
     remote: {
@@ -426,6 +441,33 @@ describe('Client: the state line, and the cross beside it', () => {
     assert.match(html, /Implementation/)
     assert.doesNotMatch(html, /mb-run__run--over/, 'work in progress is not a retired record')
     assert.ok(at(html, 'mb-run__head-row') < at(html, 'mb-run__state'), 'the cross precedes the state line')
+  })
+})
+
+describe('Client: the checks verdict follows the interface language', () => {
+  // The verdict used to be hardcoded Russian, so an English session read "Checks пройдены".
+  // Both languages are asserted: a fix that simply switched the literal to English would pass
+  // the first case and break the panel for a Russian user.
+  const runWithChecks = {
+    ...finishedRun,
+    run: {
+      ...finishedRun.run, status: 'running', stage: 'checks', stageTitle: 'Checks', position: 4,
+      openGate: null, stageSince: new Date().toISOString(),
+      checks: { passed: true, command: 'scripts/test-all.sh', source: 'executed' },
+    },
+  }
+
+  it('says "passed" in an English session', () => {
+    const { captured } = mountPanel({ project: '/p', data: runWithChecks, dict: { passed: 'passed', failed: 'failed' } })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, />passed</)
+    assert.doesNotMatch(html, /пройдены/)
+  })
+
+  it('says "пройдены" in a Russian session', () => {
+    const { captured } = mountPanel({ project: '/p', data: runWithChecks, dict: { passed: 'пройдены', failed: 'упали' } })
+    const html = render(captured.tab, { mbSessionId: 's1' })
+    assert.match(html, />пройдены</)
   })
 })
 
