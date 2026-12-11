@@ -107,7 +107,7 @@ command and path names — that is history, not current routing.
 | `quick_needs_acceptance_gate` | `no` | Whether a `quick` task needs the person's confirmation after review |
 | `mode_by_change` | `yes` | The mode is chosen by what the task changes (see `mb-van` § Step 4.5), and the level is only agreed with it. `no` — keep the old rule "the level sets the mode" |
 | `autonomous` | `yes` | Runs go with `--autonomous`: **no GATE1/GATE2 as stops**. Questions are not forbidden — they are gathered at the start. During implementation everything is done with your own means; anything found along the way — a separate backlog item. **Always** ask about controlling the screen |
-| `locale` | `system` | The language of the agent's reasoning and of the panel UI: `system` (system locale), `ru`, `en`. Empty = `system` |
+| `locale` | `ru` | The language of the agent's reasoning and of the panel UI: `system` (system locale), `ru`, `en`. Empty = `system` |
 | `models.analyzer` | *(empty)* | The model for the `van` stage (task analysis): empty = the harness model |
 | `models.planner` | *(empty)* | The model for the `plan` stage (plan): empty = the harness model |
 | `models.reviewer` | *(empty)* | The model for the `review` stage (review, delegated to a subagent): empty = the harness model |

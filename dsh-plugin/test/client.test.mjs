@@ -482,6 +482,88 @@ describe('Client: the checks verdict follows the interface language', () => {
   }
 })
 
+describe('Client: the language setting is wired into the page', () => {
+  // The page cannot be asserted through a render: a static render never runs its effect, so it
+  // stops at "Reading the run state…" and any text assertion would match that coincidentally —
+  // exactly how the first version of this test stayed green while the control was unwired.
+  // So the wiring itself is asserted, from the shipped source.
+  it('calls the language row from the settings page', async () => {
+    const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+    const page = source.slice(source.indexOf('function MemoryBankSettings'))
+    assert.match(page, /renderLanguageRow\(settings\.language/, 'the page renders the real control')
+    assert.doesNotMatch(page.slice(0, page.indexOf('return wrap(h(React.Fragment')), /Taken from DSH/,
+      'the read-only line is gone from the page')
+  })
+
+  it('applies the project language to the translator on every read', async () => {
+    // Binding happens once in `apply`; without this the choice is saved and the panel keeps
+    // speaking the host's language — the defect that shipped in the first attempt.
+    const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+    assert.match(source, /useProjectLanguage\(data\?\.settings\?\.language\?\.value\)/)
+    assert.match(source, /if \(projectDict\) return interpolate\(projectDict\[key\]/,
+      'the project dictionary is consulted first')
+    assert.doesNotMatch(source, /T = ctx\.locale\.bind/, 'the host binding must not shadow it')
+  })
+})
+
+describe('Client: dates follow the same language as the text', () => {
+  // `localeTag` compared `activeDict` with the RU table, but `apply` puts a bind FUNCTION there,
+  // so the comparison was never true and a Russian panel formatted its dates in English.
+  it('uses the Russian tag for a Russian project and the English tag otherwise', () => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const { localeTag, useProjectLanguage } = instance.helpers
+    useProjectLanguage('ru')
+    assert.equal(localeTag(), 'ru-RU')
+    useProjectLanguage('en')
+    assert.equal(localeTag(), 'en-GB')
+    useProjectLanguage('system')
+    assert.equal(localeTag(), 'en-GB', 'the host decides when the project follows it')
+  })
+})
+
+describe('Client: the language setting', () => {
+  // Rendered through the pure row, not the settings page: a static render never runs effects, so
+  // the page sits in its loading state and would assert nothing about the switch.
+  // The component API hands one props object to a React element, so the row is wrapped to give
+  // it the (languageState, options) pair it actually takes.
+  const row = (language, extra = {}) => {
+    const { instance } = mountPanel({ project: '/p', data: finishedRun })
+    const Row = () => instance.components.__renderLanguageRow(language, extra)
+    return render(Row, {})
+  }
+
+  it('offers three choices instead of a read-only line', () => {
+    // The page used to say "taken from DSH, change it there" while DSH had no such switch.
+    const html = row({ value: 'system', from: 'harness' })
+    assert.match(html, /Follow DSH/)
+    assert.match(html, /Русский/)
+    assert.match(html, /English/)
+  })
+
+  it('marks the active choice and disables it', () => {
+    const html = row({ value: 'ru', from: 'project' })
+    const russian = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].find((m) => m[1] === 'Русский')
+    assert.ok(russian, 'the Russian button is rendered')
+    assert.match(russian[0], /aria-pressed="true"/)
+    assert.match(russian[0], /disabled/)
+    assert.match(html, /Set for this project/)
+  })
+
+  it('says the value comes from the plugin config, and locks the buttons', () => {
+    // A Config.locale override outranks the project file, so a press would write a row that never
+    // takes effect. The row must say where the value is, not report a save that changed nothing.
+    const html = row({ value: 'ru', from: 'plugin' })
+    assert.match(html, /Set in the plugin configuration/)
+    assert.equal([...html.matchAll(/<button[^>]*disabled[^>]*>/g)].length, 3, 'every choice is locked')
+  })
+
+  it('disables every choice while one is being saved', () => {
+    const html = row({ value: 'system', from: 'harness' }, { saving: 'ru' })
+    assert.equal([...html.matchAll(/<button[^>]*disabled[^>]*>/g)].length, 3)
+    assert.match(html, /…/, 'the pressed choice shows progress')
+  })
+})
+
 describe('Client: continuing to the next stage', () => {
   const inBuild = (extra) => ({
     ...finishedRun,

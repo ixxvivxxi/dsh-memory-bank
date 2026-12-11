@@ -12,7 +12,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -34,6 +34,9 @@ const SCRIPT_CANDIDATES = [
 ].filter(Boolean)
 
 const MAX_RUN_BYTES = 256 * 1024
+
+/** The languages the panel ships. `system` follows DSH; the other two name a dictionary. */
+const LOCALES = ['system', 'ru', 'en']
 
 /** Stage route per mode, gates, decisions and attempt limits — one source shared with the runner. */
 function readRoutes() {
@@ -347,6 +350,68 @@ function readProjectSettings(project) {
 }
 
 /**
+ * Which language the panel speaks, and who decided it.
+ *
+ * Plugin config outranks the project, and the project outranks the harness: the same order the
+ * gates use. Reporting the origin is what lets the settings page say "from the project" instead
+ * of implying the harness chose it.
+ */
+function describeLanguage(project, configured) {
+  const text = String(configured ?? '').trim().toLowerCase()
+  if (LOCALES.includes(text)) return { value: text, from: 'plugin' }
+  const fromProject = readProjectSettings(project).locale
+  if (fromProject && fromProject !== 'system') return { value: fromProject, from: 'project' }
+  return { value: 'system', from: 'harness' }
+}
+
+/**
+ * Sets the language in the project's own `workflow.md`.
+ *
+ * That file is already the plugin's source for the value, so writing it keeps one owner for the
+ * fact instead of adding a second store that could drift. Only the `locale` row is replaced; a
+ * file without one gets the row added to its Parameters table, and everything else is left
+ * byte-for-byte as it was — an edit that rewrites the whole file would be a data loss waiting
+ * to happen.
+ */
+function writeProjectLocale(project, locale) {
+  const file = path.join(project, 'memory-bank', 'workflow.md')
+  if (!existsSync(file)) throw new Error('This project has no memory-bank/workflow.md to write the language into.')
+  const text = readFileSync(file, 'utf8')
+  // Line by line, and only inside the Parameters table. A regex over the whole file matched a
+  // `locale` row in any other section and edited the user's prose outside the table it owns; the
+  // table is found the same way for the in-place edit and the append so the two can never disagree.
+  // The line ending is detected, not assumed: splitting on `\n` alone leaves a trailing `\r` on
+  // every line, and a plain splice inserted a bare-`\n` line into a CRLF file.
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(eol)
+  const headerAt = lines.findIndex((line) => /^\|\s*Parameter\s*\|/.test(line))
+  if (headerAt === -1) throw new Error('No Parameters table in workflow.md to add the language to.')
+  let lastRow = headerAt
+  while (lastRow + 1 < lines.length && lines[lastRow + 1].startsWith('|')) lastRow += 1
+
+  const cell = `| \`locale\` | \`${locale}\` |`
+  let edited = false
+  for (let i = headerAt; i <= lastRow; i += 1) {
+    if (!/^\|\s*`locale`\s*\|/.test(lines[i])) continue
+    // Value replaced, the rest of the row kept byte for byte: the description a project wrote is
+    // its own, and the row stays in the backtick form the table uses.
+    lines[i] = lines[i].replace(/^(\|\s*`locale`\s*\|)\s*`?[^|`]*`?\s*(\|)/, `$1 \`${locale}\` $2`)
+    edited = true
+    break
+  }
+  if (!edited) {
+    // The row carries as many cells as the table has: a `| a | b |` header is two columns, a
+    // `| a | b | c |` header is three. `cell` already ends with the third `|`, so the two-column
+    // row is the cell itself and the three-column one adds the description.
+    // `| a | b |` has three bars and two columns; a row gets a description cell only when the
+    // table has room for a third column.
+    const columns = (lines[headerAt].match(/\|/g) || []).length - 1
+    lines.splice(lastRow + 1, 0, columns >= 3 ? `${cell} The panel language: \`system\`, \`ru\` or \`en\`. |` : cell)
+  }
+  writeFileSync(file, lines.join(eol))
+}
+
+/**
  * The plugin's own switch, read before the project file.
  *
  * `undefined` — not set on this install — leaves the decision to the project and the default,
@@ -594,6 +659,14 @@ async function describeAll(project) {
  * the role models are read from that file and only displayed, never stored twice.
  */
 export const Config = Schema.object({
+  project: Schema.string()
+    .description(
+      'The project this plugin shows. The settings section gets no session and no working '
+      + 'directory — DSH passes it only `close` — so the project has to be named here. Empty: '
+      + 'the plugin falls back to the session of whoever asks, which works for the panel but '
+      + 'not for the settings page.',
+    )
+    .default(''),
   autonomous: Schema.boolean()
     .description(
       'Runs started from the panel do not stop at the plan and acceptance gates. '
@@ -602,6 +675,13 @@ export const Config = Schema.object({
       + 'Questions are not suppressed: they are gathered before implementation starts.',
     )
     .default(undefined),
+  locale: Schema.string()
+    .description(
+      'The panel language: "ru", "en", or empty to follow the project\'s memory-bank/workflow.md '
+      + 'and then DSH. Set here it wins over the project file; the settings page writes the project '
+      + 'file instead, so a choice made there survives a restart.',
+    )
+    .default(''),
   suggestModeLevel: Schema.boolean()
     .description(
       'Suggest the mode and complexity level for a new task using the model. '
@@ -854,6 +934,13 @@ export function apply(ctx, config = {}) {
     const value = configValue(config.autonomous)
     return value === true || value === false ? value : undefined
   }
+  // The language chosen in the plugin config (cordis), which outranks the project file. The
+  // settings page cannot write this, so it writes workflow.md and leaves this empty.
+  const localeOverride = () => {
+    const value = configValue(config.locale)
+    const text = String(value ?? '').trim().toLowerCase()
+    return LOCALES.includes(text) ? text : undefined
+  }
   const projectFrom = (args, agent) => resolveProject(args?.project || defaultProject, agent)
 
   // The suggestion settings. Read on every call, not cached: a person turns the switch on and
@@ -904,7 +991,9 @@ export function apply(ctx, config = {}) {
       path: '/mb-run/status',
       resource: async (request) => {
         const url = new URL(request.url, 'http://localhost')
-        const project = url.searchParams.get('project') || process.cwd()
+        // The configured project first: the settings section has no session, and falling back
+        // to the Host's own cwd reported whatever repository the server was started in.
+        const project = url.searchParams.get('project') || defaultProject || process.cwd()
         const activeOnly = url.searchParams.get('active') === '1'
         const versionOnly = url.searchParams.get('version') === '1'
         try {
@@ -935,6 +1024,12 @@ export function apply(ctx, config = {}) {
               targetModel: targetModel(),
             },
             project: { ...readProjectSettings(resolved), autonomousOverride: autonomousOverride() ?? null },
+            // One implementation of the precedence, shared with the write route: two copies already
+            // drifted once and reported different origins for the same file.
+            language: describeLanguage(resolved, localeOverride()),
+            // The settings section owns no session, so it needs the project named to it. Sending it
+            // here is what lets the page ask about the right one instead of inheriting the Host's cwd.
+            projectPath: resolved,
           }
           const body = JSON.stringify(payload)
           return new Response(body, {
@@ -961,7 +1056,9 @@ export function apply(ctx, config = {}) {
       path: '/mb-run/suggest',
       resource: async (request) => {
         const url = new URL(request.url, 'http://localhost')
-        const project = url.searchParams.get('project') || process.cwd()
+        // The configured project first: the settings section has no session, and falling back
+        // to the Host's own cwd reported whatever repository the server was started in.
+        const project = url.searchParams.get('project') || defaultProject || process.cwd()
         const reply = (payload) => new Response(JSON.stringify(payload), {
           status: 200,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -1018,6 +1115,55 @@ export function apply(ctx, config = {}) {
     // One button, one honest job: take a screenshot of this machine through the desktop
     // portal and keep it in the project, so a person can look at the panel and so can the
     // agent. It never clicks anything — driving the desktop stays a separate permission.
+    // The one route that writes. It has to be a `handler`, not a `resource`: a resource answers
+    // only GET/HEAD, which is what the panel's own 405 showed. The body is a small JSON
+    // `{ project, locale }`; the answer is the new language state, so the page can re-render
+    // from what was actually saved instead of assuming the write worked.
+    ctx.effect(() => server.register({
+      kind: 'exact',
+      path: '/mb-run/locale',
+      handler: async (req, res) => {
+        const send = (status, payload) => {
+          res.statusCode = status
+          res.setHeader('content-type', 'application/json; charset=utf-8')
+          res.setHeader('cache-control', 'no-store')
+          res.end(JSON.stringify(payload))
+        }
+        try {
+          if (req.method !== 'POST') return send(405, { ok: false, error: 'Use POST.' })
+          let body = ''
+          for await (const chunk of req) {
+            body += chunk
+            if (body.length > 8192) return send(413, { ok: false, error: 'Body too large.' })
+          }
+          const parsed = JSON.parse(body || '{}')
+          const locale = String(parsed.locale ?? '').trim().toLowerCase()
+          // Refused, not coerced: a typo must not silently set "system".
+          if (!LOCALES.includes(locale)) {
+            return send(400, { ok: false, error: `locale must be one of ${LOCALES.join(', ')}` })
+          }
+          // A caller that sends an object (the panel once sent its props) must get a sentence, not
+          // `project.trim is not a function` — that error reached the page as the save failure.
+          if (parsed.project !== undefined && parsed.project !== null && typeof parsed.project !== 'string') {
+            return send(400, { ok: false, error: 'project must be a directory path' })
+          }
+          // A write needs a project that was actually named. Falling back to the Host's cwd here
+          // would rewrite the adapter of whatever directory the server was started in — the one
+          // write route in the plugin must never guess its target.
+          const named = parsed.project || defaultProject
+          if (!named) {
+            return send(409, { ok: false, error: 'No project configured: set `project` in the plugin config or name one in the request.' })
+          }
+          const project = resolveProject(named)
+          writeProjectLocale(project, locale)
+          return send(200, { ok: true, language: describeLanguage(project, localeOverride()) })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          return send(400, { ok: false, error: message })
+        }
+      },
+    }), 'mb-run: locale write')
+
     ctx.effect(() => server.register({
       kind: 'exact',
       path: '/mb-run/screen',
@@ -1340,8 +1486,11 @@ export function apply(ctx, config = {}) {
               ? 'Project-preferred models (empty = the harness model):\n' + lines.join('\n') + '\n\n'
               : ''
           })()
-          const localeHint = settings.locale && settings.locale !== 'system'
-            ? `Reason and answer in the language “${settings.locale}”.\n\n`
+          // The effective language, not just the project row: a plugin-config override used to be
+          // shown on the page and ignored here, so the panel promised a language the agent never got.
+          const effectiveLocale = describeLanguage(project, localeOverride()).value
+          const localeHint = effectiveLocale !== 'system'
+            ? `Reason and answer in the language “${effectiveLocale}”.\n\n`
             : ''
           const boot = wake(
             agent,

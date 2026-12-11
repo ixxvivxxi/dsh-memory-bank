@@ -173,6 +173,179 @@ const run = (cwd, input, extra) => invocation(cwd, input, extra).call()
 const runner = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'mb-run.py')
 const runScript = (cwd, ...argv) => execSync([process.env.PYTHON ?? 'python3', runner, ...argv, cwd].map((a) => JSON.stringify(a)).join(' '), { encoding: 'utf8' })
 
+describe('Host: the configured project', () => {
+  // The settings section is given only `close` by DSH, so it has no session and no cwd. The
+  // route used to fall back to `process.cwd()`, which reported whatever repository the server
+  // was started in — a different project with a different language, silently.
+  it('answers for the configured project when the request names none', async () => {
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `locale` | `ru` | x |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const { routes } = mount({ project: root })
+    const res = await routes['/mb-run/status'].resource(new Request('http://x/mb-run/status'))
+    const body = await res.json()
+    assert.equal(body.project, root, 'the configured project, not the Host cwd')
+    assert.equal(body.settings.language.value, 'ru')
+  })
+
+  it('still lets a request name another project', async () => {
+    const configured = await project()
+    const other = await project()
+    after(() => Promise.all([rm(configured, { recursive: true, force: true }), rm(other, { recursive: true, force: true })]))
+    const { routes } = mount({ project: configured })
+    const res = await routes['/mb-run/status'].resource(new Request(`http://x/mb-run/status?project=${other}`))
+    assert.equal((await res.json()).project, other, 'an explicit project wins')
+  })
+})
+
+describe('Host: the language setting', () => {
+  let routes
+  before(() => { ({ routes } = mount()) })
+
+  /** The route is a `handler`, not a `resource`: it owns both ends of the exchange. */
+  const post = async (root, payload, method = 'POST') => {
+    const body = JSON.stringify(payload)
+    const req = { method, async *[Symbol.asyncIterator]() { yield body } }
+    let status
+    let text = ''
+    const res = {
+      set statusCode(value) { status = value },
+      get statusCode() { return status },
+      setHeader() {},
+      end(chunk) { text = chunk ?? '' },
+    }
+    await routes['/mb-run/locale'].handler(req, res)
+    return { status, body: text ? JSON.parse(text) : null }
+  }
+
+  const readLocale = (root) => {
+    const text = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    const row = /^\|\s*`locale`\s*\|\s*([^|]*)\|/m.exec(text)
+    return row ? row[1].trim() : null
+  }
+
+  it('writes the chosen language into the project file, touching that row only', async () => {
+    const root = await project({ 'workflow.md': '## Parameters\n\n| Parameter | Value | Meaning |\n|---|---|---|\n| `locale` | `system` | language |\n| `autonomous` | `yes` | gates |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const before = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    const result = await post(root, { project: root, locale: 'ru' })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    assert.equal(readLocale(root), '`ru`')
+    const changed = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+      .split('\n').filter((line, i) => line !== before.split('\n')[i])
+    assert.equal(changed.length, 1, 'only the locale row changes')
+    assert.match(changed[0], /autonomous|locale/)
+    assert.equal(result.body.language.from, 'project')
+  })
+
+  it('refuses a value it does not know, rather than guessing', async () => {
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `locale` | `system` | x |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await post(root, { project: root, locale: 'de' })
+    assert.equal(result.status, 400)
+    assert.equal(readLocale(root), '`system`', 'the file is untouched')
+  })
+
+  it('adds the row after the last table row, never gluing it to the header', async () => {
+    // The first version inserted at the header and produced `| … || Parameter |`, which breaks
+    // the table. A row-less project is the normal case for a fresh memory bank.
+    const root = await project({ 'workflow.md': '## Parameters\n\n| Parameter | Value |\n|---|---|\n| `autonomous` | `yes` |\n\n## Checks\n| Area | Cmd |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await post(root, { project: root, locale: 'ru' })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    const text = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    assert.equal(readLocale(root), '`ru`', 'the row now exists')
+    assert.match(text, /\| `autonomous` \| `yes` \|\n\| `locale` \| `ru` \|/, 'directly after the last row')
+    assert.match(text, /\n\n## Checks/, 'the next section is untouched')
+  })
+
+  it('keeps the single space of an empty cell and the format of a backticked one', async () => {
+    const root = await project({ 'workflow.md': '## Parameters\n\n| Parameter | Value |\n|---|---|\n| `locale` |  | x |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    await post(root, { project: root, locale: 'en' })
+    const text = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    assert.match(text, /\| `locale` \| `en` \| x \|/, 'no doubled space, backticks kept')
+  })
+
+  it('refuses a project with no Parameters table instead of writing nowhere', async () => {
+    const root = await project({ 'workflow.md': 'Just prose, no table.\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await post(root, { project: root, locale: 'ru' })
+    assert.equal(result.status, 400)
+    assert.match(result.body.error, /Parameters/)
+    assert.equal(readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8'), 'Just prose, no table.\n')
+  })
+
+  it('leaves a locale row outside the Parameters table alone', async () => {
+    // A regex over the whole file edited the user's prose in any section; only the table this
+    // plugin owns may be touched.
+    const text = '## Other\n| `locale` | `system` | x |\n\n## Parameters\n\n| Parameter | Value | Meaning |\n|---|---|---|\n| `autonomous` | `yes` | g |\n'
+    const root = await project({ 'workflow.md': text })
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await post(root, { project: root, locale: 'ru' })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    const after_ = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    assert.match(after_, /## Other\n\| `locale` \| `system` \| x \|/, 'the other section is untouched')
+    assert.match(after_, /\| `autonomous` \| `yes` \| g \|\n\| `locale` \| `ru` \|/, 'the Parameters row is added')
+  })
+
+  it('refuses to write when neither the request nor the config names a project', async () => {
+    // Falling back to the Host cwd would rewrite the adapter of whatever directory the server
+    // was started in — the one write route must never guess its target.
+    const { routes: bare } = mount({})
+    const body = JSON.stringify({ locale: 'ru' })
+    const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield body } }
+    let status
+    let text = ''
+    const res = { set statusCode(v) { status = v }, get statusCode() { return status }, setHeader() {}, end(c) { text = c ?? '' } }
+    await bare['/mb-run/locale'].handler(req, res)
+    assert.equal(status, 409)
+    assert.match(JSON.parse(text).error, /No project configured/)
+  })
+
+  it('keeps a CRLF file CRLF when it appends the row', async () => {
+    // Splitting on `\n` alone leaves a `\r` on every line, and the inserted row lost it — the
+    // file ended up mixing both conventions.
+    const text = '| Parameter | Value | Meaning |\r\n|---|---|---|\r\n| `autonomous` | `yes` | g |\r\n'
+    const root = await project({ 'workflow.md': text })
+    after(() => rm(root, { recursive: true, force: true }))
+    assert.equal((await post(root, { project: root, locale: 'ru' })).status, 200)
+    const out = readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+    assert.doesNotMatch(out, /[^\r]\n/, 'no bare LF was introduced')
+    assert.match(out, /\| `autonomous` \| `yes` \| g \|\r\n\| `locale` \| `ru` \|/)
+  })
+
+  it('gives the appended row the same number of cells as the table', async () => {
+    const two = await project({ 'workflow.md': '| Parameter | Value |\n|---|---|\n| `autonomous` | `yes` |\n' })
+    const three = await project({ 'workflow.md': '| Parameter | Value | Meaning |\n|---|---|---|\n| `autonomous` | `yes` | g |\n' })
+    after(() => Promise.all([rm(two, { recursive: true, force: true }), rm(three, { recursive: true, force: true })]))
+    await post(two, { project: two, locale: 'ru' })
+    await post(three, { project: three, locale: 'ru' })
+    const rowIn = (root) => readFileSync(path.join(root, 'memory-bank', 'workflow.md'), 'utf8')
+      .split('\n').find((line) => line.includes('`locale`'))
+    const twoRow = rowIn(two)
+    const threeRow = rowIn(three)
+    assert.equal((twoRow.match(/\|/g) || []).length, 3, `two cells: ${twoRow}`)
+    assert.equal((threeRow.match(/\|/g) || []).length, 4, `three cells: ${threeRow}`)
+  })
+
+  it('refuses a project that is not a path, with a sentence instead of a crash', async () => {
+    // The panel once sent its props object here and the Host died on `project.trim`, which the page
+    // showed as "Could not save: project.trim is not a function".
+    const root = await project()
+    after(() => rm(root, { recursive: true, force: true }))
+    const result = await post(root, { project: { nested: true }, locale: 'ru' })
+    assert.equal(result.status, 400)
+    assert.match(result.body.error, /project must be a directory path/)
+    assert.doesNotMatch(result.body.error, /trim is not a function/)
+  })
+
+  it('answers 405 for anything but POST', async () => {
+    const root = await project({ 'workflow.md': '## Parameters\n\n| `locale` | `system` | x |\n' })
+    after(() => rm(root, { recursive: true, force: true }))
+    assert.equal((await post(root, {}, 'GET')).status, 405)
+  })
+})
+
 describe('Host: the run route', () => {
   let routes
   before(() => { ({ routes } = mount()) })

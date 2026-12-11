@@ -10,9 +10,6 @@
 - **Time is a fact, not an inference.** Closing a stage and opening the next one record the same second, so
   the duration cannot be obtained by subtraction: the runner writes it (`ms`). Anything built on the difference between
   timestamps draws dots instead of bars.
-- **A client test does not prove that the host serves the data.** The test supplied a `gateOpenedAt` that
-  the host did not return for a decided gate, and was green on a fixture impossible in real life. A mutation
-  check (revert the host line and see it fail) is the only way to catch this.
 - **Assemble long `h(...)` markup into variables piece by piece**, not as one chain: three times in a row
   an error in a closing bracket silently dropped part of the tree (the axis and the legend), and the only way to see it
   was to look at the render.
@@ -67,11 +64,6 @@
 - **Do not run your own test on `start` while a run is active.** It will fail with "run is still active";
   take a snapshot of `memory-bank/.run/<id>.json`, run it in a copy of the project, restore — otherwise the test
   takes away the person's run. Once more, and the same way: `mb-run.py check` accepts only the `checks` stage.
-- **"The screen is unreachable" is a conclusion after exhausting the means, not after the first failure.** I declared it
-  when `grim` and `import -window root` did not work — while `dsh-computer-use` has its own helper
-  (`node_modules/dsh-computer-use/xw.py screenshot <path>`) that captures through the KDE Wayland
-  portal. That screenshot is what found the real defect (the empty state). Before the conclusion — name what
-  exactly you tried.
 - **The live screen is the only thing that sees runs of states that are not in the fixtures.** An edit to
   existing markup (a new line in a block) silently removed the outer `gate &&` condition; 59 tests
   green, while the empty frame with the "Approve" button is visible only on a screen with no open gate.
@@ -90,9 +82,9 @@
   "Recently Completed" table with the archives and the backlog item blocks. First `git checkout --` the file, then
   `edit` by anchor with `assert s.count(anchor) == 1`; after that — `git diff` and make sure there are no deleted
   lines except the one being edited.
-- **"The gate is open" is a statement made by a command, not by a picture.** Once I wrote "the gate is open" after
-  `status` done in my head: the user saw a panel with no button. Before any phrase about the gate — the line
-  `GATE OPEN` from `python3 scripts/mb-run.py status <project>`; without it the phrase is false.
+- **"The gate is open" is a statement made by a command, not by a picture** — the line `GATE OPEN`
+  from `python3 scripts/mb-run.py status <project>`. The same holds for "the host serves it": a client
+  test with its own fixture proves the client, never the host.
 - **Flags in the panel's start line: only the first one is parsed.** The `--mode`/`--level` patterns start
   with `^|\s` and take the first match, so `start X --level 4 --level -1` is level 4 and a flag
   in the title (TD-007). Check any new flag with a set of spellings: at the end, at the start, `=`,
@@ -116,9 +108,6 @@
 - **A flag the caller always sends hides the callee's precedence rule.** The Host sent
   `--mode`/`--level` on every start, so "an explicit flag wins" silently overrode the suggestion the card
   had shown. Send a flag only when the person named it.
-- **Panel component tests substitute `useState`, so a press cannot be reached through them.** Calling the
-  component directly checks the command line it produces, but not that the button appears: that half
-  needs the live DOM.
 - **Do not close a stage while anything can still widen the change — the person *or* the reviewer.**
   `checks` takes a one-shot record, and the state machine refuses to rewrite it once the run has moved
   on; the only way back is `finish --cancelled` plus `start --reopen`, which costs the whole route.
@@ -149,3 +138,16 @@
   `answer` leaves it stale too, so "next exists" and "the run may proceed" are different facts
   (`stage: gate1, next: build` with a gate open is a real shape). Ask `gate && !decision`, never
   `next`.
+- **"The screen is unreachable" and "the API does not allow it" are conclusions after exhausting the
+  means.** I declared the screen unreachable when `grim` failed, while `dsh-computer-use` captures
+  through the KDE portal; and I spent a night building a session bridge for a settings section when
+  the platform's own contract (`SettingsSectionOwnerProps { close }`) said it gets nothing else. Load
+  the platform's skill first — its slot contract is one file — and name what you tried before
+  concluding.
+- **When a symptom survives two plausible fixes, the cause is elsewhere — instrument, do not patch.**
+  "The page says `system`, the project says `ru`" had two independent causes at once (the route fell
+  back to `process.cwd()`, and `apply` reassigned `T` over the project dictionary). Each fix looked
+  right alone, so the symptom's persistence was the only clue, and I read it as the fix failing.
+- **A probe must exercise the branch you claim to have fixed.** "I tested CRLF" was true and useless:
+  it drove the in-place edit while the append path — the one that was broken — never ran. State the
+  branch, then run it.

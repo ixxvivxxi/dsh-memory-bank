@@ -312,6 +312,10 @@ window.__ModuleLoader__.load({
           const res = await fetch(`/mb-run/status?project=${encodeURIComponent(project)}${hideFinished ? '&active=1' : ''}`)
           if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
           const data = await res.json()
+          // The language the project chose is applied on every read, so the panel switches on the
+          // next poll after a save instead of needing a reload — and goes back to the host's
+          // dictionary when the choice is `system`.
+          useProjectLanguage(data?.settings?.language?.value)
           setState({ phase: 'ready', data, error: null })
         } catch (error) {
           setState({ phase: 'failed', data: null, error: String(error && error.message || error) })
@@ -940,7 +944,14 @@ window.__ModuleLoader__.load({
       settingsTitle: 'Memory Bank',
       settingsIntro: 'Where a Memory Bank task stands, and which language it speaks. The values below come from this project and the harness.',
       settingsLocale: 'Working language',
-      settingsLocaleFrom: 'Taken from DSH ({lang}). Change it in the harness settings; this panel follows it.',
+      settingsLocaleFromHarness: 'Following DSH. A choice here is saved in this project.',
+      settingsLocaleFromProject: 'Set for this project, saved in memory-bank/workflow.md.',
+      settingsLocaleFromPlugin: 'Set in the plugin configuration, which outranks this project. Change it there; the buttons below cannot override it.',
+      settingsLocale_system: 'Follow DSH',
+      settingsLocale_ru: 'Русский',
+      settingsLocale_en: 'English',
+      settingsSaved: 'Saved.',
+      settingsSaveFailed: 'Could not save',
       settingsModels: 'Role models',
       settingsModelsFrom: 'Read from memory-bank/workflow.md of this project. An empty value means the harness model.',
       settingsAnalyzer: 'Task analysis',
@@ -1104,7 +1115,14 @@ window.__ModuleLoader__.load({
       settingsTitle: 'Memory Bank',
       settingsIntro: 'Где стоит задача Memory Bank и на каком языке она говорит. Значения ниже берутся из этого проекта и харнесса.',
       settingsLocale: 'Рабочий язык',
-      settingsLocaleFrom: 'Берётся из DSH ({lang}). Меняется в настройках харнесса; панель следует за ним.',
+      settingsLocaleFromHarness: 'Как в DSH. Выбор здесь сохраняется в этом проекте.',
+      settingsLocaleFromProject: 'Задан для этого проекта, сохранён в memory-bank/workflow.md.',
+      settingsLocaleFromPlugin: 'Задан в настройках плагина, они важнее этого проекта. Меняется там; кнопки ниже его не перекроют.',
+      settingsLocale_system: 'Как в DSH',
+      settingsLocale_ru: 'Русский',
+      settingsLocale_en: 'English',
+      settingsSaved: 'Сохранено.',
+      settingsSaveFailed: 'Не удалось сохранить',
       settingsModels: 'Модели ролей',
       settingsModelsFrom: 'Читаются из memory-bank/workflow.md этого проекта. Пустое значение означает модель харнесса.',
       settingsAnalyzer: 'Анализ задачи',
@@ -1267,10 +1285,27 @@ window.__ModuleLoader__.load({
     /** The dictionary the translator currently uses; English until `apply` binds a locale. */
     let activeDict = EN
 
-    /** The panel translator: `apply` rebinds it to `ctx.locale.bind(NS)`. */
+    /**
+     * The language this project chose for the panel, or null to follow the host.
+     *
+     * A per-project choice has to be applied here rather than through `ctx.locale.setLocale`: that
+     * one switches the WHOLE harness, and changing every other panel's language to satisfy one
+     * project's setting is not what the setting means. This keeps the host's dictionary as the
+     * fallback and only overrides the two names it actually ships.
+     */
+    let projectDict = null
+
+    /** Point the translator at a project language (`ru`, `en`) or back at the host (`null`). */
+    function useProjectLanguage(language) {
+      projectDict = language === 'ru' ? RU : language === 'en' ? EN : null
+    }
+
+    /** The panel translator. `apply` puts the host's `ctx.locale.bind(NS)` into `activeDict`. */
     let T = (key, params) => {
-      const dict = activeDict || EN
-      return interpolate(dict[key] ?? key, params)
+      // A project choice outranks the host binding; without one the host decides, as before.
+      if (projectDict) return interpolate(projectDict[key] ?? key, params)
+      if (typeof activeDict === 'function') return activeDict(key, params)
+      return interpolate((activeDict || EN)[key] ?? key, params)
     }
 
     /** Replace {name} placeholders with the given values; leave unknown ones intact. */
@@ -1312,6 +1347,11 @@ window.__ModuleLoader__.load({
 
     /** The BCP-47 tag for the active locale, so time formats follow the panel's language. */
     function localeTag() {
+      // The same precedence the translator uses: a project choice first, then the host. Reading
+      // `activeDict` directly compared a bind function with the RU table, which was never equal,
+      // so a Russian panel formatted its dates in English.
+      if (projectDict === RU) return 'ru-RU'
+      if (projectDict === EN) return 'en-GB'
       return activeDict === RU ? 'ru-RU' : 'en-GB'
     }
 
@@ -1696,33 +1736,81 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The language choice, as markup.
+     *
+     * Split out of the settings component because a static render never runs effects, so the page
+     * always sits in its loading state in a test: a switch reached through the page would assert
+     * nothing. This is the unit a person presses.
+     */
+    function renderLanguageRow(languageState, { pick, saving, saved } = {}) {
+      const language = (languageState && languageState.value) || 'system'
+      const from = (languageState && languageState.from) || 'harness'
+      // A value set in the plugin config outranks the project file, so a press here would write a
+      // row that never takes effect. The buttons are disabled and the line says where the value
+      // comes from, instead of reporting a save that changed nothing.
+      const locked = from === 'plugin'
+      const origin = locked ? 'settingsLocaleFromPlugin'
+        : language === 'system' ? 'settingsLocaleFromHarness' : 'settingsLocaleFromProject'
+      return h(React.Fragment, null,
+        h('div', { className: 'mb-run__facts' },
+          h('span', { className: 'mb-run__fact-label' }, T('settingsLocale')),
+          h('span', { className: 'mb-run__fact-value' }, h('span', { className: 'mb-run__code' }, language))),
+        h('div', { className: 'mb-run__actions' },
+          ...['system', 'ru', 'en'].map((value) => h('button', {
+            key: value,
+            type: 'button',
+            className: value === language ? 'mb-run__btn mb-run__btn--primary' : 'mb-run__btn',
+            disabled: locked || Boolean(saving) || value === language,
+            'aria-pressed': value === language,
+            onClick: () => pick && pick(value),
+          }, saving === value ? '…' : T(`settingsLocale_${value}`)))),
+        h('div', { className: 'mb-run__faint' },
+          T(origin),
+          !locked && saved ? ` ${saved}` : ''))
+    }
+
+    /**
      * The plugin's settings section (DSH Settings → Memory Bank).
      *
-     * It shows what already exists rather than offering a second copy: the working language
-     * comes from DSH, the role models come from the project's `workflow.md`, and the one
-     * switch that is genuinely the plugin's own is the mode/level suggestion.
+     * It shows what already exists rather than offering a second copy: the language row below is
+     * the one control that belongs to the plugin, while the role models are read from the
+     * project's `workflow.md`. `resolveProject` arrives as a prop because this component lives
+     * outside `apply`, where `ctx` is not in scope.
      */
     function MemoryBankSettings(props) {
       useStyles()
       const view = props && props.view
       const [state, setState] = useState({ phase: 'loading', payload: null, error: null })
+      // Which value is being saved, and what the last save said: a switch that shows nothing
+      // after a press leaves the person unsure whether it worked.
+      const [saving, setSaving] = useState(null)
+      const [saved, setSaved] = useState('')
+      // The settings section is given only `close` by DSH (SettingsSectionOwnerProps in the settings
+      // contract), so it cannot learn a project from a session, and a prop it was never given sent
+      // the request through the Host's own cwd — another project. The project therefore comes from
+      // the first answer and is used for every later read and write.
+      const [panelProject, setPanelProject] = useState(() => (props && props.project) || undefined)
+
       useEffect(() => {
         if (view !== undefined && view !== 'page') return undefined
         let live = true
         ;(async () => {
           try {
-            const project = (props && props.project) || (typeof window !== 'undefined' && window.__mbProject)
-            const url = project ? `/mb-run/status?project=${encodeURIComponent(project)}` : '/mb-run/status'
+            const url = panelProject ? `/mb-run/status?project=${encodeURIComponent(panelProject)}` : '/mb-run/status'
             const res = await fetch(url)
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             const payload = await res.json()
-            if (live) setState({ phase: 'ready', payload, error: null })
+            if (live) {
+              const answered = payload && payload.settings && payload.settings.projectPath
+              if (answered) setPanelProject((prev) => (prev === answered ? prev : answered))
+              setState({ phase: 'ready', payload, error: null })
+            }
           } catch (error) {
             if (live) setState({ phase: 'failed', payload: null, error: String((error && error.message) || error) })
           }
         })()
         return () => { live = false }
-      }, [view, props && props.project])
+      }, [view, panelProject])
 
       if (view !== undefined && view !== 'page') return null
       const wrap = (children) => h('div', { className: 'mb-run mb-run__settings' },
@@ -1744,13 +1832,34 @@ window.__ModuleLoader__.load({
           h('span', { className: value ? 'mb-run__code' : 'mb-run__faint' },
             value || T('settingsEmpty'))))
 
+      // A three-way choice, not a display: the panel used to say "taken from DSH, change it
+      // there", while DSH offers no such switch. The write goes to the project's workflow.md,
+      // which already owns the value, so there is no second store.
+      const pick = async (value) => {
+        setSaving(value)
+        try {
+          const response = await fetch('/mb-run/locale', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ project: panelProject, locale: value }),
+          })
+          const body = await response.json().catch(() => ({}))
+          if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+          // Re-read instead of trusting the write's own answer: the route and the status route
+          // compute the origin separately once, and the page must show what a fresh read sees.
+          const readUrl = panelProject ? `/mb-run/status?project=${encodeURIComponent(panelProject)}` : '/mb-run/status'
+          const fresh = await fetch(readUrl).then((r) => r.json()).catch(() => null)
+          if (fresh && fresh.settings) setState({ phase: 'ready', payload: fresh, error: null })
+          useProjectLanguage((fresh && fresh.settings && fresh.settings.language && fresh.settings.language.value) || value)
+          setSaved(T('settingsSaved'))
+        } catch (error) {
+          setSaved(`${T('settingsSaveFailed')}: ${(error && error.message) || error}`)
+        } finally {
+          setSaving(null)
+        }
+      }
       return wrap(h(React.Fragment, null,
-        h('div', { className: 'mb-run__facts' },
-          h('span', { className: 'mb-run__fact-label' }, T('settingsLocale')),
-          h('span', { className: 'mb-run__fact-value' }, h('span', { className: 'mb-run__code' },
-            (activeDict === RU ? 'ru' : 'en')))),
-        h('div', { className: 'mb-run__faint' },
-          T('settingsLocaleFrom', { lang: activeDict === RU ? 'ru' : 'en' })),
+        renderLanguageRow(settings.language, { pick, saving, saved }),
         h('div', { className: 'mb-run__section-title' }, T('settingsModels')),
         h('div', { className: 'mb-run__faint' }, T('settingsModelsFrom')),
         modelRow('settingsAnalyzer', models.analyzer),
@@ -1769,8 +1878,8 @@ window.__ModuleLoader__.load({
       name: 'mb-run',
       // Exposed for the render tests: the card is the unit a user decides from, and
       // reaching it through the picker's state would test the harness, not the card.
-      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel, MemoryBankSettings, __Suggestion: Suggestion },
-      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun, stageTitle },
+      components: { TaskCard, BacklogPicker, RunTimeline, RouteStep, RunPanel, MemoryBankSettings, __renderLanguageRow: renderLanguageRow, __Suggestion: Suggestion },
+      helpers: { stageIntervals, duration, gateSubject, approveLabel, readAnswer, plural, decisionLabel, byLabel, when, tickAction, useRun, stageTitle, localeTag, useProjectLanguage },
       // The effect that injects the stylesheet. Server rendering never runs effects, so
       // a test that only read the `STYLES` literal would stay green even if the panel
       // stopped attaching it; exposing the body lets the test run it for real.
@@ -1780,43 +1889,47 @@ window.__ModuleLoader__.load({
       // exactly as the shipped command UI declares both.
       inject: ['slots', 'sessions', 'locale', 'sidebarRight', 'sidebarRightTabs', 'remote', 'remote.commands'],
       apply(ctx) {
+
+      const readCwd = (sessionId) => {
+        try {
+          const catalog = ctx.sessions && ctx.sessions.list
+          const row = catalog && catalog.getSnapshot ? catalog.getSnapshot().byId[sessionId] : undefined
+          return row && row.cwd ? row.cwd : undefined
+        } catch { return undefined }
+      }
+      const useProject = (sessionId) => {
+        // Seed from the catalog so the first paint already has the project; the
+        // effect below only keeps it current.
+        const [cwd, setCwd] = useState(() => readCwd(sessionId))
+        useEffect(() => {
+          if (!sessionId) return undefined
+          const catalog = ctx.sessions && ctx.sessions.list
+          if (!catalog || typeof catalog.getSnapshot !== 'function') return undefined
+          let live = true
+          const read = () => {
+            try {
+              const row = catalog.getSnapshot().byId[sessionId]
+              if (live) setCwd(row && row.cwd ? row.cwd : undefined)
+            } catch { /* report "no session" rather than guess a directory */ }
+          }
+          read()
+          const off = typeof catalog.subscribe === 'function' ? catalog.subscribe(read) : undefined
+          return () => { live = false; if (typeof off === 'function') off() }
+        }, [sessionId])
+        return cwd
+      }
         // Every shipped sidebar type registers its own locale namespace before
         // declaring the type; the tab strip and the guide read copy from it, so a
         // type whose namespace is missing leaves the tab with no label to show.
         const NS = 'mb-run'
         ctx.effect(() => ctx.locale.register(NS, { ru: RU, en: EN }), 'mb-run: copy')
-        if (typeof ctx.locale.bind === 'function') T = ctx.locale.bind(NS)
+        // The host's binding is kept as the fallback rather than assigned over `T`: assigning it
+        // directly bypassed `projectDict`, so a project's language was saved and then ignored —
+        // the panel kept speaking the host's language. `T` now consults both.
+        if (typeof ctx.locale.bind === 'function') activeDict = ctx.locale.bind(NS)
         // A session's working directory comes from the sessions catalog observable:
         // `ctx.sessions.list.getSnapshot().byId[id].cwd`. Reading `ctx.sessions` itself as
         // the snapshot returns nothing, which is why the panel first said it had no session.
-        const readCwd = (sessionId) => {
-          try {
-            const catalog = ctx.sessions && ctx.sessions.list
-            const row = catalog && catalog.getSnapshot ? catalog.getSnapshot().byId[sessionId] : undefined
-            return row && row.cwd ? row.cwd : undefined
-          } catch { return undefined }
-        }
-        const useProject = (sessionId) => {
-          // Seed from the catalog so the first paint already has the project; the
-          // effect below only keeps it current.
-          const [cwd, setCwd] = useState(() => readCwd(sessionId))
-          useEffect(() => {
-            if (!sessionId) return undefined
-            const catalog = ctx.sessions && ctx.sessions.list
-            if (!catalog || typeof catalog.getSnapshot !== 'function') return undefined
-            let live = true
-            const read = () => {
-              try {
-                const row = catalog.getSnapshot().byId[sessionId]
-                if (live) setCwd(row && row.cwd ? row.cwd : undefined)
-              } catch { /* report "no session" rather than guess a directory */ }
-            }
-            read()
-            const off = typeof catalog.subscribe === 'function' ? catalog.subscribe(read) : undefined
-            return () => { live = false; if (typeof off === 'function') off() }
-          }, [sessionId])
-          return cwd
-        }
 
         ctx.effect(() => ctx.sidebarRightTabs.register({
           id: 'dsh-memory-bank/run',
@@ -1840,6 +1953,9 @@ window.__ModuleLoader__.load({
             order: 70,
             label: () => T('settingsTitle'),
             locale: NS,
+            // DSH hands a settings section only `close` (SettingsSectionOwnerProps), and the
+            // component lives outside `apply`, so it cannot reach `ctx`. Nothing is injected for
+            // the project: it comes from the plugin config through the status answer.
             inject: (sessionId) => ({ mbSessionId: sessionId }),
           }, MemoryBankSettings))
         } catch { /* no settings page in this host */ }

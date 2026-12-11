@@ -31,7 +31,10 @@ a malformed verdict is rejected, two active runs are not allowed, a gate is not 
 ### Client (`dsh-plugin/test/client.test.mjs`, 87)
 
 The tab type, the body and the composer strip are registered in the right slots; `remote.commands`
-and `locale` are declared in `inject`; a finished run — a card with a cross and no extra
+and `locale` are declared in `inject`; **the language choice is a real control**: the page renders
+`renderLanguageRow` (asserted from the source, because a static render stops at the loading state),
+the active choice is marked and disabled, all three are locked when the value comes from the plugin
+config, and `localeTag` follows the same language so the dates match the text; a finished run — a card with a cross and no extra
 button; **the cross sits in the header row in any state** (both the CSS rule
 and the element, otherwise the markup is there but the button still falls under the header); **the state is a
 `data-state` line with a glyph and a verb**, and it is taken **from the gate, not from the status

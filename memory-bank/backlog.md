@@ -5,6 +5,27 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
 
 ## Tech Debt
 
+- **TD-026** — A `locale` row written without backticks (`| locale | system | … |`) inside the
+  Parameters table is not matched by the language writer, so the append adds a second row and
+  `readProjectSettings` keeps the first: the route answers 200 while the effective language stays
+  `system`. The schema and the docs both spell the key with backticks, so the row is unusual — either
+  match both forms or refuse with a sentence naming the spelling found.
+  _Discovered: FI-014 review round 3 (note 2) · 2026-12-11_
+  _Candidate command: `/mb-van TD-026`_
+
+- **TD-027** — Writing the language normalises a mixed-line-ending `workflow.md` to CRLF: no prose is
+  lost and the file ends consistent, but a byte-level change nobody asked for. Write the new row with
+  the ending of its neighbours instead of re-joining the whole file.
+  _Discovered: FI-014 review round 3 (note 1) · 2026-12-11_
+  _Candidate command: `/mb-van TD-027`_
+
+- **TD-028** — Two gaps left in the language setting's tests: the `{value: 'system', from: 'plugin'}`
+  combination is correct but unasserted (the lock test only covers `ru`), and the "wired into the
+  page" tests read `client.js` as text because a static render stops at the loading state — they
+  certify syntax, not wiring. A jsdom mount (already a dev dependency) would close the second.
+  _Discovered: FI-014 review rounds 2–3 (notes 3 and 7) · 2026-12-11_
+  _Candidate command: `/mb-van TD-028`_
+
 - **TD-024** — A dictionary entry whose **value equals its key** cannot be protected by a value-based
   test. The panel's fallback is `activeDict[key] ?? key`, so a missing `failed` entry renders exactly
   the same text as a present one named `failed`. Measured 2026-12-10: renaming the EN `failed` key —
@@ -99,6 +120,19 @@ lines of the form `- **TD-001** — text`; closed ones go to `## Closed`.
   _Candidate command: `/mb-van FI-008`_
 
 ## Closed
+
+- **FI-014** — The plugin's settings page showed a read-only "Working language" copied from DSH,
+  where no such switch exists. DONE: `Settings → Memory Bank` offers `follow DSH / ru / en`; the
+  choice is written to the project's `memory-bank/workflow.md` row the plugin already reads (one
+  store, survives a restart), with `Config.locale` as an optional override; the panel card, the
+  settings page, the timeline dates and the agent hint all consult the same precedence.
+  `Config.project` was declared and both status routes now honour it instead of falling back to the
+  Host's cwd, which is what made the page report another project. Verified live through CDP: pressing
+  "English" switched the page and the panel, "Русский" switched both back, and
+  `git diff --numstat workflow.md` showed exactly one line changed. Evidence: `scripts/test-all.sh`
+  209/209, `source: executed`; three review rounds, the last with 0 blocking.
+  _Raised by the user: "установи русский для memory bank в этом проекте" · 2026-12-10_
+  _Closed 2026-12-11 (run `fi-014`). Follow-ups filed as TD-026, TD-027, TD-028._
 
 - **TD-022** — `mountPanel` in `dsh-plugin/test/client.test.mjs` destructured a dead `locale = 'en'`
   option left by an earlier attempt; nothing read it and no test passed it. FIXED: removed.

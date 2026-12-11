@@ -2,11 +2,10 @@
 
 **Active task:** *(none)* — Ready for next task — use `/mb-van`.
 
-Carry into the next session: `mountPanel` takes `language` and binds the dictionaries the bundle
-registers (`locale.register`), never an injected copy — an injected copy cannot see a renamed key.
-Residual: an entry whose value equals its key (`failed: 'failed'`) is undetectable by value, so the
-harness needs a sentinel fallback (TD-024); an unknown language tag silently binds an empty table
-(TD-025).
+Carry into the next session: a DSH settings section receives only `close` (`SettingsSectionOwnerProps`), so it has no session and no project — the project comes from
+`Config.project` through the status answer. The panel's language is `projectDict` in `T` and
+`localeTag`, outranking the host binding; `Config.locale` locks the settings buttons instead of
+letting a press be saved with no effect.
 
 ## What is important to know before starting
 

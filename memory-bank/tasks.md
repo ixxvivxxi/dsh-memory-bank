@@ -16,6 +16,7 @@
 | `TD-018` | 2026-12-10 | [`archive/archive-td-018.md`](archive/archive-td-018.md) |
 | `TD-017` | 2026-12-10 | [`archive/archive-td-017.md`](archive/archive-td-017.md) |
 | `TD-022` | 2026-12-10 | [`archive/archive-td-022.md`](archive/archive-td-022.md) (with TD-023) |
+| `FI-014` | 2026-12-11 | [`archive/archive-fi-014.md`](archive/archive-fi-014.md) |
 | `TD-001` | 2026-12-07 | [`tasks/td-001.md`](tasks/td-001.md) (verification; the code — TD-012) |
 | `TD-008` | 2026-12-07 | [`archive/archive-td-008.md`](archive/archive-td-008.md) |
 | `TD-004` | 2026-12-07 | [`archive/archive-td-004.md`](archive/archive-td-004.md) |
